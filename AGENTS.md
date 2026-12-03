@@ -99,7 +99,8 @@ Bu proje **Genel Müdürlük** (Projeler Sitesi) portföyünün parçasıdır. P
    ```
    Sonra kullanıcıya şunu söyle: **"Genel Müdürlük sohbetinde `onay <talep-id>` yazarak onayla."**
 4. **Otomasyon Standardı (PROAKTİF KONTROL):** Kullanıcı tüm uygulama/oyunlarını Web, Google Play, Huawei AppGallery ve Apple App Store'da yayınlamak; ilk kurulumdan sonra bir daha **Android Studio veya Xcode açmadan** tek komutla/CI ile güncellemek istiyor. Bu projede tek komutla imzalı Android AAB+APK derlemesi (`keystore.properties`), GitHub Actions iOS (`deploy-ios.yml`) veya Web otomatik yayını eksikse kullanıcı sormadan **kendin teklif et** ve kur (detay + referanslar: `HQ-PROTOKOL.md` Bölüm 8).
-5. Yasaklar: şifre/anahtar/`.env`/`.p8`/`.jks` içeriğini Projeler Sitesi'ne koyma; `genel-mudurluk/` altındaki talep/kayıt dosyalarını elle değiştirme; `yayin-onayla` komutunu çalıştırma (yalnızca Genel Müdürlük, kullanıcı onayıyla).
+5. **Çift Dil & Global Standart (ZORUNLU):** Yerel istisnalar hariç her uygulama/oyun **tek paket içinde** varsayılan **İngilizce (EN)** + tam **Türkçe (TR)** destekli (i18n + mağaza metinleri EN/TR) hazırlanır; aynı uygulama asla dil için iki ayrı mağaza kaydı olarak yayınlanmaz. Genel Müdürlük'e `--ad-en`, `--aciklama-en`, `--durum-en` alanlarını da gönder (detay: `HQ-PROTOKOL.md` Bölüm 8).
+6. Yasaklar: şifre/anahtar/`.env`/`.p8`/`.jks` içeriğini Projeler Sitesi'ne koyma; `genel-mudurluk/` altındaki talep/kayıt dosyalarını elle değiştirme; `yayin-onayla` komutunu çalıştırma (yalnızca Genel Müdürlük, kullanıcı onayıyla).
 
 Mağaza kimlikleri ve build yolları `C:\Users\90536\Desktop\Projeler\Projeler Sitesi\projeler\hiv\proje.json` içindeki `yayin` bloğundadır; build çıktı yolu değişirse orayı güncelle.
 <!-- HQ-PROTOKOL:BITIR -->

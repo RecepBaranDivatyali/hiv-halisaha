@@ -8,7 +8,7 @@
       "destination": "/admin/index.html"
     },
     {
-      "source": "/admin/((?!assets/|favicon\\.png).*)",
+      "source": "/admin/:path((?!assets/|favicon\\.png).*)",
       "destination": "/admin/index.html"
     },
     {
@@ -26,10 +26,6 @@
     {
       "source": "/delete-account",
       "destination": "/delete-account.html"
-    },
-    {
-      "source": "/((?!admin|_expo|assets|favicon\\.ico|favicon\\.png|manifest\\.json|sw\\.js|icons|privacy|delete-account).*)",
-      "destination": "/index.html"
     }
   ],
   "headers": [

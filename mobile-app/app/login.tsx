@@ -56,13 +56,12 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     if (isLoading || isDemoLoading) return;
     setLoginError(null);
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
     const emailValid = validateEmail(cleanEmail);
     const passwordValid = validatePassword(password);
     if (emailValid && passwordValid) {
       setIsLoading(true);
       try {
-        const cleanEmail = email.trim().toLowerCase();
         // 1. Firebase ile giriş yap
         const user = await authService.login(cleanEmail, password);
         

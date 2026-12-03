@@ -76,11 +76,14 @@ service cloud.firestore {
         resource.data.captainAId == request.auth.uid ||
         (
           resource.data.captainBId == request.auth.uid &&
+          (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'slots',
             'joinedPlayersCount',
             'reserves',
             'benchB',
+            'captainBId',
+            'captainBName',
             'teamBFormation',
             'teamBHidden',
             'teamBJoinTerms',
@@ -88,6 +91,7 @@ service cloud.firestore {
             'scoreTeamA',
             'scoreTeamB',
             'status',
+            'completedAt',
             'formaGoluTeam',
             'updatedAt',
             'payments',
@@ -117,13 +121,22 @@ service cloud.firestore {
     match /clubs/{clubId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() || isAdmin();
-      // Kulüp güncelleme: Kulüp lideri/kaptanı, üye katılım/ayrılma/istek güncellemesi veya Admin
+      // Kulüp güncelleme: Kulüp lideri/kaptanı, üye katılım/ayrılma/istek güncellemesi, maç sonu lig puanı artışı veya Admin
       allow update: if isAuthenticated() && (
         resource.data.leaderId == request.auth.uid ||
         resource.data.captainId == request.auth.uid ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'membersCount', 'members', 'updatedAt', 'joinRequests'
         ]) ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points', 'updatedAt']) &&
+          request.resource.data.points is number &&
+          (
+            !('points' in resource.data) ||
+            !(resource.data.points is number) ||
+            (request.resource.data.points >= resource.data.points && request.resource.data.points <= resource.data.points + 25)
+          )
+        ) ||
         isAdmin()
       );
       // Kulüp silme: Yalnızca kulüp lideri, kaptanı veya Admin

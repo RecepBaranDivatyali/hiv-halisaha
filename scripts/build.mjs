@@ -120,7 +120,12 @@ function injectPwa(dir) {
       }
       let html = fs.readFileSync(fullPath, 'utf8');
       html = html.replace(/<html\s+lang="en"/i, '<html lang="tr"');
-      html = html.replace(/<title\s+data-rh="true">\s*<\/title>/i, '<title>H.İ.V. Halısaha</title>');
+      const withoutEmptyRhTitle = html.replace(/<title\s+data-rh="true">\s*<\/title>/i, '');
+      if (/<title(?:\s[^>]*)?>[^<]+<\/title>/i.test(withoutEmptyRhTitle)) {
+        html = withoutEmptyRhTitle;
+      } else {
+        html = html.replace(/<title\s+data-rh="true">\s*<\/title>/i, '<title>H.İ.V. Halısaha</title>');
+      }
       if (!html.includes('rel="manifest"')) {
         html = html.replace('</head>', `${pwaHeadTags}\n</head>`);
       }
@@ -134,6 +139,13 @@ function injectPwa(dir) {
 
 injectPwa(distDir);
 console.log('✓ PWA manifest and ServiceWorker injected into all HTML routes');
+
+const notFoundSrc = path.join(distDir, '+not-found.html');
+const custom404Dest = path.join(distDir, '404.html');
+if (fs.existsSync(notFoundSrc)) {
+  fs.copyFileSync(notFoundSrc, custom404Dest);
+  console.log('✓ Custom Vercel 404.html generated from +not-found.html');
+}
 
 // 2. Copy Vite Admin build to dist/admin/
 const adminTarget = path.join(distDir, 'admin');

@@ -230,6 +230,10 @@ export function stripUndefined<T>(obj: T): T {
   return cleaned as T;
 }
 
+function normalizeTurkish(value: string): string {
+  return value.trim().toLocaleLowerCase('tr').replace(/\u0307/g, '');
+}
+
 export const dbService = {
   // ==========================================
   // 1. KULLANICI PROFİL İŞLEMLERİ (USERS)
@@ -762,6 +766,12 @@ export const dbService = {
 
         const allRemainingPlayers = [...remainingSlotPlayers, ...remainingBenchA, ...remainingBenchB];
         updates.joinedPlayersCount = allRemainingPlayers.length;
+
+        // Ayrılan oyuncu B takımı kaptanı ise B kaptanlığını temizle
+        if (data.captainBId === leavingPlayerUid || (userId && data.captainBId === userId)) {
+          updates.captainBId = deleteField();
+          updates.captainBName = deleteField();
+        }
 
         // Ayrılan oyuncu maçın organizatörü ise otomatik yetki devri veya maç iptali
         if (data.organizerId === leavingPlayerUid || (userId && data.organizerId === userId)) {
@@ -1821,16 +1831,16 @@ export const dbService = {
       let players = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
       if (criteria.city) {
-        const cityLower = criteria.city.trim().toLocaleLowerCase('tr');
+        const cityLower = normalizeTurkish(criteria.city);
         players = players.filter((p: any) => 
-          p.city && p.city.toLocaleLowerCase('tr').includes(cityLower)
+          p.city && normalizeTurkish(p.city).includes(cityLower)
         );
       }
       if (criteria.district && criteria.district !== 'Tüm İlçeler') {
-        const distLower = criteria.district.trim().toLocaleLowerCase('tr');
+        const distLower = normalizeTurkish(criteria.district);
         players = players.filter((p: any) => 
-          (p.district && p.district.toLocaleLowerCase('tr').includes(distLower)) ||
-          (p.preferredDistrict && p.preferredDistrict.toLocaleLowerCase('tr').includes(distLower))
+          (p.district && normalizeTurkish(p.district).includes(distLower)) ||
+          (p.preferredDistrict && normalizeTurkish(p.preferredDistrict).includes(distLower))
         );
       }
       if (criteria.position) {
@@ -1902,12 +1912,12 @@ export const dbService = {
         players = players.filter((p: any) => p.isLookingForMatch === true);
       }
       if (criteria.timeFrame && criteria.timeFrame !== 'Tümü' && criteria.timeFrame !== 'all') {
-        const rawFrames = criteria.timeFrame.split(',').map(f => f.toLocaleLowerCase('tr').trim()).filter(Boolean);
+        const rawFrames = criteria.timeFrame.split(',').map(f => normalizeTurkish(f)).filter(Boolean);
         const tfList = rawFrames.filter(f => f !== 'tümü' && f !== 'all');
         if (tfList.length > 0) {
           players = players.filter((p: any) => {
             if (!p.availableDate) return !criteria.onlyLookingForMatch;
-            const availLower = p.availableDate.toLocaleLowerCase('tr');
+            const availLower = normalizeTurkish(p.availableDate);
             return tfList.some(tf => availLower.includes(tf));
           });
         }
@@ -1945,22 +1955,22 @@ export const dbService = {
       let list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MatchModel));
 
       if (criteria.city) {
-        const cityLower = criteria.city.trim().toLocaleLowerCase('tr');
-        list = list.filter(m => m.city && m.city.toLocaleLowerCase('tr').includes(cityLower));
+        const cityLower = normalizeTurkish(criteria.city);
+        list = list.filter(m => m.city && normalizeTurkish(m.city).includes(cityLower));
       }
       if (criteria.district && criteria.district !== 'Tüm İlçeler') {
-        const distLower = criteria.district.trim().toLocaleLowerCase('tr');
-        list = list.filter(m => m.district && m.district.toLocaleLowerCase('tr').includes(distLower));
+        const distLower = normalizeTurkish(criteria.district);
+        list = list.filter(m => m.district && normalizeTurkish(m.district).includes(distLower));
       }
       if (criteria.mode) {
         list = list.filter(m => m.mode && m.mode.toLowerCase().includes(criteria.mode!.toLowerCase()));
       }
       if (criteria.difficulty) {
-        const diffList = criteria.difficulty.split(',').map(d => d.trim().toLocaleLowerCase('tr')).filter(Boolean);
+        const diffList = criteria.difficulty.split(',').map(d => normalizeTurkish(d)).filter(Boolean);
         if (diffList.length > 0) {
           list = list.filter((m: any) => {
             if (!m.difficulty) return true;
-            const mDiff = m.difficulty.toLocaleLowerCase('tr');
+            const mDiff = normalizeTurkish(m.difficulty);
             return diffList.some(d => mDiff.includes(d));
           });
         }
@@ -1998,8 +2008,8 @@ export const dbService = {
         }
       }
       if (criteria.arena && criteria.arena !== 'Tüm Sahalar') {
-        const arenaLower = criteria.arena.trim().toLocaleLowerCase('tr');
-        list = list.filter(m => m.arena && m.arena.toLocaleLowerCase('tr').includes(arenaLower));
+        const arenaLower = normalizeTurkish(criteria.arena);
+        list = list.filter(m => m.arena && normalizeTurkish(m.arena).includes(arenaLower));
       }
       if (criteria.hasReservation !== undefined && criteria.hasReservation !== 'all') {
         if (criteria.hasReservation === true || criteria.hasReservation === 'reserved') {
@@ -2009,12 +2019,12 @@ export const dbService = {
         }
       }
       if (criteria.timeFrame && criteria.timeFrame !== 'Tümü' && criteria.timeFrame !== 'all') {
-        const rawFrames = criteria.timeFrame.split(',').map(f => f.toLocaleLowerCase('tr').trim()).filter(Boolean);
+        const rawFrames = criteria.timeFrame.split(',').map(f => normalizeTurkish(f)).filter(Boolean);
         const tfList = rawFrames.filter(f => f !== 'tümü' && f !== 'all');
         if (tfList.length > 0) {
           list = list.filter(m => {
             if (!m.dateTime) return false;
-            const mLower = m.dateTime.toLocaleLowerCase('tr');
+            const mLower = normalizeTurkish(m.dateTime);
 
             return tfList.some(tf => {
               const now = new Date();
@@ -2226,19 +2236,19 @@ export const dbService = {
       list = list.filter(c => (c as any).status !== 'deleted');
 
       if (criteria?.city) {
-        const cityLower = criteria.city.trim().toLocaleLowerCase('tr');
-        list = list.filter(c => c.city && c.city.toLocaleLowerCase('tr').includes(cityLower));
+        const cityLower = normalizeTurkish(criteria.city);
+        list = list.filter(c => c.city && normalizeTurkish(c.city).includes(cityLower));
       }
       if (criteria?.district && criteria.district !== 'Tüm İlçeler') {
-        const distLower = criteria.district.trim().toLocaleLowerCase('tr');
-        list = list.filter(c => c.district && c.district.toLocaleLowerCase('tr').includes(distLower));
+        const distLower = normalizeTurkish(criteria.district);
+        list = list.filter(c => c.district && normalizeTurkish(c.district).includes(distLower));
       }
       if (criteria?.difficulty) {
-        const diffList = criteria.difficulty.split(',').map(d => d.trim().toLocaleLowerCase('tr')).filter(Boolean);
+        const diffList = criteria.difficulty.split(',').map(d => normalizeTurkish(d)).filter(Boolean);
         if (diffList.length > 0) {
           list = list.filter((c: any) => {
             if (!c.difficulty) return true;
-            const cDiff = String(c.difficulty).toLocaleLowerCase('tr');
+            const cDiff = normalizeTurkish(String(c.difficulty));
             return diffList.some(d => cDiff.includes(d));
           });
         }
@@ -2247,10 +2257,10 @@ export const dbService = {
         list = list.filter(c => c.hasReservation === criteria.hasReservation);
       }
       if (criteria?.timeFrame && criteria.timeFrame !== 'Tümü' && criteria.timeFrame !== 'all') {
-        const rawFrames = criteria.timeFrame.split(',').map(f => f.toLocaleLowerCase('tr').trim()).filter(Boolean);
+        const rawFrames = criteria.timeFrame.split(',').map(f => normalizeTurkish(f)).filter(Boolean);
         const tfList = rawFrames.filter(f => f !== 'tümü' && f !== 'all');
         if (tfList.length > 0) {
-          list = list.filter(c => !c.availableDate || tfList.some(tf => c.availableDate?.toLocaleLowerCase('tr').includes(tf)));
+          list = list.filter(c => !c.availableDate || tfList.some(tf => normalizeTurkish(c.availableDate || '').includes(tf)));
         }
       }
 
@@ -2747,23 +2757,21 @@ export const dbService = {
   markAllNotificationsRead: async (userId: string) => {
     try {
       if (!userId) return false;
-      const batch = writeBatch(db);
-      
-      // 1. Alt koleksiyon: users/{userId}/notifications
       const subNotifsRef = collection(db, 'users', userId, 'notifications');
-      const subSnap = await getDocs(query(subNotifsRef, where('read', '==', false)));
-      subSnap.forEach((d) => {
-        batch.update(d.ref, { read: true, updatedAt: serverTimestamp() });
-      });
-
-      // 2. Kök koleksiyon: notifications (userId == userId)
       const rootNotifsRef = collection(db, 'notifications');
-      const rootSnap = await getDocs(query(rootNotifsRef, where('userId', '==', userId), where('read', '==', false)));
-      rootSnap.forEach((d) => {
-        batch.update(d.ref, { read: true, updatedAt: serverTimestamp() });
-      });
+      const [subSnap, rootSnap] = await Promise.all([
+        getDocs(query(subNotifsRef, where('read', '==', false))),
+        getDocs(query(rootNotifsRef, where('userId', '==', userId), where('read', '==', false))),
+      ]);
 
-      await batch.commit();
+      const refs = [...subSnap.docs.map((d) => d.ref), ...rootSnap.docs.map((d) => d.ref)];
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 400).forEach((ref) => {
+          batch.update(ref, { read: true, updatedAt: serverTimestamp() });
+        });
+        await batch.commit();
+      }
       return true;
     } catch (error) {
       console.error("Tüm bildirimleri okundu işaretleme hatası:", error);
@@ -2774,23 +2782,21 @@ export const dbService = {
   clearAllNotifications: async (userId: string) => {
     try {
       if (!userId) return false;
-      const batch = writeBatch(db);
-
-      // 1. Alt koleksiyon: users/{userId}/notifications
       const subNotifsRef = collection(db, 'users', userId, 'notifications');
-      const subSnap = await getDocs(subNotifsRef);
-      subSnap.forEach((d) => {
-        batch.delete(d.ref);
-      });
-
-      // 2. Kök koleksiyon: notifications (userId == userId)
       const rootNotifsRef = collection(db, 'notifications');
-      const rootSnap = await getDocs(query(rootNotifsRef, where('userId', '==', userId)));
-      rootSnap.forEach((d) => {
-        batch.delete(d.ref);
-      });
+      const [subSnap, rootSnap] = await Promise.all([
+        getDocs(subNotifsRef),
+        getDocs(query(rootNotifsRef, where('userId', '==', userId))),
+      ]);
 
-      await batch.commit();
+      const refs = [...subSnap.docs.map((d) => d.ref), ...rootSnap.docs.map((d) => d.ref)];
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 400).forEach((ref) => {
+          batch.delete(ref);
+        });
+        await batch.commit();
+      }
       return true;
     } catch (error) {
       console.error("Tüm bildirimleri temizleme hatası:", error);

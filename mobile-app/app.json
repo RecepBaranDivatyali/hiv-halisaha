@@ -14,6 +14,7 @@
       "bundleIdentifier": "com.hiv.halisaha",
       "buildNumber": "3",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Profil fotoğrafı ve kulüp amblemi çekebilmeniz için kamera erişimi gereklidir.",
         "NSPhotoLibraryUsageDescription": "Profil fotoğrafı ve kulüp amblemi seçebilmeniz için fotoğraf galerisi erişimi gereklidir."
       }
