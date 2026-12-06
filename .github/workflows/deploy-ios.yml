@@ -4,17 +4,33 @@ on:
   workflow_dispatch:
     inputs:
       track:
-        description: 'Yayın hedefi (TestFlight veya App Store)'
+        description: 'Yayın hedefi (TestFlight, App Store veya sadece incelemeye gönder)'
         required: true
         default: 'testflight'
         type: choice
         options:
           - testflight
           - appstore
+          - submit_only
+      app_version:
+        description: 'İsteğe bağlı App Version (boş bırakılırsa app.json expo.version kullanılır)'
+        required: false
+        default: ''
+        type: string
       build_number:
         description: 'İsteğe bağlı iOS Build Number (boş bırakılırsa app.json ios.buildNumber kullanılır)'
         required: false
         default: ''
+        type: string
+      auto_submit:
+        description: 'appstore kanalında yükleme bitince Apple incelemesine otomatik gönder'
+        required: false
+        default: true
+        type: boolean
+      release_notes:
+        description: 'App Store What’s New / Sürüm Notları (güncelleme sürümleri için)'
+        required: false
+        default: 'Performans iyileştirmeleri, güncel güvenlik kuralları ve hata düzeltmeleri.'
         type: string
   push:
     tags:
@@ -27,7 +43,13 @@ concurrency:
 jobs:
   build-and-deploy:
     name: Build & Upload iOS IPA (com.hiv.halisaha)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.track != 'submit_only' }}
     runs-on: macos-latest
+    outputs:
+      app_version: ${{ steps.meta.outputs.app_version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      bundle_id: ${{ steps.meta.outputs.bundle_id }}
+      deploy_track: ${{ steps.meta.outputs.deploy_track }}
     defaults:
       run:
         shell: bash
@@ -73,9 +95,11 @@ jobs:
         run: npm ci
 
       - name: Resolve app version and build metadata
+        id: meta
         working-directory: mobile-app
         env:
           INPUT_TRACK: ${{ inputs.track }}
+          INPUT_APP_VERSION: ${{ inputs.app_version }}
           INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
@@ -84,19 +108,30 @@ jobs:
           node -e '
             const fs = require("fs");
             const appJson = JSON.parse(fs.readFileSync("app.json", "utf8"));
-            const version = appJson.expo?.version || "1.0.0";
+            const version = (process.env.INPUT_APP_VERSION || "").trim() || appJson.expo?.version || "1.0.0";
             const bundleId = appJson.expo?.ios?.bundleIdentifier || "com.hiv.halisaha";
             const appJsonBuild = String(appJson.expo?.ios?.buildNumber || "").trim();
             const inputBuild = (process.env.INPUT_BUILD_NUMBER || "").trim();
             const buildNumber = inputBuild || appJsonBuild || String(process.env.GITHUB_RUN_NUMBER || "1");
             const track = process.env.INPUT_TRACK || (process.env.GITHUB_EVENT_NAME === "push" ? "appstore" : "testflight");
 
-            fs.appendFileSync(process.env.GITHUB_ENV, [
+            const lines = [
               `APP_VERSION=${version}`,
               `BUILD_NUMBER=${buildNumber}`,
               `BUNDLE_ID=${bundleId}`,
               `DEPLOY_TRACK=${track}`
-            ].join("\n") + "\n");
+            ].join("\n") + "\n";
+
+            fs.appendFileSync(process.env.GITHUB_ENV, lines);
+
+            if (process.env.GITHUB_OUTPUT) {
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+                `app_version=${version}`,
+                `build_number=${buildNumber}`,
+                `bundle_id=${bundleId}`,
+                `deploy_track=${track}`
+              ].join("\n") + "\n");
+            }
 
             console.log(`Resolved iOS Metadata -> Bundle: ${bundleId} | Version: ${version} | Build: ${buildNumber} | Track: ${track}`);
           '
@@ -439,3 +474,49 @@ jobs:
                 "$RUNNER_TEMP/ExportOptions.plist"
           rm -rf "$HOME/.appstoreconnect/private_keys"
           echo "Geçici keychain, sertifika, profil ve API anahtarı temizlendi."
+
+  submit-to-app-store:
+    name: Submit iOS Build to App Store Review
+    needs: [build-and-deploy]
+    runs-on: ubuntu-latest
+    if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.track == 'submit_only') || (needs.build-and-deploy.result == 'success' && needs.build-and-deploy.outputs.deploy_track == 'appstore' && (github.event_name == 'push' || inputs.auto_submit))) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate App Store Connect API secrets
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          missing=()
+          for var in \
+            APP_STORE_CONNECT_KEY_ID \
+            APP_STORE_CONNECT_ISSUER_ID \
+            APP_STORE_CONNECT_API_KEY_BASE64; do
+            if [ -z "${!var}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Eksik App Store Connect API Secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "Tüm zorunlu App Store Connect API secret değerleri mevcut."
+
+      - name: Submit iOS build for App Store Review
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_VERSION: ${{ needs.build-and-deploy.outputs.app_version || inputs.app_version }}
+          BUILD_NUMBER: ${{ needs.build-and-deploy.outputs.build_number || inputs.build_number }}
+          BUNDLE_ID: ${{ needs.build-and-deploy.outputs.bundle_id || 'com.hiv.halisaha' }}
+          RELEASE_NOTES: ${{ inputs.release_notes || 'Performans iyileştirmeleri, güncel güvenlik kuralları ve hata düzeltmeleri.' }}
+        run: node scripts/submit-ios-review.mjs
