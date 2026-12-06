@@ -7,7 +7,8 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - Şu an açık P0 görev yok.
 
 ## P1
-- [ ] `[Yayınlama]` Genel Müdürlük sohbetinde `onay hiv-20261206113435` ile Google Play v1.0.3 yüklemesini onayla; iOS CI (`ios-v1.0.3`) bitince App Store Connect'te incelemeye gönder.
+- [ ] `[Yayınlama]` Genel Müdürlük sohbetinde `onay hiv-20261206113435` ile Google Play v1.0.3 yüklemesini onayla.
+- [ ] `[Yayınlama]` App Store Connect'te v1.0.3 (Build 4 zaten bağlı) için eksik ilk kurulum alanlarını doldur (Gizlilik Politikası URL, Açıklama, Anahtar Kelimeler, Destek URL, Telif Hakkı, İnceleme İletişim Bilgisi, iPhone Ekran Görüntüleri, Birincil Kategori, İçerik Hakları, Yaş Derecelendirmesi, Uygulama Gizliliği, Fiyatlandırma) ve `deploy-ios.yml` → `submit_only` ile incelemeye gönder.
 - [ ] `[Yayınlama]` Huawei AppGallery Connect'te H.İ.V. App ID'sini oluşturup `proje.json` → `yayin.huawei.appId` alanına ekle ve Huawei yayınını aç.
 - [ ] `[Pazarlama]` Açık yayın için mağaza vitrin metinlerini, ekran görüntüsü senaryolarını (`store-metadata.json`) ve halı saha oyuncuları/kulüpleri büyüme planını hazırla.
 - [ ] `[Geliştirme]` Kapalı beta kullanıcılarından gelen geri bildirimleri topla ve kritik UX/performans iyileştirmelerini uygula.
