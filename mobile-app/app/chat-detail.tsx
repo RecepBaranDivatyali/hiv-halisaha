@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, TextInput, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { StyleSheet, View, Text, FlatList, TouchableOpacity, Image, TextInput, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
@@ -18,8 +18,8 @@ export default function ChatDetailScreen() {
   const { theme } = useTheme();
   const { t, translateDynamic } = useTranslation();
   const { user, blockUser, unblockUser } = useAuth();
-  const styles = useStyles(theme);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const flatListRef = useRef<FlatList<MessageModel>>(null);
   const params = useLocalSearchParams<{
     conversationId?: string | string[];
     userName?: string | string[];
@@ -104,14 +104,14 @@ export default function ChatDetailScreen() {
       setMessages(newMsgs);
       if (scrollTimer) clearTimeout(scrollTimer);
       scrollTimer = setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
+        flatListRef.current?.scrollToEnd({ animated: true });
       }, 100);
     });
 
     const keyboardShowEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const keyboardListener = Keyboard.addListener(keyboardShowEvent, () => {
       setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
+        flatListRef.current?.scrollToEnd({ animated: true });
       }, 50);
     });
 
@@ -142,7 +142,7 @@ export default function ChatDetailScreen() {
         ...(resolvedOtherUserId ? { recipientId: resolvedOtherUserId } : {}),
       });
       setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
+        flatListRef.current?.scrollToEnd({ animated: true });
       }, 50);
     } catch (e) {
       console.log('Mesaj gönderme hatası:', e);
@@ -222,7 +222,7 @@ export default function ChatDetailScreen() {
     );
   };
 
-  const formatMsgTime = (timeVal: any) => {
+  const formatMsgTime = useCallback((timeVal: any) => {
     if (!timeVal) return '';
     try {
       const date = typeof timeVal?.toDate === 'function' ? timeVal.toDate() : new Date(timeVal);
@@ -231,7 +231,119 @@ export default function ChatDetailScreen() {
     } catch {
       return '';
     }
-  };
+  }, []);
+
+  const messageKeyExtractor = useCallback(
+    (item: MessageModel, index: number) => item.id || `msg-${index}`,
+    []
+  );
+
+  const listHeaderComponent = useMemo(
+    () => (
+      <>
+        {/* Date Indicator */}
+        <View style={styles.dateIndicatorWrap}>
+          <View style={styles.dateIndicator}>
+            <Text style={styles.dateIndicatorText}>{t('chat.liveMessagesBadge')}</Text>
+          </View>
+        </View>
+
+        {hiddenBlockedCount > 0 && (
+          <View style={styles.blockedNoticePill}>
+            <MaterialIcons name="block" size={14} color={theme.textMuted} />
+            <Text style={styles.blockedNoticeText}>{t('chat.blockedMessagesHidden')}</Text>
+          </View>
+        )}
+      </>
+    ),
+    [styles, t, hiddenBlockedCount, theme.textMuted]
+  );
+
+  const listEmptyComponent = useMemo(
+    () => (
+      <View style={{ alignItems: 'center', paddingVertical: 40, gap: 12 }}>
+        <MaterialIcons name="chat-bubble-outline" size={48} color={theme.surfaceContainerHighest} />
+        <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
+          {isOtherUserBlocked ? t('chat.blockedMessagesHidden') : t('chat.noMessagesYet')}
+        </Text>
+      </View>
+    ),
+    [theme.surfaceContainerHighest, theme.textMuted, isOtherUserBlocked, t]
+  );
+
+  const renderMessageItem = useCallback(
+    ({ item }: { item: MessageModel }) => {
+      const isSystem = item.type === 'system' || item.senderId === 'system';
+      const displayText = item.i18nKey
+        ? translateDynamic(item.i18nKey, item.i18nParams, item.text)
+        : item.text;
+
+      if (isSystem) {
+        return (
+          <View style={styles.systemMsgWrap}>
+            <View style={styles.systemMsgBubble}>
+              <Text style={styles.systemMsgText}>{displayText}</Text>
+            </View>
+          </View>
+        );
+      }
+
+      const isSelf = item.senderId === user?.uid;
+      const senderDisplayName =
+        item.senderName === 'Sistem' || item.senderName === 'System'
+          ? t('common.system')
+          : item.senderName;
+
+      return (
+        <View>
+          {!isSelf ? (
+            <View style={styles.msgLeftWrap}>
+              <View style={styles.msgSenderHeader}>
+                <Text style={styles.msgSenderName}>{senderDisplayName}</Text>
+                {isGroupRoom && Boolean(item.senderId) && (
+                  <TouchableOpacity
+                    onPress={() =>
+                      setReportTarget({
+                        targetType: 'message',
+                        targetId: item.id || chatId,
+                        targetUserId: item.senderId,
+                        targetUserName: senderDisplayName,
+                        contextId: chatId,
+                      })
+                    }
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={t('ugc.report')}
+                    accessibilityRole="button"
+                  >
+                    <MaterialIcons name="outlined-flag" size={14} color={theme.textMuted} />
+                  </TouchableOpacity>
+                )}
+              </View>
+              <View style={styles.msgLeftBubble}>
+                <Text style={styles.msgLeftText}>{displayText}</Text>
+              </View>
+              <Text style={styles.msgTime}>
+                {formatMsgTime(item.createdAt)}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.msgRightWrap}>
+              <View style={styles.msgRightBubble}>
+                <Text style={styles.msgRightText}>{displayText}</Text>
+              </View>
+              <View style={styles.msgRightMeta}>
+                <Text style={styles.msgTime}>
+                  {formatMsgTime(item.createdAt)}
+                </Text>
+                <MaterialIcons name="done-all" size={14} color={theme.primary} />
+              </View>
+            </View>
+          )}
+        </View>
+      );
+    },
+    [translateDynamic, styles, user?.uid, t, isGroupRoom, chatId, theme.textMuted, theme.primary, formatMsgTime]
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -292,107 +404,22 @@ export default function ChatDetailScreen() {
           </View>
         ) : (
         <>
-        <ScrollView 
-          ref={scrollViewRef}
-          contentContainerStyle={styles.chatScroll} 
+        <FlatList
+          ref={flatListRef}
+          style={{ flex: 1 }}
+          data={visibleMessages}
+          renderItem={renderMessageItem}
+          keyExtractor={messageKeyExtractor}
+          ListHeaderComponent={listHeaderComponent}
+          ListEmptyComponent={listEmptyComponent}
+          contentContainerStyle={styles.chatScroll}
           showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
-        >
-          {/* Date Indicator */}
-          <View style={styles.dateIndicatorWrap}>
-            <View style={styles.dateIndicator}>
-              <Text style={styles.dateIndicatorText}>{t('chat.liveMessagesBadge')}</Text>
-            </View>
-          </View>
-
-          {hiddenBlockedCount > 0 && (
-            <View style={styles.blockedNoticePill}>
-              <MaterialIcons name="block" size={14} color={theme.textMuted} />
-              <Text style={styles.blockedNoticeText}>{t('chat.blockedMessagesHidden')}</Text>
-            </View>
-          )}
-
-          {visibleMessages.length === 0 && (
-            <View style={{ alignItems: 'center', paddingVertical: 40, gap: 12 }}>
-              <MaterialIcons name="chat-bubble-outline" size={48} color={theme.surfaceContainerHighest} />
-              <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
-                {isOtherUserBlocked ? t('chat.blockedMessagesHidden') : t('chat.noMessagesYet')}
-              </Text>
-            </View>
-          )}
-
-          {/* Messages */}
-          {visibleMessages.map((item) => {
-            const isSystem = item.type === 'system' || item.senderId === 'system';
-            const displayText = item.i18nKey
-              ? translateDynamic(item.i18nKey, item.i18nParams, item.text)
-              : item.text;
-
-            if (isSystem) {
-              return (
-                <View key={item.id} style={styles.systemMsgWrap}>
-                  <View style={styles.systemMsgBubble}>
-                    <Text style={styles.systemMsgText}>{displayText}</Text>
-                  </View>
-                </View>
-              );
-            }
-
-            const isSelf = item.senderId === user?.uid;
-            const senderDisplayName =
-              item.senderName === 'Sistem' || item.senderName === 'System'
-                ? t('common.system')
-                : item.senderName;
-
-            return (
-              <View key={item.id}>
-                {!isSelf ? (
-                  <View style={styles.msgLeftWrap}>
-                    <View style={styles.msgSenderHeader}>
-                      <Text style={styles.msgSenderName}>{senderDisplayName}</Text>
-                      {isGroupRoom && Boolean(item.senderId) && (
-                        <TouchableOpacity
-                          onPress={() =>
-                            setReportTarget({
-                              targetType: 'message',
-                              targetId: item.id || chatId,
-                              targetUserId: item.senderId,
-                              targetUserName: senderDisplayName,
-                              contextId: chatId,
-                            })
-                          }
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel={t('ugc.report')}
-                          accessibilityRole="button"
-                        >
-                          <MaterialIcons name="outlined-flag" size={14} color={theme.textMuted} />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                    <View style={styles.msgLeftBubble}>
-                      <Text style={styles.msgLeftText}>{displayText}</Text>
-                    </View>
-                    <Text style={styles.msgTime}>
-                      {formatMsgTime(item.createdAt)}
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.msgRightWrap}>
-                    <View style={styles.msgRightBubble}>
-                      <Text style={styles.msgRightText}>{displayText}</Text>
-                    </View>
-                    <View style={styles.msgRightMeta}>
-                      <Text style={styles.msgTime}>
-                        {formatMsgTime(item.createdAt)}
-                      </Text>
-                      <MaterialIcons name="done-all" size={14} color={theme.primary} />
-                    </View>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </ScrollView>
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={20}
+          maxToRenderPerBatch={15}
+          windowSize={10}
+          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+        />
 
         {/* Input Bar or Blocked Banner */}
         {isOtherUserBlocked ? (
@@ -452,7 +479,7 @@ export default function ChatDetailScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background

@@ -70,7 +70,7 @@ function normalizeTimeFrameToken(raw: string): string {
 export default function SearchScreen() {
   const { theme } = useTheme();
   const { t, language } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   
@@ -1069,7 +1069,7 @@ export default function SearchScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background

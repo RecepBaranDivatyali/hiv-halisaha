@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
@@ -19,8 +19,168 @@ interface MatchCountdownCardProps {
   onMatchPast?: () => void;
 }
 
-export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({ 
-  targetHours = 2, 
+type MatchPhase = 'upcoming' | 'live' | 'past';
+
+interface TickerState {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  isLive: boolean;
+}
+
+const format2Digits = (num: number) => num.toString().padStart(2, '0');
+
+function computeMatchPhase(dateTime: string, targetHours: number, isCompleted: boolean): MatchPhase {
+  if (isCompleted) return 'past';
+  const now = Date.now();
+  const endTimestamp = getMatchEndTimestamp(dateTime);
+  if (now >= endTimestamp) return 'past';
+  const targetTimestamp = parseTargetTimestamp(dateTime, targetHours);
+  if (now >= targetTimestamp) return 'live';
+  return 'upcoming';
+}
+
+interface CountdownTickerProps {
+  targetHours: number;
+  dateTime: string;
+  theme: any;
+  styles: ReturnType<typeof createStyles>;
+  t: (key: any, params?: any) => string;
+  onPhaseChange: (phase: MatchPhase) => void;
+}
+
+const CountdownTicker = React.memo<CountdownTickerProps>(({
+  targetHours,
+  dateTime,
+  theme,
+  styles,
+  t,
+  onPhaseChange,
+}) => {
+  const onPhaseChangeRef = useRef(onPhaseChange);
+  onPhaseChangeRef.current = onPhaseChange;
+  const lastPhaseRef = useRef<MatchPhase | null>(null);
+
+  const [ticker, setTicker] = useState<TickerState>(() => {
+    const now = Date.now();
+    const targetTimestamp = parseTargetTimestamp(dateTime, targetHours);
+    const diffSec = Math.floor((targetTimestamp - now) / 1000);
+    if (diffSec <= 0) {
+      const elapsed = Math.floor(Math.abs(diffSec) / 60);
+      return { days: 0, hours: 0, minutes: elapsed, seconds: Math.abs(diffSec) % 60, isLive: true };
+    }
+    return {
+      days: Math.floor(diffSec / 86400),
+      hours: Math.floor((diffSec % 86400) / 3600),
+      minutes: Math.floor((diffSec % 3600) / 60),
+      seconds: diffSec % 60,
+      isLive: false,
+    };
+  });
+
+  useEffect(() => {
+    lastPhaseRef.current = null;
+    const targetTimestamp = parseTargetTimestamp(dateTime, targetHours);
+    const endTimestamp = getMatchEndTimestamp(dateTime);
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const updateTimer = () => {
+      const now = Date.now();
+      const diffSec = Math.floor((targetTimestamp - now) / 1000);
+
+      if (now >= endTimestamp) {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        if (lastPhaseRef.current !== 'past') {
+          lastPhaseRef.current = 'past';
+          onPhaseChangeRef.current('past');
+        }
+      } else if (diffSec <= 0) {
+        if (lastPhaseRef.current !== 'live') {
+          lastPhaseRef.current = 'live';
+          onPhaseChangeRef.current('live');
+        }
+        const elapsed = Math.floor(Math.abs(diffSec) / 60);
+        setTicker({
+          days: 0,
+          hours: 0,
+          minutes: elapsed,
+          seconds: Math.abs(diffSec) % 60,
+          isLive: true,
+        });
+      } else {
+        if (lastPhaseRef.current !== 'upcoming') {
+          lastPhaseRef.current = 'upcoming';
+          onPhaseChangeRef.current('upcoming');
+        }
+        setTicker({
+          days: Math.floor(diffSec / 86400),
+          hours: Math.floor((diffSec % 86400) / 3600),
+          minutes: Math.floor((diffSec % 3600) / 60),
+          seconds: diffSec % 60,
+          isLive: false,
+        });
+      }
+    };
+
+    updateTimer();
+    timer = setInterval(updateTimer, 1000);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [targetHours, dateTime]);
+
+  if (ticker.isLive) {
+    return (
+      <View style={styles.timerRow}>
+        <View style={styles.timeBox}>
+          <Text style={[styles.timeVal, { color: theme.secondary }]}>{format2Digits(ticker.minutes)}&apos;</Text>
+          <Text style={styles.timeLabel}>{t('countdown.minutesLabel')}</Text>
+        </View>
+        <Text style={[styles.colon, { color: theme.secondary }]}>:</Text>
+        <View style={[styles.timeBox, { width: 90 }]}>
+          <Text style={[styles.timeVal, { fontSize: 18, color: theme.secondary }]}>{t('countdown.liveWord')}</Text>
+          <Text style={styles.timeLabel}>{t('countdown.statusLabel')}</Text>
+        </View>
+        <Text style={[styles.colon, { color: theme.secondary }]}>:</Text>
+        <View style={styles.timeBox}>
+          <Text style={[styles.timeVal, { color: theme.secondary }]}>{format2Digits(ticker.seconds)}</Text>
+          <Text style={styles.timeLabel}>{t('countdown.secondsLabel')}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.timerRow}>
+      <View style={styles.timeBox}>
+        <Text style={styles.timeVal}>{format2Digits(ticker.days)}</Text>
+        <Text style={styles.timeLabel}>{t('countdown.daysLabel')}</Text>
+      </View>
+      <Text style={styles.colon}>:</Text>
+      <View style={styles.timeBox}>
+        <Text style={styles.timeVal}>{format2Digits(ticker.hours)}</Text>
+        <Text style={styles.timeLabel}>{t('countdown.hoursLabel')}</Text>
+      </View>
+      <Text style={styles.colon}>:</Text>
+      <View style={styles.timeBox}>
+        <Text style={styles.timeVal}>{format2Digits(ticker.minutes)}</Text>
+        <Text style={styles.timeLabel}>{t('countdown.minutesLabel')}</Text>
+      </View>
+      <Text style={styles.colon}>:</Text>
+      <View style={styles.timeBox}>
+        <Text style={[styles.timeVal, { color: theme.primary }]}>{format2Digits(ticker.seconds)}</Text>
+        <Text style={styles.timeLabel}>{t('countdown.secondsLabel')}</Text>
+      </View>
+    </View>
+  );
+});
+
+const MatchCountdownCardInner: React.FC<MatchCountdownCardProps> = ({
+  targetHours = 2,
   matchId,
   arena,
   dateTime = '21:00',
@@ -32,96 +192,65 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
   const router = useRouter();
   const { theme } = useTheme();
   const { t } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const onMatchPastRef = useRef(onMatchPast);
   onMatchPastRef.current = onMatchPast;
   const hasTriggeredPastRef = useRef(false);
-  const [timeLeft, setTimeLeft] = useState({ 
-    days: 0,
-    hours: isCompleted ? 0 : targetHours, 
-    minutes: 0, 
-    seconds: 0, 
-    isLive: false, 
-    isPast: Boolean(isCompleted) 
-  });
+
+  const [phase, setPhase] = useState<MatchPhase>(() =>
+    computeMatchPhase(dateTime, targetHours, Boolean(isCompleted))
+  );
 
   useEffect(() => {
     hasTriggeredPastRef.current = false;
   }, [matchId, dateTime]);
 
   useEffect(() => {
-    if (isCompleted) {
-      setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isLive: false, isPast: true });
-      return;
+    const nextPhase = computeMatchPhase(dateTime, targetHours, Boolean(isCompleted));
+    setPhase(nextPhase);
+    if (nextPhase === 'past' && !isCompleted && !hasTriggeredPastRef.current) {
+      hasTriggeredPastRef.current = true;
+      onMatchPastRef.current?.();
     }
-
-    const targetTimestamp = parseTargetTimestamp(dateTime, targetHours);
-    const endTimestamp = getMatchEndTimestamp(dateTime);
-    let timer: ReturnType<typeof setInterval> | null = null;
-
-    const updateTimer = () => {
-      const now = Date.now();
-      const diffSec = Math.floor((targetTimestamp - now) / 1000);
-
-      if (now >= endTimestamp) {
-        // Maçın bitiş dakikası geldi -> Değerlendirme durumuna geç
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isLive: false, isPast: true });
-        if (timer) {
-          clearInterval(timer);
-          timer = null;
-        }
-        if (!hasTriggeredPastRef.current) {
-          hasTriggeredPastRef.current = true;
-          onMatchPastRef.current?.();
-        }
-      } else if (diffSec <= 0) {
-        // Maç başladı ve bitiş saatine kadar canlı oynanıyor
-        const elapsed = Math.floor(Math.abs(diffSec) / 60);
-        setTimeLeft({ days: 0, hours: 0, minutes: elapsed, seconds: Math.abs(diffSec) % 60, isLive: true, isPast: false });
-      } else {
-        const days = Math.floor(diffSec / 86400);
-        const hours = Math.floor((diffSec % 86400) / 3600);
-        const minutes = Math.floor((diffSec % 3600) / 60);
-        const seconds = diffSec % 60;
-        setTimeLeft({ days, hours, minutes, seconds, isLive: false, isPast: false });
-      }
-    };
-
-    updateTimer();
-    timer = setInterval(updateTimer, 1000);
-    return () => {
-      if (timer) clearInterval(timer);
-    };
   }, [targetHours, dateTime, isCompleted]);
 
-  const format2Digits = (num: number) => num.toString().padStart(2, '0');
+  const handlePhaseChange = useCallback((nextPhase: MatchPhase) => {
+    setPhase((prev) => (prev === nextPhase ? prev : nextPhase));
+    if (nextPhase === 'past' && !hasTriggeredPastRef.current) {
+      hasTriggeredPastRef.current = true;
+      onMatchPastRef.current?.();
+    }
+  }, []);
+
+  const isLive = phase === 'live';
+  const isPast = phase === 'past';
   const displayTime = formatMatchDateDisplay(dateTime);
   const displayArena = arena || t('countdown.defaultArena');
 
   return (
-    <View style={[styles.card, timeLeft.isPast && styles.cardPastReview]}>
+    <View style={[styles.card, isPast && styles.cardPastReview]}>
       {/* Top Header Row */}
       <View style={styles.topRow}>
         <View style={[
-          styles.badge, 
-          timeLeft.isLive && { backgroundColor: `${theme.secondary}26` },
-          timeLeft.isPast && { backgroundColor: `${theme.primary}25` }
+          styles.badge,
+          isLive && { backgroundColor: `${theme.secondary}26` },
+          isPast && { backgroundColor: `${theme.primary}25` }
         ]}>
           <View style={[
-            styles.pulseDot, 
-            timeLeft.isLive && { backgroundColor: theme.secondary },
-            timeLeft.isPast && { backgroundColor: theme.primary }
+            styles.pulseDot,
+            isLive && { backgroundColor: theme.secondary },
+            isPast && { backgroundColor: theme.primary }
           ]} />
           <Text style={[
-            styles.badgeText, 
-            timeLeft.isLive && { color: theme.secondary },
-            timeLeft.isPast && { color: theme.primary }
+            styles.badgeText,
+            isLive && { color: theme.secondary },
+            isPast && { color: theme.primary }
           ]}>
-            {timeLeft.isLive ? t('countdown.liveBadge') : timeLeft.isPast ? t('countdown.pastBadge') : t('countdown.upcomingBadge')}
+            {isLive ? t('countdown.liveBadge') : isPast ? t('countdown.pastBadge') : t('countdown.upcomingBadge')}
           </Text>
         </View>
 
-        {timeLeft.isPast && onDismiss && (
+        {isPast && onDismiss && (
           <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel={t('common.close')}>
             <MaterialIcons name="close" size={18} color={theme.textMuted} />
           </TouchableOpacity>
@@ -146,8 +275,8 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
         </View>
       ) : null}
 
-      {/* Conditional Content: Past Review (Yemek Siparişi Değerlendirme Modeli) VS Timer */}
-      {timeLeft.isPast ? (
+      {/* Conditional Content: Past Review VS Isolated CountdownTicker */}
+      {isPast ? (
         <View style={styles.reviewContainer}>
           <View style={styles.reviewContentBox}>
             <View style={styles.starsRow}>
@@ -162,8 +291,8 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
           </View>
 
           <View style={styles.reviewActionsRow}>
-            <TouchableOpacity 
-              style={styles.reviewPrimaryBtn} 
+            <TouchableOpacity
+              style={styles.reviewPrimaryBtn}
               activeOpacity={0.85}
               onPress={() => router.push(matchId ? { pathname: '/rate-match', params: { matchId } } : '/rate-match')}
             >
@@ -171,8 +300,8 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
               <Text style={styles.reviewPrimaryBtnText}>{t('countdown.rateMatchBtn')}</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity 
-              style={styles.reviewSecondaryBtn} 
+            <TouchableOpacity
+              style={styles.reviewSecondaryBtn}
               activeOpacity={0.85}
               onPress={() => router.push(matchId ? { pathname: '/match-room', params: { matchId } } : '/match-room')}
             >
@@ -181,65 +310,22 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      ) : timeLeft.isLive ? (
-        /* Live Playing State */
-        <>
-          <View style={styles.timerRow}>
-            <View style={styles.timeBox}>
-              <Text style={[styles.timeVal, { color: theme.secondary }]}>{format2Digits(timeLeft.minutes)}&apos;</Text>
-              <Text style={styles.timeLabel}>{t('countdown.minutesLabel')}</Text>
-            </View>
-            <Text style={[styles.colon, { color: theme.secondary }]}>:</Text>
-            <View style={[styles.timeBox, { width: 90 }]}>
-              <Text style={[styles.timeVal, { fontSize: 18, color: theme.secondary }]}>{t('countdown.liveWord')}</Text>
-              <Text style={styles.timeLabel}>{t('countdown.statusLabel')}</Text>
-            </View>
-            <Text style={[styles.colon, { color: theme.secondary }]}>:</Text>
-            <View style={styles.timeBox}>
-              <Text style={[styles.timeVal, { color: theme.secondary }]}>{format2Digits(timeLeft.seconds)}</Text>
-              <Text style={styles.timeLabel}>{t('countdown.secondsLabel')}</Text>
-            </View>
-          </View>
-
-          <View style={styles.bottomRow}>
-            <Text style={styles.subHint}>{t('countdown.liveHint')}</Text>
-            <TouchableOpacity 
-              style={styles.goBtn}
-              onPress={() => router.push(matchId ? { pathname: '/match-room', params: { matchId } } : '/match-room')}
-            >
-              <Text style={styles.goBtnText}>{t('countdown.goRoomPrimary')}</Text>
-              <MaterialIcons name="chevron-right" size={16} color={theme.onPrimary} />
-            </TouchableOpacity>
-          </View>
-        </>
       ) : (
-        /* Upcoming Countdown State */
         <>
-          <View style={styles.timerRow}>
-            <View style={styles.timeBox}>
-              <Text style={styles.timeVal}>{format2Digits(timeLeft.days)}</Text>
-              <Text style={styles.timeLabel}>{t('countdown.daysLabel')}</Text>
-            </View>
-            <Text style={styles.colon}>:</Text>
-            <View style={styles.timeBox}>
-              <Text style={styles.timeVal}>{format2Digits(timeLeft.hours)}</Text>
-              <Text style={styles.timeLabel}>{t('countdown.hoursLabel')}</Text>
-            </View>
-            <Text style={styles.colon}>:</Text>
-            <View style={styles.timeBox}>
-              <Text style={styles.timeVal}>{format2Digits(timeLeft.minutes)}</Text>
-              <Text style={styles.timeLabel}>{t('countdown.minutesLabel')}</Text>
-            </View>
-            <Text style={styles.colon}>:</Text>
-            <View style={styles.timeBox}>
-              <Text style={[styles.timeVal, { color: theme.primary }]}>{format2Digits(timeLeft.seconds)}</Text>
-              <Text style={styles.timeLabel}>{t('countdown.secondsLabel')}</Text>
-            </View>
-          </View>
+          <CountdownTicker
+            targetHours={targetHours}
+            dateTime={dateTime}
+            theme={theme}
+            styles={styles}
+            t={t}
+            onPhaseChange={handlePhaseChange}
+          />
 
           <View style={styles.bottomRow}>
-            <Text style={styles.subHint}>{t('countdown.upcomingHint', { mode })}</Text>
-            <TouchableOpacity 
+            <Text style={styles.subHint}>
+              {isLive ? t('countdown.liveHint') : t('countdown.upcomingHint', { mode })}
+            </Text>
+            <TouchableOpacity
               style={styles.goBtn}
               onPress={() => router.push(matchId ? { pathname: '/match-room', params: { matchId } } : '/match-room')}
             >
@@ -253,7 +339,9 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
   );
 };
 
-const useStyles = (theme: any) => StyleSheet.create({
+export const MatchCountdownCard = React.memo(MatchCountdownCardInner);
+
+const createStyles = (theme: any) => StyleSheet.create({
   card: {
     backgroundColor: theme.surface,
     borderRadius: 16,

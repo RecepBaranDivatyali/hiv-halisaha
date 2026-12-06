@@ -22,7 +22,7 @@ import { formatLocaleNumber } from '@/i18n';
 export default function ClubsScreen() {
   const { theme } = useTheme();
   const { t } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const { user, saveUser } = useAuth();
   const [menuVisible, setMenuVisible] = useState(false);
@@ -164,13 +164,28 @@ export default function ClubsScreen() {
     [clubsList]
   );
 
+  const clubRankMap = useMemo(() => {
+    const map = new Map<string, number>();
+    sortedAllClubs.forEach((club, index) => {
+      const key = club.id || club.name;
+      if (key && !map.has(key)) {
+        map.set(key, index + 1);
+      }
+    });
+    return map;
+  }, [sortedAllClubs]);
+
   const filteredClubs = useMemo(() => {
+    const queryLower = searchQuery.trim().toLocaleLowerCase('tr');
+    const cityLower = selectedCityFilter.toLocaleLowerCase('tr');
     return sortedAllClubs.filter(c => {
-      const matchesSearch = 
-        !searchQuery.trim() ||
-        (c.name && c.name.toLocaleLowerCase('tr').includes(searchQuery.toLocaleLowerCase('tr'))) ||
-        (c.desc && c.desc.toLocaleLowerCase('tr').includes(searchQuery.toLocaleLowerCase('tr')));
-      const matchesCity = selectedCityFilter === 'all' || (c.city && c.city.toLocaleLowerCase('tr') === selectedCityFilter.toLocaleLowerCase('tr'));
+      const matchesSearch =
+        !queryLower ||
+        Boolean(c.name && c.name.toLocaleLowerCase('tr').includes(queryLower)) ||
+        Boolean(c.desc && c.desc.toLocaleLowerCase('tr').includes(queryLower));
+      const matchesCity =
+        selectedCityFilter === 'all' ||
+        Boolean(c.city && c.city.toLocaleLowerCase('tr') === cityLower);
       return matchesSearch && matchesCity;
     });
   }, [sortedAllClubs, searchQuery, selectedCityFilter]);
@@ -454,8 +469,7 @@ export default function ClubsScreen() {
                   )}
                 </View>
               ) : filteredClubs.map((club, idx) => {
-                const globalIdx = sortedAllClubs.findIndex(c => (c.id && c.id === club.id) || c.name === club.name);
-                const rankNum = globalIdx !== -1 ? globalIdx + 1 : idx + 1;
+                const rankNum = clubRankMap.get(club.id || club.name) ?? idx + 1;
                 const isJoiningThis = joiningClubId === (club.id || club.name);
                 return (
                 <Animated.View key={club.id || club.name} entering={FadeInRight.delay(Math.min(idx, 6) * 50).springify()}>
@@ -560,7 +574,7 @@ export default function ClubsScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background

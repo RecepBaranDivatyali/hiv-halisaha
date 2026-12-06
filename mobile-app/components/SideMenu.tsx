@@ -23,7 +23,7 @@ interface SideMenuProps {
 export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuide, onOpenNotifications }) => {
   const { theme } = useTheme();
   const { t, language, setLanguage } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = React.useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout } = useAuth();
@@ -279,7 +279,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
   );
 };
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   overlay: { 
     ...StyleSheet.absoluteFillObject,
     width: '100%',

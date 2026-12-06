@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -24,7 +24,7 @@ import { translatePosition, translateLevel, formatMatchDateDisplay, toLocaleUppe
 export default function ProfileScreen() {
   const { theme } = useTheme();
   const { t } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const { matches, reloadMatches } = useMatches();
   const { user, saveUser, refreshUser } = useAuth();
@@ -35,9 +35,13 @@ export default function ProfileScreen() {
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [sendingVerification, setSendingVerification] = useState(false);
 
-  const userMatches = matches
-    .filter(m => isUserInMatchItem(m, user?.uid, user?.name))
-    .sort((a, b) => parseTargetTimestamp(b.dateTime) - parseTargetTimestamp(a.dateTime));
+  const userMatches = useMemo(
+    () =>
+      matches
+        .filter(m => isUserInMatchItem(m, user?.uid, user?.name))
+        .sort((a, b) => parseTargetTimestamp(b.dateTime) - parseTargetTimestamp(a.dateTime)),
+    [matches, user?.uid, user?.name]
+  );
   const [guideVisible, setGuideVisible] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -56,7 +60,7 @@ export default function ProfileScreen() {
   const reliability = stats.reliabilityScore ?? 100;
   const winRate = matchesPlayed > 0 ? Math.round((wins / matchesPlayed) * 100) : 0;
 
-  const BADGES: BadgeData[] = [
+  const BADGES: BadgeData[] = useMemo(() => [
     {
       id: '1',
       title: t('badges.firstWhistle.title'),
@@ -167,7 +171,7 @@ export default function ProfileScreen() {
       reqCount: t('badges.goalMachine.req'),
       unlockedAt: goals >= 10 ? t('badges.goalMachine.unlocked') : undefined,
     },
-  ];
+  ], [t, theme.primary, theme.secondary, theme.warning, theme.error, theme.tertiary, matchesPlayed, mvpCount, cleanSheets, reliability, winRate, goals]);
 
   const displayRating = user?.rating ?? 5.0;
   const ratingPercent = Math.max(10, Math.min(100, (displayRating / 10) * 100));
@@ -741,7 +745,7 @@ export default function ProfileScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background},

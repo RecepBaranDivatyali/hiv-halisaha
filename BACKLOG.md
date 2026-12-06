@@ -15,5 +15,4 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - [ ] `[Geliştirme]` Kapalı beta kullanıcılarından gelen geri bildirimleri topla ve kritik UX/performans iyileştirmelerini uygula.
 
 ## P2
-- [ ] `[Geliştirme]` **Paket 3 — Ölçeklenebilirlik & Performans:** `matches.slots` 1 MB Base64 riskini azaltma (sıkıştırma / Storage hazırlığı), `searchPlayers`/`searchMatches` sorgu iyileştirmesi, `my-club.tsx` N+1 düzeltmesi, `useMemo` stil önbellekleme, `FlatList` geçişi ve `match-room.tsx` re-render optimizasyonu.
 - [ ] `[Geliştirme]` **Paket 4 — Yeni Ürün Özellikleri:** Yedekten otomatik asıl kadroya terfi, tek tıkla "Haftaya Tekrarla" maç klonlama & `.ics` takvime ekleme, yapısal maç katılım isteği (Onayla/Reddet) ve Push Bildirimleri (`expo-notifications` / Cloud Functions) hazırlığı.

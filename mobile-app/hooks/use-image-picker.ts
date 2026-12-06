@@ -3,14 +3,22 @@ import { Platform } from 'react-native';
 import { appAlert } from '@/services/appAlert';
 import { t } from '@/i18n';
 
-const MAX_BASE64_LENGTH = 400000;
+const MAX_BASE64_LENGTH = 120000;
+const WEB_DEFAULT_MAX_DIM = 320;
+const WEB_FALLBACK_MAX_DIM = 224;
+const WEB_PICKER_QUALITY = 0.65;
+const NATIVE_PICKER_QUALITY = 0.45;
 
 /**
- * Web ortamında görseli 240x240 piksele yeniden boyutlandırıp
- * 0.6 kalitede kompakt JPEG Base64'e dönüştürür (~15-25 KB).
- * Geçici blob: URI'lerin veya >400KB base64 verilerin Firestore'a yazılmasını önler.
+ * Web ortamında görseli max 320px boyutuna ölçekleyip
+ * kademeli JPEG kalite düşürme ile kompakt Base64 (< 120 KB) üretir.
+ * Geçici blob: URI'lerin veya büyük Base64 verilerin Firestore'a yazılmasını önler.
  */
-function resizeImageOnWeb(uri: string, maxDim = 240, quality = 0.6): Promise<string | null> {
+function resizeImageOnWeb(
+  uri: string,
+  maxDim = WEB_DEFAULT_MAX_DIM,
+  quality = WEB_PICKER_QUALITY
+): Promise<string | null> {
   return new Promise((resolve) => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return resolve(null);
@@ -19,44 +27,69 @@ function resizeImageOnWeb(uri: string, maxDim = 240, quality = 0.6): Promise<str
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        let width = img.width;
-        let height = img.height;
+        const srcWidth = img.width;
+        const srcHeight = img.height;
 
-        if (!width || !height) {
+        if (!srcWidth || !srcHeight) {
           appAlert.alert(t('common.error'), t('imagePicker.readError'));
           return resolve(null);
         }
 
-        if (width > height) {
-          if (width > maxDim) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
+        const renderWithDim = (targetDim: number, qualities: number[]): string | null => {
+          let width = srcWidth;
+          let height = srcHeight;
+          if (width > height) {
+            if (width > targetDim) {
+              height = Math.round((height * targetDim) / width);
+              width = targetDim;
+            }
+          } else {
+            if (height > targetDim) {
+              width = Math.round((width * targetDim) / height);
+              height = targetDim;
+            }
           }
-        } else {
-          if (height > maxDim) {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          appAlert.alert(t('common.error'), t('imagePicker.processError'));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            appAlert.alert(t('common.error'), t('imagePicker.processError'));
+            return null;
+          }
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          for (const q of qualities) {
+            const candidate = canvas.toDataURL('image/jpeg', q);
+            if (!candidate || candidate === 'data:,' || !candidate.startsWith('data:image/')) {
+              appAlert.alert(t('common.error'), t('imagePicker.convertError'));
+              return null;
+            }
+            if (candidate.length <= MAX_BASE64_LENGTH) {
+              return candidate;
+            }
+          }
+          return '';
+        };
+
+        const primaryQualities = Array.from(
+          new Set([quality, 0.55, 0.45, 0.35].filter((q) => q > 0 && q <= 1))
+        ).sort((a, b) => b - a);
+
+        let dataUrl = renderWithDim(maxDim, primaryQualities);
+        if (dataUrl === null) {
           return resolve(null);
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        if (!dataUrl || dataUrl === 'data:,' || !dataUrl.startsWith('data:image/')) {
-          appAlert.alert(t('common.error'), t('imagePicker.convertError'));
-          return resolve(null);
+        if (!dataUrl) {
+          dataUrl = renderWithDim(Math.min(maxDim, WEB_FALLBACK_MAX_DIM), [0.55, 0.42, 0.32, 0.25]);
+          if (dataUrl === null) {
+            return resolve(null);
+          }
         }
-        if (dataUrl.length > MAX_BASE64_LENGTH) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.4);
-        }
-        if (dataUrl.length > MAX_BASE64_LENGTH) {
+        if (!dataUrl || dataUrl.length > MAX_BASE64_LENGTH) {
           appAlert.alert(t('imagePicker.tooLargeTitle'), t('imagePicker.tooLargeMsg'));
           return resolve(null);
         }
@@ -91,26 +124,27 @@ export function useImagePicker() {
         mediaTypes: ['images'],
         allowsEditing: Platform.OS !== 'web',
         aspect: [1, 1],
-        quality: Platform.OS === 'web' ? 0.6 : 0.25,
+        quality: Platform.OS === 'web' ? WEB_PICKER_QUALITY : NATIVE_PICKER_QUALITY,
         base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
 
-        // Web ortamı: Canvas ile 240x240 boyutunda kompakt Base64 üret (asla blob: veya 5MB base64 döndürme)
+        // Web ortamı: Canvas ile max 320px boyutunda kademeli sıkıştırılmış kompakt Base64 üret
         if (Platform.OS === 'web') {
           const sourceUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-          return await resizeImageOnWeb(sourceUri, 240, 0.6);
+          return await resizeImageOnWeb(sourceUri, WEB_DEFAULT_MAX_DIM, WEB_PICKER_QUALITY);
         }
 
         // Native ortam: Firestore 1MB doc sınırı koruması ve yerel file:// sızıntı engeli
         if (asset.base64) {
-          if (asset.base64.length > MAX_BASE64_LENGTH) {
+          const dataUrl = `data:image/jpeg;base64,${asset.base64}`;
+          if (dataUrl.length > MAX_BASE64_LENGTH) {
             appAlert.alert(t('imagePicker.tooLargeTitle'), t('imagePicker.tooLargeCropMsg'));
             return null;
           }
-          return `data:image/jpeg;base64,${asset.base64}`;
+          return dataUrl;
         }
 
         appAlert.alert(t('common.error'), t('imagePicker.dataReadError'));
@@ -139,18 +173,19 @@ export function useImagePicker() {
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.25,
+        quality: NATIVE_PICKER_QUALITY,
         base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
         if (asset.base64) {
-          if (asset.base64.length > MAX_BASE64_LENGTH) {
+          const dataUrl = `data:image/jpeg;base64,${asset.base64}`;
+          if (dataUrl.length > MAX_BASE64_LENGTH) {
             appAlert.alert(t('imagePicker.tooLargeTitle'), t('imagePicker.tooLargeCropMsg'));
             return null;
           }
-          return `data:image/jpeg;base64,${asset.base64}`;
+          return dataUrl;
         }
         appAlert.alert(t('common.error'), t('imagePicker.photoDataReadError'));
         return null;

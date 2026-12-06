@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -33,7 +33,7 @@ export default function HomeScreen() {
   const { unreadCount } = useUnreadNotifications();
   const { theme } = useTheme();
   const { t } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   const [refreshing, setRefreshing] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -224,53 +224,64 @@ export default function HomeScreen() {
   }, [user]);
 
   // Kullanıcının kendi oluşturduğu maçlar (organizatör)
-  const myMatches = matches.filter(m => 
+  const myMatches = useMemo(() => matches.filter(m =>
     m.status !== 'cancelled' && (
       (user?.uid && m.organizerId === user.uid) ||
       (user?.name && user.name.trim().length >= 2 && m.organizer?.toLowerCase() === user.name.trim().toLowerCase())
     )
-  );
+  ), [matches, user?.uid, user?.name]);
 
   // 1. Bitmiş ama kullanıcı tarafından HENÜZ değerlendirilmemiş maçlar (YALNIZCA kullanıcının bizzat dahil olduğu maçlar)
-  const userFinishedMatches = [
-    ...matches.filter(m => isUserInMatch(m) && (isMatchPast(m.dateTime) || m.status === 'completed')),
-    ...pastMatches.filter(isUserInMatch),
-  ];
-  const seenMatchIds = new Set<string>();
-  const unratedFinishedMatches = userFinishedMatches.filter(m => {
-    if (!m.id || seenMatchIds.has(m.id)) return false;
-    seenMatchIds.add(m.id);
-    if (m.status === 'cancelled') return false;
-    const playerCount = Math.max(
-      Number(m.joinedPlayersCount || 0),
-      m.slots && typeof m.slots === 'object' ? Object.values(m.slots).filter(Boolean).length : 0
-    );
-    if (playerCount < 2) return false;
-    if (ratedMatches.includes(m.id)) return false;
-    if (user?.dismissedReviews?.includes(m.id)) return false;
-    return true;
-  });
+  const unratedFinishedMatches = useMemo(() => {
+    const userFinishedMatches = [
+      ...matches.filter(m => isUserInMatch(m) && (isMatchPast(m.dateTime) || m.status === 'completed')),
+      ...pastMatches.filter(isUserInMatch),
+    ];
+    const seenMatchIds = new Set<string>();
+    return userFinishedMatches.filter(m => {
+      if (!m.id || seenMatchIds.has(m.id)) return false;
+      seenMatchIds.add(m.id);
+      if (m.status === 'cancelled') return false;
+      const playerCount = Math.max(
+        Number(m.joinedPlayersCount || 0),
+        m.slots && typeof m.slots === 'object' ? Object.values(m.slots).filter(Boolean).length : 0
+      );
+      if (playerCount < 2) return false;
+      if (ratedMatches.includes(m.id)) return false;
+      if (user?.dismissedReviews?.includes(m.id)) return false;
+      return true;
+    });
+  }, [matches, pastMatches, isUserInMatch, ratedMatches, user?.dismissedReviews]);
 
   // 2. Kullanıcının gerçekten yaklaşan (gelecek) aktif maçları - Kronolojik en yakından uzağa sıralı
-  const userActiveMatchesSeen = new Set<string>();
-  const userActiveUpcomingMatches = matches
-    .filter(m => {
-      if (!m.id || userActiveMatchesSeen.has(m.id)) return false;
-      userActiveMatchesSeen.add(m.id);
-      return (
-        isUserInMatch(m) &&
-        !isMatchPast(m.dateTime) &&
-        m.status !== 'completed' &&
-        m.status !== 'cancelled'
-      );
-    })
-    .sort((a, b) => parseTargetTimestamp(a.dateTime) - parseTargetTimestamp(b.dateTime));
+  const userActiveUpcomingMatches = useMemo(() => {
+    const userActiveMatchesSeen = new Set<string>();
+    return matches
+      .filter(m => {
+        if (!m.id || userActiveMatchesSeen.has(m.id)) return false;
+        userActiveMatchesSeen.add(m.id);
+        return (
+          isUserInMatch(m) &&
+          !isMatchPast(m.dateTime) &&
+          m.status !== 'completed' &&
+          m.status !== 'cancelled'
+        );
+      })
+      .sort((a, b) => parseTargetTimestamp(a.dateTime) - parseTargetTimestamp(b.dateTime));
+  }, [matches, isUserInMatch]);
 
   // En yakın aktif maç (YALNIZCA kullanıcının kendi yaklaşan maçı)
   const countdownMatch = userActiveUpcomingMatches[0] || null;
 
   // Kullanıcının 2., 3. vb. diğer yaklaşan aktif maçları (geri sayım kartının altında tek satır gösterilir)
-  const otherUserUpcomingMatches = userActiveUpcomingMatches.slice(1);
+  const otherUserUpcomingMatches = useMemo(
+    () => userActiveUpcomingMatches.slice(1),
+    [userActiveUpcomingMatches]
+  );
+
+  const handleMatchPast = useCallback(() => {
+    reloadMatches();
+  }, [reloadMatches]);
 
   // Kullanıcı istatistikleri — Firestore'dan çekilen gerçek değerler
   const weeklyGoals = user?.stats?.goals ?? 0;
@@ -369,7 +380,7 @@ export default function HomeScreen() {
               arena={countdownMatch.arena}
               dateTime={countdownMatch.dateTime}
               mode={countdownMatch.mode}
-              onMatchPast={() => reloadMatches()}
+              onMatchPast={handleMatchPast}
             />
 
             {/* Diğer Yaklaşan Kullanıcı Maçları (2., 3. vb. aktif maçlar değerlendirme satırı gibi tek satır) */}
@@ -667,7 +678,7 @@ export default function HomeScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background,

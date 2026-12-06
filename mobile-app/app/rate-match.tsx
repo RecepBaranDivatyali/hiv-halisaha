@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -49,7 +49,7 @@ export default function RateMatchScreen() {
   const { theme } = useTheme();
   const { t } = useTranslation();
   const { user, saveUser } = useAuth();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const params = useLocalSearchParams<{ matchId?: string | string[]; playerName?: string | string[]; playerAvatar?: string | string[]; matchScore?: string | string[]; isOrganizer?: string | string[] }>();
   const matchId = pickParam(params.matchId);
   const playerNameParam = pickParam(params.playerName);
@@ -1042,7 +1042,7 @@ export default function RateMatchScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background},

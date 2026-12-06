@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, RefreshControl, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
-import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '@/services/firebaseConfig';
 import { Fonts } from '@/constants/theme';
 import { useRouter } from 'expo-router';
@@ -26,7 +26,7 @@ export default function ConversationsScreen() {
   const { user } = useAuth();
   const { unreadCount } = useUnreadNotifications();
   const { matches, reloadMatches } = useMatches();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [notifVisible, setNotifVisible] = useState(false);
   const [conversations, setConversations] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -67,7 +67,7 @@ export default function ConversationsScreen() {
 
     setIsLoading(true);
     const convRef = collection(db, 'conversations');
-    const q = query(convRef, where('participants', 'array-contains', user.uid));
+    const q = query(convRef, where('participants', 'array-contains', user.uid), limit(50));
 
     const unsubscribe = onSnapshot(q, async (snapshot) => {
       const seq = ++latestSeq;
@@ -95,36 +95,46 @@ export default function ConversationsScreen() {
           c.id !== 'general_chat'
         );
 
-        // Resolve other user info for DMs
-        const enriched = await Promise.all(dmList.map(async (conv: any) => {
-          const otherUid = Array.isArray(conv.participants) 
+        // Resolve other user info for DMs in a single batched query
+        const missingUidsSet = new Set<string>();
+        const dmWithOtherUid = dmList.map((conv: any) => {
+          const otherUid = Array.isArray(conv.participants)
             ? conv.participants.find((p: string) => p !== user.uid)
             : undefined;
+          if (otherUid && (!conv.otherUserName || !conv.avatar) && !userProfileCache.has(otherUid)) {
+            missingUidsSet.add(otherUid);
+          }
+          return { conv, otherUid };
+        });
 
+        const missingUids = Array.from(missingUidsSet);
+        if (missingUids.length > 0) {
+          try {
+            const fetchedProfiles = await dbService.getUserProfilesByIds(missingUids);
+            for (const uid of missingUids) {
+              const profile = fetchedProfiles[uid];
+              if (profile) {
+                const fetchedName = profile.name || '';
+                const fetchedAvatar = profile.avatar;
+                if (fetchedName || fetchedAvatar) {
+                  userProfileCache.set(uid, { name: fetchedName, avatar: fetchedAvatar });
+                }
+              }
+            }
+          } catch {
+            // fallback
+          }
+        }
+
+        const enriched = dmWithOtherUid.map(({ conv, otherUid }) => {
           let otherName = conv.otherUserName;
           let otherAvatar = conv.avatar;
 
           if (otherUid && (!otherName || !otherAvatar)) {
-            if (userProfileCache.has(otherUid)) {
-              const cached = userProfileCache.get(otherUid)!;
+            const cached = userProfileCache.get(otherUid);
+            if (cached) {
               otherName = otherName || cached.name;
               otherAvatar = otherAvatar || cached.avatar;
-            } else {
-              try {
-                const uSnap = await getDoc(doc(db, 'users', otherUid));
-                if (uSnap.exists()) {
-                  const uData = uSnap.data();
-                  const fetchedName = uData.name || '';
-                  const fetchedAvatar = uData.avatar;
-                  if (fetchedName || fetchedAvatar) {
-                    userProfileCache.set(otherUid, { name: fetchedName, avatar: fetchedAvatar });
-                  }
-                  otherName = otherName || fetchedName;
-                  otherAvatar = otherAvatar || fetchedAvatar;
-                }
-              } catch {
-                // fallback
-              }
             }
           }
 
@@ -134,7 +144,7 @@ export default function ConversationsScreen() {
             otherUserName: otherName || '',
             avatar: otherAvatar,
           };
-        }));
+        });
 
         if (!isMounted || seq !== latestSeq) return;
         setConversations(enriched);
@@ -169,6 +179,11 @@ export default function ConversationsScreen() {
       return true;
     });
   }, [conversations, blockedSet, user?.uid]);
+
+  const myMatches = useMemo(
+    () => matches.filter((m) => isUserInMatchItem(m, user?.uid, user?.name)),
+    [matches, user?.uid, user?.name]
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -266,9 +281,7 @@ export default function ConversationsScreen() {
           </View>
           
           <View style={styles.listWrap}>
-            {(() => {
-              const myMatches = matches.filter((m) => isUserInMatchItem(m, user?.uid, user?.name));
-              return myMatches.length === 0 ? (
+            {myMatches.length === 0 ? (
                 <View style={{ padding: 20, alignItems: 'center' }}>
                   <Text style={{ color: theme.textMuted, fontFamily: Fonts.body, fontSize: 13, textAlign: 'center' }}>
                     {t('chat.noActiveMatchChats')}
@@ -301,8 +314,7 @@ export default function ConversationsScreen() {
                   </Text>
                 </View>
               </TouchableOpacity>
-            ));
-            })()}
+            ))}
           </View>
         </View>
 
@@ -403,7 +415,7 @@ export default function ConversationsScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background

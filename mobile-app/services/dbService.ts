@@ -26,7 +26,8 @@ import {
   writeBatch,
   serverTimestamp,
   deleteField,
-  deleteDoc
+  deleteDoc,
+  documentId
 } from 'firebase/firestore';
 
 export interface BenchPlayer {
@@ -306,8 +307,87 @@ export function stripUndefined<T>(obj: T): T {
   return cleaned as T;
 }
 
+const MAX_EMBEDDED_AVATAR_LENGTH = 25000;
+
+/**
+ * Firestore 1 MiB doküman sınırı koruması:
+ * - http(s):// URL'lerini ve <= 25.000 karakterlik küçük görselleri korur.
+ * - > 25.000 karakterlik büyük Base64 Data URL'leri maç/sohbet içi gömülü alanlarda '' yapar.
+ */
+export function sanitizeEmbeddedAvatar(avatar?: string | null): string {
+  if (typeof avatar !== 'string') return '';
+  const trimmed = avatar.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.length <= MAX_EMBEDDED_AVATAR_LENGTH) {
+    return trimmed;
+  }
+  return '';
+}
+
+function sanitizeMatchEmbeddedAvatars<T extends Partial<MatchModel>>(data: T): T {
+  const sanitized: Record<string, any> = { ...data };
+
+  if (sanitized.slots && typeof sanitized.slots === 'object' && !Array.isArray(sanitized.slots)) {
+    const nextSlots: Record<string, any> = {};
+    for (const [slotKey, slotVal] of Object.entries(sanitized.slots)) {
+      if (slotVal && typeof slotVal === 'object' && 'avatar' in slotVal && typeof (slotVal as any).avatar === 'string') {
+        nextSlots[slotKey] = {
+          ...(slotVal as Record<string, any>),
+          avatar: sanitizeEmbeddedAvatar((slotVal as any).avatar),
+        };
+      } else {
+        nextSlots[slotKey] = slotVal;
+      }
+    }
+    sanitized.slots = nextSlots;
+  }
+
+  for (const listKey of ['benchA', 'benchB', 'reserves'] as const) {
+    if (Array.isArray(sanitized[listKey])) {
+      sanitized[listKey] = sanitized[listKey].map((item: any) =>
+        item && typeof item === 'object' && typeof item.avatar === 'string'
+          ? { ...item, avatar: sanitizeEmbeddedAvatar(item.avatar) }
+          : item
+      );
+    }
+  }
+
+  return sanitized as T;
+}
+
 function normalizeTurkish(value: string): string {
   return value.trim().toLocaleLowerCase('tr').replace(/\u0307/g, '');
+}
+
+function foldTurkishChars(value: string): string {
+  return value
+    .trim()
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .replace(/ı/g, 'i')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ö/g, 'o')
+    .replace(/ö/g, 'o')
+    .replace(/Ç/g, 'c')
+    .replace(/ç/g, 'c')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+function matchesTurkishText(source?: string | null, target?: string | null): boolean {
+  if (!source || !target) return false;
+  if (normalizeTurkish(source).includes(normalizeTurkish(target))) return true;
+  return foldTurkishChars(source).includes(foldTurkishChars(target));
 }
 
 const ALL_OPTION_TOKENS = new Set(['tümü', 'tumu', 'all', 'fark etmez', 'any']);
@@ -433,6 +513,61 @@ export const dbService = {
     }
   },
 
+  getUserProfilesByIds: async (uids: string[]): Promise<Record<string, UserProfile>> => {
+    try {
+      const uniqueUids = Array.from(
+        new Set(
+          (uids || [])
+            .filter((uid): uid is string => typeof uid === 'string' && uid.trim().length > 0)
+            .map((uid) => uid.trim())
+        )
+      );
+      if (uniqueUids.length === 0) return {};
+
+      const usersRef = collection(db, 'users');
+      const chunks: string[][] = [];
+      for (let i = 0; i < uniqueUids.length; i += 30) {
+        chunks.push(uniqueUids.slice(i, i + 30));
+      }
+
+      const profilesMap: Record<string, UserProfile> = {};
+      await Promise.all(
+        chunks.map(async (chunk) => {
+          try {
+            const q = query(usersRef, where(documentId(), 'in', chunk));
+            const snap = await getDocs(q);
+            snap.docs.forEach((docSnap) => {
+              profilesMap[docSnap.id] = {
+                uid: docSnap.id,
+                id: docSnap.id,
+                ...(docSnap.data() as Omit<UserProfile, 'uid' | 'id'>),
+              } as UserProfile;
+            });
+          } catch (chunkErr) {
+            console.warn('Toplu profil sorgusu başarısız, tekil okuma deneniyor:', chunkErr);
+            const fallbackSnaps = await Promise.all(
+              chunk.map((uid) => getDoc(doc(db, 'users', uid)).catch(() => null))
+            );
+            fallbackSnaps.forEach((snap) => {
+              if (snap && snap.exists()) {
+                profilesMap[snap.id] = {
+                  uid: snap.id,
+                  id: snap.id,
+                  ...(snap.data() as Omit<UserProfile, 'uid' | 'id'>),
+                } as UserProfile;
+              }
+            });
+          }
+        })
+      );
+
+      return profilesMap;
+    } catch (error) {
+      console.error('Toplu kullanıcı profilleri çekme hatası:', error);
+      return {};
+    }
+  },
+
   // Reviewer test hesapları ve eksik profiller için kendini onaran (Self-Healing) profil garantisi
   ensureUserProfile: async (userId: string, fallbackData?: { email?: string; name?: string }): Promise<any> => {
     try {
@@ -525,7 +660,7 @@ export const dbService = {
   createMatch: async (matchData: Omit<MatchModel, 'id'>) => {
     try {
       const matchesRef = collection(db, 'matches');
-      const cleanedData = stripUndefined(matchData);
+      const cleanedData = sanitizeMatchEmbeddedAvatars(stripUndefined(matchData));
       const docRef = await addDoc(matchesRef, {
         ...cleanedData,
         status: cleanedData.status || 'active',
@@ -541,10 +676,10 @@ export const dbService = {
   getMatches: async (filters?: { city?: string; mode?: string }) => {
     try {
       const matchesRef = collection(db, 'matches');
-      let q = query(matchesRef, where('status', '==', 'active'));
+      let q = query(matchesRef, where('status', '==', 'active'), limit(200));
 
-      if (filters?.city) {
-        q = query(matchesRef, where('status', '==', 'active'), where('city', '==', filters.city));
+      if (filters?.city && !isAllOptionFilter(filters.city)) {
+        q = query(matchesRef, where('status', '==', 'active'), where('city', '==', filters.city), limit(200));
       }
 
       const snapshot = await getDocs(q);
@@ -604,7 +739,7 @@ export const dbService = {
     try {
       const matchRef = doc(db, 'matches', matchId);
       await updateDoc(matchRef, {
-        ...stripUndefined(data),
+        ...sanitizeMatchEmbeddedAvatars(stripUndefined(data)),
         updatedAt: serverTimestamp()
       });
       return true;
@@ -694,7 +829,10 @@ export const dbService = {
 
         const resolvedPaid = isTargetExempt ? true : prevPaid;
         const resolvedStatus = isTargetExempt ? 'exempt' : (prevPaymentStatus || 'unpaid');
-        const cleanPlayer = stripUndefined(player);
+        const cleanPlayer = stripUndefined({
+          ...player,
+          avatar: sanitizeEmbeddedAvatar(player.avatar),
+        });
 
         const updates: Record<string, any> = {
           [`slots.${slotKey}`]: {
@@ -1206,6 +1344,7 @@ export const dbService = {
             ...currentReserves,
             stripUndefined({
               ...player,
+              avatar: sanitizeEmbeddedAvatar(player.avatar),
               joinedAt: new Date().toISOString()
             })
           ],
@@ -1293,7 +1432,7 @@ export const dbService = {
         const newBenchPlayer: BenchPlayer = {
           uid: player.uid,
           name: player.name,
-          avatar: player.avatar || '',
+          avatar: sanitizeEmbeddedAvatar(player.avatar),
           position: player.position || 'Yedek',
           joinedAt: player.joinedAt || Date.now(),
           paid: prevPaid,
@@ -1349,7 +1488,7 @@ export const dbService = {
           const returnToBench: BenchPlayer = {
             uid: existingSlotOccupant.uid,
             name: existingSlotOccupant.name,
-            avatar: existingSlotOccupant.avatar || '',
+            avatar: sanitizeEmbeddedAvatar(existingSlotOccupant.avatar),
             position: existingSlotOccupant.position || 'Yedek',
             joinedAt: existingSlotOccupant.joinedAt || Date.now(),
             paid: wasExemptGk ? false : (existingSlotOccupant.paid ?? false),
@@ -1367,7 +1506,7 @@ export const dbService = {
         updates[`slots.${targetSlotKey}`] = {
           uid: benchPlayer.uid,
           name: benchPlayer.name,
-          avatar: benchPlayer.avatar || '',
+          avatar: sanitizeEmbeddedAvatar(benchPlayer.avatar),
           position: benchPlayer.position || targetSlotKey,
           joinedAt: benchPlayer.joinedAt || Date.now(),
           paid: isTargetExempt ? true : (wasBenchExempt ? false : (benchPlayer.paid ?? false)),
@@ -1406,7 +1545,7 @@ export const dbService = {
         const benchPlayer: BenchPlayer = {
           uid: slotOccupant.uid,
           name: slotOccupant.name,
-          avatar: slotOccupant.avatar || '',
+          avatar: sanitizeEmbeddedAvatar(slotOccupant.avatar),
           position: slotOccupant.position || 'Yedek',
           joinedAt: slotOccupant.joinedAt || Date.now(),
           paid: wasExemptGk ? false : (slotOccupant.paid ?? false),
@@ -1996,7 +2135,9 @@ export const dbService = {
   }) => {
     try {
       const usersRef = collection(db, 'users');
-      const q = query(usersRef, limit(150));
+      const q = criteria.onlyLookingForMatch
+        ? query(usersRef, where('isLookingForMatch', '==', true), limit(250))
+        : query(usersRef, limit(250));
       const snapshot = await getDocs(q);
       let players = snapshot.docs
         .map(doc => ({ id: doc.id, ...doc.data() }))
@@ -2008,16 +2149,12 @@ export const dbService = {
         );
 
       if (criteria.city && !isAllOptionFilter(criteria.city)) {
-        const cityLower = normalizeTurkish(criteria.city);
-        players = players.filter((p: any) => 
-          p.city && normalizeTurkish(p.city).includes(cityLower)
-        );
+        players = players.filter((p: any) => matchesTurkishText(p.city, criteria.city));
       }
       if (criteria.district && !isAllDistrictsFilter(criteria.district)) {
-        const distLower = normalizeTurkish(criteria.district);
-        players = players.filter((p: any) => 
-          (p.district && normalizeTurkish(p.district).includes(distLower)) ||
-          (p.preferredDistrict && normalizeTurkish(p.preferredDistrict).includes(distLower))
+        players = players.filter((p: any) =>
+          matchesTurkishText(p.district, criteria.district) ||
+          matchesTurkishText(p.preferredDistrict, criteria.district)
         );
       }
       if (criteria.position && !isAllOptionFilter(criteria.position)) {
@@ -2137,18 +2274,16 @@ export const dbService = {
   }) => {
     try {
       const matchesRef = collection(db, 'matches');
-      let q = query(matchesRef, where('status', '==', 'active'), limit(150));
+      const q = query(matchesRef, where('status', '==', 'active'), limit(250));
 
       const snapshot = await getDocs(q);
       let list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MatchModel));
 
       if (criteria.city && !isAllOptionFilter(criteria.city)) {
-        const cityLower = normalizeTurkish(criteria.city);
-        list = list.filter(m => m.city && normalizeTurkish(m.city).includes(cityLower));
+        list = list.filter(m => matchesTurkishText(m.city, criteria.city));
       }
       if (criteria.district && !isAllDistrictsFilter(criteria.district)) {
-        const distLower = normalizeTurkish(criteria.district);
-        list = list.filter(m => m.district && normalizeTurkish(m.district).includes(distLower));
+        list = list.filter(m => matchesTurkishText(m.district, criteria.district));
       }
       if (criteria.mode && !isAllOptionFilter(criteria.mode)) {
         list = list.filter(m => m.mode && m.mode.toLowerCase().includes(criteria.mode!.toLowerCase()));
@@ -2202,8 +2337,7 @@ export const dbService = {
         }
       }
       if (criteria.arena && !isAllPitchesFilter(criteria.arena)) {
-        const arenaLower = normalizeTurkish(criteria.arena);
-        list = list.filter(m => m.arena && normalizeTurkish(m.arena).includes(arenaLower));
+        list = list.filter(m => matchesTurkishText(m.arena, criteria.arena));
       }
       if (criteria.hasReservation !== undefined && criteria.hasReservation !== 'all') {
         if (criteria.hasReservation === true || criteria.hasReservation === 'reserved') {
@@ -2304,7 +2438,7 @@ export const dbService = {
     try {
       if (!userId) return [];
       const convRef = collection(db, 'conversations');
-      const q = query(convRef, where('participants', 'array-contains', userId));
+      const q = query(convRef, where('participants', 'array-contains', userId), limit(50));
       const snapshot = await getDocs(q);
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       return list.sort((a: any, b: any) => {
@@ -2332,7 +2466,7 @@ export const dbService = {
       return () => {};
     }
     const convRef = collection(db, 'conversations');
-    const q = query(convRef, where('participants', 'array-contains', userId));
+    const q = query(convRef, where('participants', 'array-contains', userId), limit(50));
     return onSnapshot(q, (snapshot) => {
       const convs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       convs.sort((a: any, b: any) => {
@@ -2360,7 +2494,7 @@ export const dbService = {
 
       const cleanMessage = stripUndefined({
         ...message,
-        senderAvatar: message.senderAvatar || '',
+        senderAvatar: sanitizeEmbeddedAvatar(message.senderAvatar),
         createdAt: serverTimestamp()
       });
 
@@ -2432,7 +2566,7 @@ export const dbService = {
   getClubs: async (criteria?: { city?: string; district?: string; hasReservation?: boolean; timeFrame?: string; difficulty?: string }) => {
     try {
       const clubsRef = collection(db, 'clubs');
-      const snapshot = await getDocs(clubsRef);
+      const snapshot = await getDocs(query(clubsRef, limit(200)));
       let list = snapshot.docs.map(doc => {
         const data = doc.data();
         const normalizedPolicy = (data.joinPolicy as string) === 'approval' ? 'request' : data.joinPolicy;
@@ -2442,12 +2576,10 @@ export const dbService = {
       list = list.filter(c => (c as any).status !== 'deleted');
 
       if (criteria?.city && !isAllOptionFilter(criteria.city)) {
-        const cityLower = normalizeTurkish(criteria.city);
-        list = list.filter(c => c.city && normalizeTurkish(c.city).includes(cityLower));
+        list = list.filter(c => matchesTurkishText(c.city, criteria.city));
       }
       if (criteria?.district && !isAllDistrictsFilter(criteria.district)) {
-        const distLower = normalizeTurkish(criteria.district);
-        list = list.filter(c => c.district && normalizeTurkish(c.district).includes(distLower));
+        list = list.filter(c => matchesTurkishText(c.district, criteria.district));
       }
       if (criteria?.difficulty && !isAllOptionFilter(criteria.difficulty)) {
         const diffList = criteria.difficulty
@@ -2642,6 +2774,7 @@ export const dbService = {
 
         const newReq = stripUndefined({
           ...applicant,
+          avatar: sanitizeEmbeddedAvatar(applicant.avatar),
           requestedAt: Date.now()
         });
 
@@ -3194,7 +3327,7 @@ export const dbService = {
   getCustomPitches: async (): Promise<CustomPitchModel[]> => {
     try {
       const pitchesRef = collection(db, 'pitches');
-      const snapshot = await getDocs(pitchesRef);
+      const snapshot = await getDocs(query(pitchesRef, limit(200)));
       return snapshot.docs
         .map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as CustomPitchModel))
         .filter((pitch: any) => pitch.status !== 'deleted');
@@ -3210,7 +3343,7 @@ export const dbService = {
   ) => {
     try {
       const pitchesRef = collection(db, 'pitches');
-      return onSnapshot(pitchesRef, (snapshot) => {
+      return onSnapshot(query(pitchesRef, limit(200)), (snapshot) => {
         const list = snapshot.docs
           .map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as CustomPitchModel))
           .filter((pitch: any) => pitch.status !== 'deleted');
@@ -3354,21 +3487,16 @@ export const dbService = {
       );
       if (uniqueUids.length === 0) return [];
 
+      const profilesMap = await dbService.getUserProfilesByIds(uniqueUids);
       const results: Array<{ id: string; name: string; avatar?: string }> = [];
-      for (let i = 0; i < uniqueUids.length; i += 30) {
-        const chunk = uniqueUids.slice(i, i + 30);
-        const snaps = await Promise.all(
-          chunk.map((uid) => getDoc(doc(db, 'users', uid)).catch(() => null))
-        );
-        for (const snap of snaps) {
-          if (snap && snap.exists()) {
-            const data = snap.data() as Record<string, any>;
-            results.push({
-              id: snap.id,
-              name: data.name || t('common.player'),
-              avatar: data.avatar || undefined,
-            });
-          }
+      for (const uid of uniqueUids) {
+        const profile = profilesMap[uid];
+        if (profile) {
+          results.push({
+            id: uid,
+            name: profile.name || t('common.player'),
+            avatar: profile.avatar || undefined,
+          });
         }
       }
       return results;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
@@ -309,7 +309,7 @@ function getWeatherInfo(code: number): { conditionKey: TranslationKey; rainRisk:
   return { conditionKey: 'weather.condCloudy', rainRisk: 30, icon: 'cloud' };
 }
 
-export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
+const WeatherAlertCardInner: React.FC<WeatherAlertCardProps> = ({
   city = 'İstanbul',
   district,
   arena,
@@ -321,7 +321,7 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
 }) => {
   const { theme } = useTheme();
   const { t, language } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   const [currentTemp, setCurrentTemp] = useState(temp || '18°C');
   const [currentRainRisk, setCurrentRainRisk] = useState(rainRisk ?? 25);
@@ -545,7 +545,9 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
   );
 };
 
-const useStyles = (theme: any) => StyleSheet.create({
+export const WeatherAlertCard = React.memo(WeatherAlertCardInner);
+
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',

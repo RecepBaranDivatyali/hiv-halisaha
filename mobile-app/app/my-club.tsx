@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, Image, TouchableOpacity, RefreshControl, ActivityIndicator, TextInput, Platform, KeyboardAvoidingView, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -23,7 +23,7 @@ import { formatMatchDateDisplay, translateJoinPolicy, translatePosition } from '
 export default function MyClubScreen() {
   const { theme } = useTheme();
   const { t } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const params = useLocalSearchParams<{ clubId?: string | string[]; id?: string | string[] }>();
   const paramClubId = pickParam(params.clubId) || pickParam(params.id);
@@ -165,55 +165,58 @@ export default function MyClubScreen() {
             }
           }
 
-          const memberIds = data.members && data.members.length > 0 
+          const rawMemberIds = data.members && data.members.length > 0 
             ? data.members 
             : (data.captainId ? [data.captainId] : []);
+          const memberIds = Array.from(new Set(rawMemberIds.filter((id): id is string => Boolean(id))));
           
           if (memberIds.length > 0) {
-            const memberProfiles = await Promise.all(
-              memberIds.map(async (mId: string) => {
-                if (!mId) return null;
-                const isCap = Boolean(data.captainId && mId === data.captainId);
-                if (currentUser && (currentUser.uid === mId || currentUser.email === mId)) {
-                  return {
-                    uid: mId,
-                    name: currentUser.name || t('myClub.youFallback'),
-                    avatar: currentUser.avatar,
-                    position: currentUser.position || 'OS',
-                    rating: currentUser.rating || 5.0,
-                    isCaptain: isCap,
-                  };
-                }
-                try {
-                  const p = await dbService.getUserProfile(mId);
-                  if (p) {
-                    return {
-                      uid: mId,
-                      name: p.name || t('common.player'),
-                      avatar: p.avatar,
-                      position: p.position || 'OS',
-                      rating: p.rating || 5.0,
-                      isCaptain: mId === data.captainId,
-                    };
-                  }
-                } catch {}
+            const uidsToFetch = memberIds.filter(
+              (mId) => !(currentUser && (currentUser.uid === mId || currentUser.email === mId))
+            );
+            const profilesById = uidsToFetch.length > 0
+              ? await dbService.getUserProfilesByIds(uidsToFetch)
+              : {};
+
+            const memberProfiles = memberIds.map((mId: string) => {
+              const isCap = Boolean(data.captainId && mId === data.captainId);
+              if (currentUser && (currentUser.uid === mId || currentUser.email === mId)) {
                 return {
                   uid: mId,
-                  name: mId === data.captainId ? (data.captainName || t('common.captain')) : t('myClub.memberFallback'),
-                  avatar: undefined,
-                  position: 'OS',
-                  rating: 5.0,
-                  isCaptain: mId === data.captainId,
+                  name: currentUser.name || t('myClub.youFallback'),
+                  avatar: currentUser.avatar,
+                  position: currentUser.position || 'OS',
+                  rating: currentUser.rating || 5.0,
+                  isCaptain: isCap,
                 };
-              })
-            );
-            const valid = memberProfiles.filter(Boolean);
-            valid.sort((a: any, b: any) => {
+              }
+              const p = profilesById[mId];
+              if (p) {
+                return {
+                  uid: mId,
+                  name: p.name || t('common.player'),
+                  avatar: p.avatar,
+                  position: p.position || 'OS',
+                  rating: p.rating || 5.0,
+                  isCaptain: isCap,
+                };
+              }
+              return {
+                uid: mId,
+                name: isCap ? (data.captainName || t('common.captain')) : t('myClub.memberFallback'),
+                avatar: undefined,
+                position: 'OS',
+                rating: 5.0,
+                isCaptain: isCap,
+              };
+            });
+
+            memberProfiles.sort((a, b) => {
               if (a.isCaptain && !b.isCaptain) return -1;
               if (!a.isCaptain && b.isCaptain) return 1;
               return (b.rating || 0) - (a.rating || 0);
             });
-            setMembersList(valid);
+            setMembersList(memberProfiles);
           } else {
             setMembersList([]);
           }
@@ -1394,7 +1397,7 @@ export default function MyClubScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background

@@ -84,7 +84,7 @@ export default function MatchRoomScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const { t, translateDynamic } = useTranslation();
-  const styles = useStyles(theme);
+  const styles = React.useMemo(() => createStyles(theme), [theme]);
 
   const joinTermsLabels = React.useMemo(
     () => JOIN_TERMS_KEYS.map((key) => t(key)),
@@ -4000,7 +4000,7 @@ export default function MatchRoomScreen() {
   );
 }
 
-const useStyles = (theme: any) => StyleSheet.create({
+const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background},
