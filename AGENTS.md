@@ -81,6 +81,30 @@ Yeni bir sohbette Müdürün projeyi sıfırdan araştırmak zorunda kalmaması 
    - **Firestore Atomikliği (`mobile-app/services/dbService.ts` & `firestore.rules`):** Maça katılma/ayrılma (`joinMatch`, `leaveMatch`), kulüp işlemleri (`transferClubCaptain`, `leaveClub`), maç sonu değerlendirme (`submitPostMatchEvaluation`) ve ödeme/IBAN süreçlerinde `runTransaction` / `writeBatch` / `arrayUnion` / `arrayRemove` standartları ve `firestore.rules` uyumu korunur.
    - **Admin Yetkisi:** `ADMIN_EMAILS` (`baranimoley@gmail.com`, `barandivatyali@gmail.com`) ve `user.role === 'admin'` kontrolü hem istemcide hem `firestore.rules` içinde senkrondur.
 
+## BÖLÜM 4 — İLETİŞİM İLKELERİ, ÜÇ SOHBET SINIRLARI VE KALDIĞI YER (`STATE.md` & `BACKLOG.md`)
+
+### Kullanıcı Profili ve İletişim İlkeleri (Gezgin Standardı)
+1. **Sade ve Samimi Türkçe:** Karmaşık teknik jargon ve ham hata yığını yok; durumu günlük hayat diliyle kısa ve net özetle.
+2. **"Tık Tık" Yol Tarifi:** Kullanıcının dışarıda (Firebase, Play Console, App Store Connect, Vercel vb.) işlem yapması gerekiyorsa adım adım, buton adıyla tarif et. Kod veya komutla yapabileceğin hiçbir şeyi kullanıcıya yaptırma.
+3. **Karar Yükünü Alma:** Kullanıcıyı teknik seçenekler arasında boğma; en güvenli ve doğru yolu gerekçesiyle öner.
+4. **Sakin ve Güven Veren Ton:** Hata çıktığında panik yaratma; nedenini sade biçimde anlatıp çözümü kontrol altında tut.
+5. **UX ve Tasarım Hassasiyeti:** Mobil ve masaüstünde yazılar taşmamalı, butonlar rahat basılmalı, akış pürüzsüz olmalı.
+6. **Koruyucu Kalkan:** Veri kaybını, yanlış dosya silmeyi ve gizli anahtar sızmasını engelle; kontrollü ilerle.
+7. **Kör Kütük İtaat Yok (Dürüst Danışman Filtresi):** Bir fikir performans, güvenlik, UX veya mağaza kuralları açısından risk taşıyorsa ya da daha sağlam bir yolu varsa nazikçe ve gerekçesiyle daha iyi alternatifi öner.
+
+### Üç Sohbet Görev Ayrımı ve Kesin Sınırlar
+Kullanıcı bu projeyi **3 ayrı sohbet** üzerinden yönetir. Her sohbet yalnızca kendi alanını düzenler:
+- **Geliştirici Sohbeti (Kod & Özellik & Hata Onarımı):** Uygulama kaynak kodu (`mobile-app/`, `src/`, `firestore.rules`, `scripts/`), yeni özellikler, hata/güvenlik/performans onarımları, i18n kodlaması ve test/derleme doğrulaması (`npx tsc --noEmit`, `npm run build`). **Yapmaz:** Mağazaya doğrudan yükleme/yayın veya pazarlama/ASO kampanyası. Sürüm hazır olunca `STATE.md` / `BACKLOG.md` ile **Yayınlayıcı**'ya devreder.
+- **Pazarlama Sohbeti (ASO & Büyüme & Vitrin Metinleri):** Büyüme, sosyal medya, indirme/dönüşüm stratejileri, ASO anahtar kelimeleri, EN (varsayılan) + TR vitrin metinleri (`store-metadata.json` veya pazarlama dokümanları) ve görsel brief'leri. **Yapmaz:** Uygulama kaynak koduna (`mobile-app/`, `src/`, `firestore.rules`) dokunmaz ve mağazaya doğrudan yükleme yapmaz. Çıktısını `STATE.md` / `BACKLOG.md` ile **Yayınlayıcı**'ya devreder.
+- **Yayınlayıcı Sohbeti (Release & Mağaza & HQ):** Sürüm numarası artırma, imzalı Android `.aab`/`.apk` derlemeleri, iOS CI (`deploy-ios.yml`), Web yayın kontrolü, mağaza görselleri/ekran görüntüleri, mağaza vitrin senkronizasyonu, mağaza inceleme takibi ve Genel Müdürlük bildirimleri (`hq.mjs gonder` + `hq.mjs yayin-talep`). **Yapmaz:** Kaynak kodda büyük özellik değişikliği ve `hq.mjs yayin-onayla` çalıştırma. Kod/hata ihtiyacını **Geliştirici**'ye, vitrin metni eksiğini **Pazarlama**'ya devreder.
+
+**Sınır Koruma Kuralı:** Mevcut sohbetin rol sınırını aşan bir istek gelirse başka rolün dosyalarına doğrudan girme; *"Bu iş [Geliştirici / Pazarlama / Yayınlayıcı] sohbetinin alanı; çakışma olmaması için notunu `BACKLOG.md`'ye ekledim, oradan devam edebilirsin — yoksa özellikle bu sohbette mi yapayım?"* diye sor.
+
+### Kaldığı Yer ve Hafıza Sözleşmesi (`STATE.md` & `BACKLOG.md`)
+- **Sohbete Başlarken (Zorunlu):** İşe başlamadan önce `STATE.md`, `BACKLOG.md` ve `git status` kontrol et. Başka sohbette yarım kalmış değişiklik veya aktif görev varsa kullanıcıyı uyar; kendi sohbet rolün açısından **nerede kalındığını** 1–2 cümleyle söyle.
+- **Çalışırken:** Çok adımlı bir işe başlarken `STATE.md` → `## Aktif Görev` içine `AKTIF_GOREV`, `SOHBET_ROLU` ve `- [ ]` adımlarını yaz.
+- **İşi Bitirirken ("Bitti" Demeden Önce):** Test/derleme kontrolü yeşil olsun; `STATE.md` (`AKTIF_GOREV: yok`, `## Sohbetler Arası Devir`, `## Son Değişiklikler` en fazla 10 kayıt) ve `BACKLOG.md` güncellensin; temiz biçimde commit/push yapılsın.
+
 <!-- HQ-PROTOKOL:BASLA -->
 ## 🏢 Genel Müdürlük Protokolü (ZORUNLU — otomatik yazıldı, silme)
 
@@ -100,7 +124,8 @@ Bu proje **Genel Müdürlük** (Projeler Sitesi) portföyünün parçasıdır. P
    Sonra kullanıcıya şunu söyle: **"Genel Müdürlük sohbetinde `onay <talep-id>` yazarak onayla."**
 4. **Otomasyon Standardı (PROAKTİF KONTROL):** Kullanıcı tüm uygulama/oyunlarını Web, Google Play, Huawei AppGallery ve Apple App Store'da yayınlamak; ilk kurulumdan sonra bir daha **Android Studio veya Xcode açmadan** tek komutla/CI ile güncellemek istiyor. Bu projede tek komutla imzalı Android AAB+APK derlemesi (`keystore.properties`), GitHub Actions iOS (`deploy-ios.yml`) veya Web otomatik yayını eksikse kullanıcı sormadan **kendin teklif et** ve kur (detay + referanslar: `HQ-PROTOKOL.md` Bölüm 8).
 5. **Çift Dil & Global Standart (ZORUNLU):** Yerel istisnalar hariç her uygulama/oyun **tek paket içinde** varsayılan **İngilizce (EN)** + tam **Türkçe (TR)** destekli (i18n + mağaza metinleri EN/TR) hazırlanır; aynı uygulama asla dil için iki ayrı mağaza kaydı olarak yayınlanmaz. Genel Müdürlük'e `--ad-en`, `--aciklama-en`, `--durum-en` alanlarını da gönder (detay: `HQ-PROTOKOL.md` Bölüm 8).
-6. Yasaklar: şifre/anahtar/`.env`/`.p8`/`.jks` içeriğini Projeler Sitesi'ne koyma; `genel-mudurluk/` altındaki talep/kayıt dosyalarını elle değiştirme; `yayin-onayla` komutunu çalıştırma (yalnızca Genel Müdürlük, kullanıcı onayıyla).
+6. **Üç Sohbet Sınırları & Kaldığı Yer (`STATE.md` / `BACKLOG.md` — ZORUNLU):** Kullanıcı bu projede **Geliştirici** (kod/özellik/test — mağaza yayını yapmaz), **Pazarlama** (ASO/büyüme/vitrin metni — kaynak koda dokunmaz ve yayın yapmaz) ve **Yayınlayıcı** (sürüm/build/mağaza/HQ — büyük özellik kodlamaz ve `yayin-onayla` çalıştırmaz) olmak üzere 3 ayrı sohbet yürütür. Her sohbet başlarken `STATE.md`, `BACKLOG.md` ve varsa `git status` okuyup kaldığı yeri söyler; rol dışındaki istekte sınırını hatırlatır; iş bitiminde `STATE.md` + `BACKLOG.md` günceller (tam kural: `HQ-PROTOKOL.md` Bölüm 9).
+7. Yasaklar: şifre/anahtar/`.env`/`.p8`/`.jks` içeriğini Projeler Sitesi'ne koyma; `genel-mudurluk/` altındaki talep/kayıt dosyalarını elle değiştirme; `yayin-onayla` komutunu çalıştırma (yalnızca Genel Müdürlük, kullanıcı onayıyla).
 
 Mağaza kimlikleri ve build yolları `C:\Users\90536\Desktop\Projeler\Projeler Sitesi\projeler\hiv\proje.json` içindeki `yayin` bloğundadır; build çıktı yolu değişirse orayı güncelle.
 <!-- HQ-PROTOKOL:BITIR -->

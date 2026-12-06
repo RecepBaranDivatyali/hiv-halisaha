@@ -3,7 +3,7 @@
     "name": "HIV Halisaha",
     "slug": "hiv-halisaha",
     "owner": "baranimoley",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "description": "Halısahaya İhtiyacım Var — Maç bul, oyuncu bul, kulüp kur.",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
@@ -12,7 +12,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.hiv.halisaha",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Profil fotoğrafı ve kulüp amblemi çekebilmeniz için kamera erişimi gereklidir.",
@@ -27,7 +27,7 @@
         "backgroundColor": "#0A0D10"
       },
       "package": "com.hiv.halisaha",
-      "versionCode": 3,
+      "versionCode": 4,
       "backgroundColor": "#0A0D10",
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",

@@ -244,7 +244,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
               
               <View style={styles.brandRow}>
                 <Text style={styles.brandNoir}>H.İ.V.</Text>
-                <Text style={styles.version}>v1.0.2 — Halısahaya İhtiyacım Var</Text>
+                <Text style={styles.version}>v1.0.3 — Halısahaya İhtiyacım Var</Text>
               </View>
             </View>
           </ScrollView>
