@@ -5,6 +5,8 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { parseTargetTimestamp } from '@/services/dateUtils';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, getLocaleTag, toLocaleUpper, TranslationKey } from '@/i18n';
 
 interface WeatherAlertCardProps {
   city?: string;
@@ -158,17 +160,17 @@ function resolveCoordinates(arenaStr?: string, distStr?: string, cityStr?: strin
   return { ...CITY_COORDS['istanbul'], locationName: cityStr || 'İstanbul' };
 }
 
-function getWeatherInfo(code: number): { condition: string; rainRisk: number; icon: string } {
-  if (code === 0) return { condition: 'Açık / Güneşli', rainRisk: 5, icon: 'wb-sunny' };
-  if (code === 1 || code === 2) return { condition: 'Az Bulutlu', rainRisk: 15, icon: 'wb-cloudy' };
-  if (code === 3) return { condition: 'Parçalı Bulutlu', rainRisk: 25, icon: 'cloud' };
-  if (code === 45 || code === 48) return { condition: 'Sisli', rainRisk: 30, icon: 'filter-drama' };
-  if (code >= 51 && code <= 57) return { condition: 'Çiseleyen Yağmur', rainRisk: 65, icon: 'grain' };
-  if (code >= 61 && code <= 67) return { condition: 'Yağmurlu', rainRisk: 80, icon: 'water-drop' };
-  if (code >= 71 && code <= 77) return { condition: 'Kar Yağışlı', rainRisk: 75, icon: 'ac-unit' };
-  if (code >= 80 && code <= 82) return { condition: 'Sağanak Yağış', rainRisk: 90, icon: 'grain' };
-  if (code >= 95) return { condition: 'Gök Gürültülü Fırtına', rainRisk: 95, icon: 'flash-on' };
-  return { condition: 'Bulutlu', rainRisk: 30, icon: 'cloud' };
+function getWeatherInfo(code: number): { conditionKey: TranslationKey; rainRisk: number; icon: string } {
+  if (code === 0) return { conditionKey: 'weather.condClear', rainRisk: 5, icon: 'wb-sunny' };
+  if (code === 1 || code === 2) return { conditionKey: 'weather.condMostlyClear', rainRisk: 15, icon: 'wb-cloudy' };
+  if (code === 3) return { conditionKey: 'weather.condPartlyCloudy', rainRisk: 25, icon: 'cloud' };
+  if (code === 45 || code === 48) return { conditionKey: 'weather.condFoggy', rainRisk: 30, icon: 'filter-drama' };
+  if (code >= 51 && code <= 57) return { conditionKey: 'weather.condDrizzle', rainRisk: 65, icon: 'grain' };
+  if (code >= 61 && code <= 67) return { conditionKey: 'weather.condRainy', rainRisk: 80, icon: 'water-drop' };
+  if (code >= 71 && code <= 77) return { conditionKey: 'weather.condSnowy', rainRisk: 75, icon: 'ac-unit' };
+  if (code >= 80 && code <= 82) return { conditionKey: 'weather.condHeavyRain', rainRisk: 90, icon: 'grain' };
+  if (code >= 95) return { conditionKey: 'weather.condStorm', rainRisk: 95, icon: 'flash-on' };
+  return { conditionKey: 'weather.condCloudy', rainRisk: 30, icon: 'cloud' };
 }
 
 export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
@@ -182,11 +184,13 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
   isOpenField = true,
 }) => {
   const { theme } = useTheme();
+  const { t, language } = useTranslation();
   const styles = useStyles(theme);
 
   const [currentTemp, setCurrentTemp] = useState(temp || '18°C');
   const [currentRainRisk, setCurrentRainRisk] = useState(rainRisk ?? 25);
-  const [currentCondition, setCurrentCondition] = useState(condition || 'Yükleniyor');
+  const [currentCondition, setCurrentCondition] = useState<string>(condition || '');
+  const [currentConditionKey, setCurrentConditionKey] = useState<TranslationKey | null>(condition ? null : 'weather.loading');
   const [currentIcon, setCurrentIcon] = useState('cloud');
   const [loading, setLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -200,6 +204,7 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
       setCurrentTemp(temp);
       setCurrentRainRisk(rainRisk);
       setCurrentCondition(condition);
+      setCurrentConditionKey(null);
       setHasError(false);
       return;
     }
@@ -267,26 +272,36 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
           const wCode = data.hourly.weather_code ? (data.hourly.weather_code[bestIndex] ?? 0) : 0;
           const wInfo = getWeatherInfo(wCode);
 
-          const daysTR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-          const monthsTR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-          const formattedLabel = `${targetDate.getDate()} ${monthsTR[targetDate.getMonth()]} ${daysTR[targetDate.getDay()]}, ${hh}:${String(targetDate.getMinutes()).padStart(2, '0')}`;
+          let datePart = '';
+          try {
+            datePart = targetDate.toLocaleDateString(getLocaleTag(), {
+              day: 'numeric',
+              month: 'long',
+              weekday: 'long',
+            });
+          } catch {
+            datePart = `${targetDate.getDate()}.${targetDate.getMonth() + 1}.${targetDate.getFullYear()}`;
+          }
+          const formattedLabel = `${datePart}, ${hh}:${String(targetDate.getMinutes()).padStart(2, '0')}`;
 
           setCurrentTemp(tVal);
           setCurrentRainRisk(rRisk);
-          setCurrentCondition(wInfo.condition);
+          setCurrentConditionKey(wInfo.conditionKey);
+          setCurrentCondition('');
           setCurrentIcon(wInfo.icon);
           setIsHourlyForecast(true);
           setMatchTimeLabel(formattedLabel);
         } else if (data?.current) {
           // Maç çok ileri tarihteyse (16 günden fazla) veya bulunamadıysa anlık hava durumuna fallback yap
-          const t = `${Math.round(data.current.temperature_2m)}°C`;
+          const currentTempStr = `${Math.round(data.current.temperature_2m)}°C`;
           const wInfo = getWeatherInfo(data.current.weather_code);
-          setCurrentTemp(t);
+          setCurrentTemp(currentTempStr);
           setCurrentRainRisk(wInfo.rainRisk);
-          setCurrentCondition(wInfo.condition);
+          setCurrentConditionKey(wInfo.conditionKey);
+          setCurrentCondition('');
           setCurrentIcon(wInfo.icon);
           setIsHourlyForecast(false);
-          setMatchTimeLabel(dateTime || 'Canlı');
+          setMatchTimeLabel(dateTime ? formatMatchDateDisplay(dateTime) : t('weather.liveLabel'));
         }
       } catch (err) {
         console.log('Hava durumu çekme hatası:', err);
@@ -294,10 +309,11 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
           setHasError(true);
           setCurrentTemp('--°C');
           setCurrentRainRisk(0);
-          setCurrentCondition('Hava durumu şu an alınamıyor');
+          setCurrentConditionKey('weather.unavailable');
+          setCurrentCondition('');
           setCurrentIcon('cloud-off');
           setIsHourlyForecast(false);
-          setMatchTimeLabel(dateTime || 'Güncel değil');
+          setMatchTimeLabel(dateTime ? formatMatchDateDisplay(dateTime) : t('weather.notUpdated'));
         }
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
@@ -311,32 +327,43 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
       if (timeoutId) clearTimeout(timeoutId);
       controller?.abort();
     };
-  }, [city, district, arena, dateTime, temp, rainRisk, condition]);
+  }, [city, district, arena, dateTime, temp, rainRisk, condition, language]);
+
+  const resolvedConditionText = currentConditionKey ? t(currentConditionKey) : currentCondition;
 
   const handleWeatherAdvice = () => {
     const locTitle = resolvedLocationName || (district ? `${district}, ${city}` : city);
     if (hasError) {
       appAlert.alert(
-        `☁️ ${locTitle} Hava Durumu`,
-        'Hava durumu servisine şu an ulaşılamıyor. İnternet bağlantınızı kontrol edip daha sonra tekrar deneyin.'
+        t('weather.alertErrorTitle', { location: locTitle }),
+        t('weather.alertErrorMsg')
       );
       return;
     }
+    const advice = isOpenField
+      ? (currentRainRisk > 50 ? t('weather.adviceRain') : t('weather.adviceClear'))
+      : t('weather.adviceIndoor');
+
     appAlert.alert(
-      `🌤️ ${locTitle} Maç Saati Hava Durumu`,
-      `🏟️ Tesis / Saha: ${arena || locTitle}\n📍 Konum: ${resolvedLocationName} (${usedCoords.lat.toFixed(4)}, ${usedCoords.lon.toFixed(4)})\n⏰ Maç Saati: ${matchTimeLabel || dateTime || 'Canlı'}\n\n🌡️ Beklenen Sıcaklık: ${currentTemp}\n🌧️ Yağış İhtimali: %${currentRainRisk}\n☁️ Durum: ${currentCondition}\n\n• Saha Tipi: ${isOpenField ? 'Açık Saha' : 'Kapalı Saha'}\n• Tavsiye: ${
-        isOpenField 
-          ? (currentRainRisk > 50 
-              ? 'Maç saatinde yağış bekleniyor! Islak zemin için çim kramponu ve yağmurluk almanızı öneririz.' 
-              : 'Maç saatinde hava futbol oynamak için gayet elverişli. Keyifli maçlar!') 
-          : 'Tesis kapalı olduğu için maç hava şartlarından etkilenmeyecektir.'
-      }`
+      t('weather.alertTitle', { location: locTitle }),
+      t('weather.alertBody', {
+        arena: arena || locTitle,
+        resolvedLocation: resolvedLocationName,
+        lat: usedCoords.lat.toFixed(4),
+        lon: usedCoords.lon.toFixed(4),
+        time: matchTimeLabel || (dateTime ? formatMatchDateDisplay(dateTime) : t('weather.liveLabel')),
+        temp: currentTemp,
+        rain: currentRainRisk,
+        condition: resolvedConditionText,
+        fieldType: isOpenField ? t('weather.openField') : t('weather.indoorField'),
+        advice,
+      })
     );
   };
 
   const displayLocation = district 
-    ? `${district.toLocaleUpperCase('tr-TR')}, ${city.toLocaleUpperCase('tr-TR')}` 
-    : city.toLocaleUpperCase('tr-TR');
+    ? `${toLocaleUpper(district)}, ${toLocaleUpper(city)}` 
+    : toLocaleUpper(city);
 
   return (
     <TouchableOpacity style={styles.container} activeOpacity={0.85} onPress={handleWeatherAdvice}>
@@ -355,24 +382,24 @@ export const WeatherAlertCard: React.FC<WeatherAlertCardProps> = ({
             <Text style={styles.tempText}>{currentTemp}</Text>
             <Text style={styles.dot}>•</Text>
             <Text style={styles.conditionText}>
-              {hasError ? currentCondition : `${currentCondition} (%${currentRainRisk})`}
+              {hasError ? resolvedConditionText : `${resolvedConditionText} (${t('weather.rainPercent', { percent: currentRainRisk })})`}
             </Text>
           </View>
           <View style={styles.subRow}>
             {isHourlyForecast && (
               <View style={styles.matchTimeTag}>
                 <MaterialIcons name="schedule" size={10} color={theme.secondary} />
-                <Text style={styles.matchTimeTagText}>Maç Saati</Text>
+                <Text style={styles.matchTimeTagText}>{t('weather.matchTimeBadge')}</Text>
               </View>
             )}
             <Text style={styles.subText} numberOfLines={1}>
               {hasError
-                ? '⚠️ Hava tahmini alınamadı — dokunup detayları görün'
+                ? t('weather.errorBanner')
                 : isOpenField 
                   ? (currentRainRisk > 50 
-                      ? '⚠️ Yağış Riski Var — Krampon & Yağmurluk Alın!' 
-                      : '☀️ Futbol İçin İdeal Hava Şartları') 
-                  : '✅ Kapalı Saha — Hava Şartlarından Etkilenmez'}
+                      ? t('weather.rainRiskBanner')
+                      : t('weather.idealBanner')) 
+                  : t('weather.indoorBanner')}
             </Text>
           </View>
         </View>

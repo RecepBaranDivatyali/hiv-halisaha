@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatLocaleNumber } from '@/i18n';
 
 interface DualThumbRangeSliderProps {
   min?: number;
@@ -38,6 +40,7 @@ export function DualThumbRangeSlider({
   onChange,
 }: DualThumbRangeSliderProps) {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const trackWidthRef = useRef(0);
   const [, forceUpdate] = useState(0);
 
@@ -147,15 +150,18 @@ export function DualThumbRangeSlider({
   const leftMax = valueToX(maxValue);
   const activeLeft = leftMin + THUMB_SIZE / 2;
   const activeWidth = Math.max(0, leftMax - leftMin);
-  const scaleLabels = [0, 0.25, 0.5, 0.75, 1].map((t) => {
-    const val = min + (max - min) * t;
-    return Number.isInteger(val) ? String(val) : val.toFixed(1);
+  const scaleLabels = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+    const val = min + (max - min) * ratio;
+    return Number.isInteger(val) ? formatLocaleNumber(val) : val.toFixed(1);
   });
 
   return (
     <View style={styles.wrapper}>
       {/* Slider Interactive Track Area */}
       <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={t('slider.rangeA11y', { min: minValue.toFixed(1), max: maxValue.toFixed(1) })}
         style={[
           styles.trackHitArea,
           Platform.OS === 'web' ? ({ userSelect: 'none', cursor: 'pointer', touchAction: 'none' } as any) : null,

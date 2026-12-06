@@ -7,6 +7,7 @@ import { authService } from '@/services/authService';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
 import { clearSharedMatchesCache } from '@/hooks/use-matches';
+import { t } from '@/i18n';
 
 export interface UserStats {
   goals?: number;
@@ -231,7 +232,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 profile?.name ||
                 basePrev.name ||
                 firebaseUser.displayName ||
-                (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'Oyuncu'),
+                (firebaseUser.email ? firebaseUser.email.split('@')[0] : t('common.player')),
               role: isAdminUser ? 'admin' : (profile?.role || basePrev.role || 'user'),
               isBanned: profile?.isBanned === true,
               isLoggedIn: true,
@@ -262,7 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     ...liveData,
                     uid: firebaseUser.uid,
                     email: firebaseUser.email || liveData.email || prev.email,
-                    name: liveData.name || prev.name || 'Oyuncu',
+                    name: liveData.name || prev.name || t('common.player'),
                     role: isLiveAdmin ? 'admin' : (liveData.role || prev.role || 'user'),
                     isBanned: liveData.isBanned === true,
                     banReason: liveData.banReason ?? undefined,
@@ -381,7 +382,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Error saving user profile:', e);
       setUser(oldUser);
       await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(oldUser)).catch(() => {});
-      appAlert.alert('Hata', 'Profil güncellenirken bir hata oluştu.');
+      appAlert.alert(t('common.error'), t('auth.profileUpdateError'));
       throw e;
     }
   };
@@ -437,9 +438,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginAsReviewerDemo = async () => {
     try {
-      setUser(REVIEWER_DEMO_USER);
+      const localizedDemoUser: UserSession = {
+        ...REVIEWER_DEMO_USER,
+        name: t('auth.reviewerDemoName'),
+        availableDate: t('auth.reviewerDemoAvailable'),
+        availableNote: t('auth.reviewerDemoNote'),
+      };
+      setUser(localizedDemoUser);
       await Promise.all([
-        AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(REVIEWER_DEMO_USER)),
+        AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(localizedDemoUser)),
         AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, 'true'),
         AsyncStorage.setItem(DEMO_SESSION_KEY, 'true'),
       ]);

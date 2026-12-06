@@ -7,6 +7,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { toLocaleUpper, translatePosition } from '@/i18n';
 
 const normalizeTr = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
 
@@ -18,6 +20,7 @@ interface InvitePlayerModalProps {
 export const InvitePlayerModal: React.FC<InvitePlayerModalProps> = ({ visible, onClose }) => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const [searchQuery, setSearchQuery] = useState('');
   const [invitedIds, setInvitedIds] = useState<string[]>([]);
@@ -56,17 +59,17 @@ export const InvitePlayerModal: React.FC<InvitePlayerModalProps> = ({ visible, o
   const handleInvite = async (player: any) => {
     if (invitingId) return;
     if (!user?.clubId) {
-      appAlert.alert('Hata', 'Kulüp bilginiz bulunamadı.');
+      appAlert.alert(t('common.error'), t('invite.noClubError'));
       return;
     }
     try {
       setInvitingId(player.id);
       await dbService.sendClubInvite(user.clubId, player.id);
       setInvitedIds(prev => (prev.includes(player.id) ? prev : [...prev, player.id]));
-      appAlert.alert('Davet Gönderildi', `${player.name || 'Oyuncu'} kullanıcısına kulüp daveti iletildi.`);
+      appAlert.alert(t('invite.sentTitle'), t('invite.sentMsg', { name: player.name || t('common.player') }));
     } catch (e) {
       console.error(e);
-      appAlert.alert('Hata', 'Davet gönderilemedi.');
+      appAlert.alert(t('common.error'), t('invite.sendError'));
     } finally {
       setInvitingId(null);
     }
@@ -80,9 +83,9 @@ export const InvitePlayerModal: React.FC<InvitePlayerModalProps> = ({ visible, o
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="person-add" size={24} color={theme.secondary} />
-              <Text style={styles.headerTitle}>OYUNCU DAVET ET</Text>
+              <Text style={styles.headerTitle}>{t('invite.headerTitle')}</Text>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel={t('common.close')}>
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -93,7 +96,7 @@ export const InvitePlayerModal: React.FC<InvitePlayerModalProps> = ({ visible, o
               <MaterialIcons name="search" size={20} color={theme.textMuted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="İsim veya pozisyon ile ara..."
+                placeholder={t('invite.searchPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -110,24 +113,26 @@ export const InvitePlayerModal: React.FC<InvitePlayerModalProps> = ({ visible, o
                 <View style={{ alignItems: 'center', paddingVertical: 40, gap: 10 }}>
                   <MaterialIcons name="person-search" size={48} color={theme.surfaceContainerHighest} />
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 14, color: theme.textMuted }}>
-                    {searchQuery ? 'Aramanızla eşleşen oyuncu bulunamadı' : 'Davet edilebilecek kayıtlı oyuncu yok'}
+                    {searchQuery ? t('invite.emptySearch') : t('invite.emptyDefault')}
                   </Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted, textAlign: 'center' }}>
-                    Sisteme kayıtlı diğer futbolcular burada listelenir.
+                    {t('invite.emptySub')}
                   </Text>
                 </View>
               ) : (
                 filteredPlayers.map((player) => {
                   const isInvited = invitedIds.includes(player.id);
                   const avatarUri = player.avatar || 'https://lh3.googleusercontent.com/aida-public/AB6AXuCKH5OYGgw6kyLLpH5wMB9LQxlysnBPQOzGlTYgCblgjVquca3KkOX5eAQ0rqvOjVr9qEQGj-yP235XnroUuyzg7ZsmyIXWpDnxXISTalw3NzTDuw_ZmQX-Ne1hFDC0eysnPT4qZ1-8DGKiHIfmwdX8oJRjOJuuspWloG3YJSs7bU4_nXnrmNdlVphCmkNnCmyMAplXu8T0BShbsk-UUGhVj3_acb9UxRLlDA44DPG15QZILO7eSCKY16cXOu2I3DQjKW4ccIolcKzm';
-                  const posName = player.position || 'OYUNCU';
-                  const lvlName = player.stats?.matchesPlayed != null ? `${player.stats.matchesPlayed} Maç` : (player.rating ? `${player.rating} ★` : 'Aktif');
+                  const posName = player.position ? toLocaleUpper(translatePosition(player.position)) : t('invite.defaultPos');
+                  const lvlName = player.stats?.matchesPlayed != null
+                    ? t('invite.matchesCount', { count: player.stats.matchesPlayed })
+                    : (player.rating ? t('invite.ratingLabel', { rating: player.rating }) : t('invite.activeStatus'));
 
                   return (
                     <View key={player.id} style={styles.playerCard}>
                       <Image source={{ uri: avatarUri }} style={styles.playerAvatar} />
                       <View style={styles.playerInfo}>
-                        <Text style={styles.playerName}>{player.name || 'Halısaha Oyuncusu'}</Text>
+                        <Text style={styles.playerName}>{player.name || t('invite.defaultPlayerName')}</Text>
                         <View style={styles.playerSubRow}>
                           <Text style={styles.playerPos}>{posName}</Text>
                           <Text style={styles.playerDot}>•</Text>
@@ -140,7 +145,7 @@ export const InvitePlayerModal: React.FC<InvitePlayerModalProps> = ({ visible, o
                         onPress={() => handleInvite(player)}
                       >
                         <Text style={[styles.inviteBtnText, isInvited && styles.inviteBtnTextSent]}>
-                          {invitingId === player.id ? 'GÖNDERİLİYOR...' : isInvited ? 'GÖNDERİLDİ' : 'DAVET ET'}
+                          {invitingId === player.id ? t('invite.sendingBtn') : isInvited ? t('invite.sentBtn') : t('invite.inviteBtn')}
                         </Text>
                       </TouchableOpacity>
                     </View>

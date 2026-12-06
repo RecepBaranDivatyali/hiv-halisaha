@@ -3,31 +3,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/services/firebaseConfig';
 import { dbService, MatchModel } from '@/services/dbService';
-import { isMatchPast } from '@/services/dateUtils';
+import { formatConcreteDateLabel, isMatchPast } from '@/services/dateUtils';
+import { t } from '@/i18n';
 
 const MATCHES_CACHE_KEY = '@hiv_matches_cache';
-const TURKISH_MONTH_LABELS = [
-  'Ocak',
-  'Şubat',
-  'Mart',
-  'Nisan',
-  'Mayıs',
-  'Haziran',
-  'Temmuz',
-  'Ağustos',
-  'Eylül',
-  'Ekim',
-  'Kasım',
-  'Aralık',
-];
 
 function getConcreteDateString(dateStr?: string): string {
   const trimmed = (dateStr || '').trim();
-  if (trimmed && !['bugün', 'bugun'].includes(trimmed.toLocaleLowerCase('tr-TR'))) {
+  if (trimmed && !['bugün', 'bugun', 'today'].includes(trimmed.toLocaleLowerCase('tr-TR'))) {
     return trimmed;
   }
-  const now = new Date();
-  return `${now.getDate()} ${TURKISH_MONTH_LABELS[now.getMonth()]} ${now.getFullYear()}`;
+  return formatConcreteDateLabel(new Date());
 }
 
 // In-Memory Shared Cache & Multi-Tab Pub/Sub Subscribers
@@ -227,18 +213,18 @@ export function useMatches() {
       const totalPlayers = modeNum * 2;
 
       const effectiveUid = userProfile?.uid || auth.currentUser?.uid || 'host';
-      const effectiveName = userProfile?.name || auth.currentUser?.displayName || 'Organizatör (Siz)';
+      const effectiveName = userProfile?.name || auth.currentUser?.displayName || t('common.organizerYou');
       const effectiveAvatar = userProfile?.avatar || auth.currentUser?.photoURL || '';
 
       const concreteDate = getConcreteDateString(newMatchData.dateStr);
       const resolvedDateTime =
         newMatchData.dateTime &&
-        !/^(bugün|bugun)\b/i.test(String(newMatchData.dateTime).trim())
+        !/^(bugün|bugun|today)\b/i.test(String(newMatchData.dateTime).trim())
           ? newMatchData.dateTime
           : `${concreteDate}, ${newMatchData.timeSlot || '21:00'}`;
 
       const payload: Omit<MatchModel, 'id'> = {
-        arena: newMatchData.arena || 'Halı Saha',
+        arena: newMatchData.arena || t('common.pitch'),
         city: newMatchData.city || 'İstanbul',
         district: newMatchData.district || 'Merkez',
         dateTime: resolvedDateTime,

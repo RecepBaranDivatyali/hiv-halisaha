@@ -5,12 +5,14 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
 import { useAuth } from '@/hooks/use-auth';
 import { Bouncable } from '@/components/Bouncable';
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t, language, setLanguage } = useTranslation();
   const { completeOnboarding } = useAuth();
   const { width } = useWindowDimensions();
   const [layoutWidth, setLayoutWidth] = useState(0);
@@ -37,22 +39,22 @@ export default function OnboardingScreen() {
   const slides = [
     {
       id: '1',
-      title: 'TAKIMINI KUR',
-      subtitle: 'Kendi kulübünü yarat, logonu seç ve arkadaşlarını davet et. Efsane bir kadro oluştur!',
+      title: t('onboarding.slide1Title'),
+      subtitle: t('onboarding.slide1Subtitle'),
       icon: 'shield',
       color: theme.primary,
     },
     {
       id: '2',
-      title: 'MAÇINI BUL',
-      subtitle: 'Bölgendeki açık maçlara katıl veya kendi maç ilanını oluştur. Asla yedekte kalma.',
+      title: t('onboarding.slide2Title'),
+      subtitle: t('onboarding.slide2Subtitle'),
       icon: 'manage-search',
       color: theme.secondary,
     },
     {
       id: '3',
-      title: 'SAHAYA İN',
-      subtitle: 'Rakiplerine meydan oku, maç sonu değerlendirmeleri yap ve liderlik tablosuna tırman.',
+      title: t('onboarding.slide3Title'),
+      subtitle: t('onboarding.slide3Subtitle'),
       icon: 'sports-soccer',
       color: theme.tertiary,
     },
@@ -92,6 +94,37 @@ export default function OnboardingScreen() {
         }
       }}
     >
+      {/* Top Bar: Language Pill & Skip */}
+      <View style={styles.topBar}>
+        <View style={styles.langPill}>
+          {(['en', 'tr'] as const).map((lng) => (
+            <TouchableOpacity
+              key={lng}
+              onPress={() => { void setLanguage(lng); }}
+              activeOpacity={0.8}
+              style={[styles.langSeg, language === lng && { backgroundColor: theme.primary }]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: language === lng }}
+              accessibilityLabel={lng === 'en' ? t('common.languageEn') : t('common.languageTr')}
+            >
+              <Text style={[styles.langSegText, { color: language === lng ? theme.onPrimary : theme.textMuted }]}>
+                {lng.toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <TouchableOpacity
+          onPress={handleFinish}
+          style={[styles.skipBtn, isCompleting && { opacity: 0.5 }]}
+          accessibilityLabel={t('onboarding.skipA11y')}
+          accessibilityRole="button"
+          disabled={isCompleting}
+        >
+          <Text style={styles.skipText}>{t('onboarding.skip')}</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -136,17 +169,8 @@ export default function OnboardingScreen() {
         </View>
 
         <View style={styles.actionRow}>
-          <TouchableOpacity 
-            onPress={handleFinish} 
-            style={[styles.skipBtn, isCompleting && { opacity: 0.5 }]} 
-            accessibilityLabel="Atla" 
-            accessibilityRole="button"
-            disabled={isCompleting}
-          >
-            <Text style={styles.skipText}>ATLA</Text>
-          </TouchableOpacity>
-          <Bouncable 
-            style={[styles.nextBtn, isCompleting && { opacity: 0.6 }]} 
+          <Bouncable
+            style={[styles.nextBtn, isCompleting && { opacity: 0.6 }]}
             disabled={isCompleting}
             onPress={() => {
               if (currentIndex >= slides.length - 1) {
@@ -157,11 +181,11 @@ export default function OnboardingScreen() {
                 scrollRef.current?.scrollTo({ x: nextIdx * effectiveWidth, animated: true });
               }
             }}
-            accessibilityLabel={currentIndex === slides.length - 1 ? 'Başla' : 'İlerle'}
+            accessibilityLabel={currentIndex === slides.length - 1 ? t('onboarding.startA11y') : t('onboarding.nextA11y')}
             accessibilityRole="button"
           >
             <Text style={styles.nextBtnText}>
-              {currentIndex === slides.length - 1 ? 'BAŞLA' : 'İLERLE →'}
+              {currentIndex === slides.length - 1 ? t('onboarding.start') : t('onboarding.next')}
             </Text>
           </Bouncable>
         </View>
@@ -174,6 +198,35 @@ const useStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  langPill: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.borderSubtle,
+    backgroundColor: theme.surfaceContainerHighest,
+    padding: 3,
+  },
+  langSeg: {
+    minWidth: 38,
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langSegText: {
+    fontSize: 11,
+    fontFamily: Fonts.headlineBold,
+    letterSpacing: 0.8,
   },
   slide: {
     flexGrow: 1,
@@ -229,22 +282,27 @@ const useStyles = (theme: any) => StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     alignItems: 'center',
   },
   skipBtn: {
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
   },
   skipText: {
     fontFamily: Fonts.headlineBold,
-    fontSize: 14,
+    fontSize: 13,
     color: theme.textMuted,
+    letterSpacing: 0.8,
   },
   nextBtn: {
+    width: '100%',
     backgroundColor: theme.primary,
     paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   nextBtnText: {
     fontFamily: Fonts.headlineBold,

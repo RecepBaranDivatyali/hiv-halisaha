@@ -19,6 +19,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { toLocaleUpper } from '@/i18n';
 
 interface PitchReviewModalProps {
   pitchName?: string;
@@ -29,6 +31,7 @@ interface PitchReviewModalProps {
 export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 'Beşiktaş Arena', visible, onClose }) => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const [reviews, setReviews] = useState<any[]>([]);
   const [surfaceRating, setSurfaceRating] = useState(5);
@@ -55,11 +58,11 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
         const mapped = remoteReviews.map(r => ({
           id: r.id || Date.now().toString(),
           userId: r.userId,
-          name: r.userName || 'Halısaha Oyuncusu',
+          name: r.userName || t('pitchReview.defaultPlayerName'),
           rating: r.rating || 5,
           criteria: r.criteria,
           comment: r.comment,
-          date: 'Yeni',
+          dateKey: 'pitchReview.dateNew' as const,
           avatar: r.userAvatar || 'https://lh3.googleusercontent.com/aida-public/AB6AXuCKH5OYGgw6kyLLpH5wMB9LQxlysnBPQOzGlTYgCblgjVquca3KkOX5eAQ0rqvOjVr9qEQGj-yP235XnroUuyzg7ZsmyIXWpDnxXISTalw3NzTDuw_ZmQX-Ne1hFDC0eysnPT4qZ1-8DGKiHIfmwdX8oJRjOJuuspWloG3YJSs7bU4_nXnrmNdlVphCmkNnCmyMAplXu8T0BShbsk-UUGhVj3_acb9UxRLlDA44DPG15QZILO7eSCKY16cXOu2I3DQjKW4ccIolcKzm',
         }));
         setReviews(mapped);
@@ -100,27 +103,27 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
           await dbService.deletePitchReview(myReview.id);
         }
         setReviews(prev => prev.filter(r => !(r.userId && user?.uid && r.userId === user.uid)));
-        appAlert.alert('Silindi', 'Değerlendirmeniz silindi.');
+        appAlert.alert(t('pitchReview.deletedTitle'), t('pitchReview.deletedMsg'));
       } catch (e) {
         console.error('Silme hatası:', e);
-        appAlert.alert('Hata', 'Silinirken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('pitchReview.deleteErrorMsg'));
       } finally {
         setSubmitting(false);
       }
     };
 
     appAlert.confirm(
-      'Değerlendirmeyi Sil',
-      'Yorumunuzu silmek istediğinize emin misiniz?',
+      t('pitchReview.deleteConfirmTitle'),
+      t('pitchReview.deleteConfirmMsg'),
       doDelete,
-      { confirmText: 'Evet, Sil', cancelText: 'Vazgeç', destructive: true }
+      { confirmText: t('pitchReview.deleteConfirmYes'), cancelText: t('common.cancel'), destructive: true }
     );
   };
 
   const handleAddReview = async () => {
     if (submitting) return;
     if (!user?.uid) {
-      appAlert.alert('Giriş Gerekli', 'Değerlendirme yapabilmek için lütfen giriş yapın.');
+      appAlert.alert(t('pitchReview.loginRequiredTitle'), t('pitchReview.loginRequiredMsg'));
       return;
     }
     setSubmitting(true);
@@ -137,7 +140,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
       const reviewPayload = {
         pitchName,
         userId: user.uid,
-        userName: user?.name || 'Siz (Oyuncu)',
+        userName: user?.name || t('pitchReview.youPlayerName'),
         userAvatar: user?.avatar,
         rating: avgNum,
         criteria: criteriaObj,
@@ -148,20 +151,23 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
       const newRev = {
         id: saved?.id || myReview?.id || Date.now().toString(),
         userId: user.uid,
-        name: user?.name || 'Siz (Oyuncu)',
+        name: user?.name || t('pitchReview.youPlayerName'),
         rating: avgNum,
         criteria: criteriaObj,
         comment: finalComment,
-        date: myReview ? 'Az önce (Güncellendi)' : 'Az önce',
+        dateKey: myReview ? ('pitchReview.dateJustUpdated' as const) : ('pitchReview.dateJustNow' as const),
         avatar: user?.avatar || 'https://lh3.googleusercontent.com/aida-public/AB6AXuDmL5Hz5EJOWErh6AR8u9TjkJdGlp59VyudXCdt-0qrvris37DncsucN9d3WVAIfgM0woMTEEk-pP8Q5RGlqgm2JhZvt-QpZW6zMs29QUq1PnXZDgQhkS0v8jkJHRHGJRg114RpCo09yyL_w7PmiICIU-dlZ4qsb21WWDvr2QDUXk82sNqxgNK--BOb1nRROMskro5IlO--TYYeuXDPeznabVwYIaZ1BOChS3YuHQ98iMHna5Lv975P8F01HCX7lhZDzEKnS1YIpUHG',
       };
       setReviews(prev => [newRev, ...prev.filter(r => !(r.userId && user?.uid && r.userId === user.uid))]);
       setUserComment('');
       setShowAddForm(false);
-      appAlert.alert(myReview ? '✅ Değerlendirme Güncellendi' : '✅ Değerlendirme Kaydedildi', myReview ? 'Tesis puanınız başarıyla güncellendi.' : 'Tesis puanınız başarıyla kaydedildi.');
+      appAlert.alert(
+        myReview ? t('pitchReview.updatedTitle') : t('pitchReview.savedTitle'),
+        myReview ? t('pitchReview.updatedMsg') : t('pitchReview.savedMsg')
+      );
     } catch (e) {
       console.error('Yorum ekleme hatası:', e);
-      appAlert.alert('Hata', 'Değerlendirmeniz kaydedilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('pitchReview.saveErrorMsg'));
     } finally {
       setSubmitting(false);
     }
@@ -169,7 +175,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
 
   const averageRating = reviews.length > 0 
     ? (reviews.reduce((sum, r) => sum + (r.rating || 5), 0) / reviews.length).toFixed(1)
-    : 'Yeni';
+    : t('pitchReview.newBadge');
 
   const avgSurface = reviews.some(r => r.criteria?.turf)
     ? (reviews.reduce((sum, r) => sum + (r.criteria?.turf || r.rating || 5), 0) / reviews.length).toFixed(1)
@@ -205,8 +211,8 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="stadium" size={24} color={theme.primary} />
               <View style={styles.headerTextCol}>
-                <Text style={styles.headerTitle} numberOfLines={1}>{pitchName.toLocaleUpperCase('tr-TR')}</Text>
-                <Text style={styles.headerSub}>TESİS PUANLARI & DEĞERLENDİRMELER</Text>
+                <Text style={styles.headerTitle} numberOfLines={1}>{toLocaleUpper(pitchName)}</Text>
+                <Text style={styles.headerSub}>{t('pitchReview.headerSub')}</Text>
               </View>
             </View>
             <TouchableOpacity 
@@ -214,6 +220,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
               onPress={onClose}
               activeOpacity={0.7}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityLabel={t('common.close')}
             >
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
@@ -241,16 +248,16 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                     );
                   })}
                 </View>
-                <Text style={styles.totalCount}>{reviews.length} Değerlendirme</Text>
+                <Text style={styles.totalCount}>{t('pitchReview.totalCount', { count: reviews.length })}</Text>
               </View>
 
               {/* Criteria Bars */}
               <View style={styles.criteriaRight}>
                 {[
-                  { label: '⚽ Zemin', val: avgSurface },
-                  { label: '🚿 Duş / Soyunma', val: avgShower },
-                  { label: '💡 Işıklandırma', val: avgLighting },
-                  { label: '🚗 Otopark', val: avgParking },
+                  { label: t('pitchReview.critTurf'), val: avgSurface },
+                  { label: t('pitchReview.critShowers'), val: avgShower },
+                  { label: t('pitchReview.critLighting'), val: avgLighting },
+                  { label: t('pitchReview.critParking'), val: avgParking },
                 ].map((crit, i) => (
                   <View key={i} style={styles.critRow}>
                     <Text style={styles.critLabel}>{crit.label}</Text>
@@ -267,45 +274,45 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                   <View style={styles.alreadyReviewedInfo}>
                     <MaterialIcons name="check-circle" size={20} color={theme.primary} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.alreadyReviewedTitle}>Bu tesisi değerlendirdiniz</Text>
-                      <Text style={styles.alreadyReviewedSub}>Puanınızı veya yorumunuzu dilediğiniz zaman güncelleyebilir veya silebilirsiniz.</Text>
+                      <Text style={styles.alreadyReviewedTitle}>{t('pitchReview.alreadyReviewedTitle')}</Text>
+                      <Text style={styles.alreadyReviewedSub}>{t('pitchReview.alreadyReviewedSub')}</Text>
                     </View>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <TouchableOpacity style={styles.deleteMyReviewBtn} onPress={handleDeleteReview} disabled={submitting} activeOpacity={0.8}>
                       <MaterialIcons name="delete-outline" size={15} color={theme.error || '#ef4444'} />
-                      <Text style={styles.deleteMyReviewBtnText}>SİL</Text>
+                      <Text style={styles.deleteMyReviewBtnText}>{t('pitchReview.deleteBtn')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.editMyReviewBtn} onPress={handleOpenEdit} disabled={submitting} activeOpacity={0.8}>
                       <MaterialIcons name="edit" size={15} color={theme.onPrimary} />
-                      <Text style={styles.editMyReviewBtnText}>DÜZENLE</Text>
+                      <Text style={styles.editMyReviewBtnText}>{t('pitchReview.editBtn')}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               ) : (
                 <TouchableOpacity style={styles.addReviewToggleBtn} onPress={() => setShowAddForm(true)} activeOpacity={0.8}>
                   <MaterialIcons name="rate-review" size={18} color={theme.onPrimary} />
-                  <Text style={styles.addReviewToggleText}>DEĞERLENDİRME YAZ</Text>
+                  <Text style={styles.addReviewToggleText}>{t('pitchReview.writeReviewBtn')}</Text>
                 </TouchableOpacity>
               )
             ) : (
               /* Add Review Form */
               <View style={styles.addFormBox}>
                 <View style={styles.addFormHeader}>
-                  <Text style={styles.addFormTitle}>{myReview ? 'DEĞERLENDİRMENİZİ DÜZENLEYİN' : 'TESİSİ KATEGORİLERE GÖRE PUANLA'}</Text>
+                  <Text style={styles.addFormTitle}>{myReview ? t('pitchReview.editFormTitle') : t('pitchReview.newFormTitle')}</Text>
                   <View style={styles.liveScoreBadge}>
                     <MaterialIcons name="star" size={16} color="#f59e0b" />
-                    <Text style={styles.liveScoreText}>Ort: {liveFormAverage}</Text>
+                    <Text style={styles.liveScoreText}>{t('pitchReview.avgBadge', { avg: liveFormAverage })}</Text>
                   </View>
                 </View>
 
                 {/* 4 Category Star Selectors */}
                 <View style={styles.categoriesBox}>
                   {[
-                    { key: 'surface', label: '⚽ Zemin', val: surfaceRating, set: setSurfaceRating },
-                    { key: 'shower', label: '🚿 Duş / Soyunma', val: showerRating, set: setShowerRating },
-                    { key: 'lighting', label: '💡 Işıklandırma', val: lightingRating, set: setLightingRating },
-                    { key: 'parking', label: '🚗 Otopark', val: parkingRating, set: setParkingRating },
+                    { key: 'surface', label: t('pitchReview.critTurf'), val: surfaceRating, set: setSurfaceRating },
+                    { key: 'shower', label: t('pitchReview.critShowers'), val: showerRating, set: setShowerRating },
+                    { key: 'lighting', label: t('pitchReview.critLighting'), val: lightingRating, set: setLightingRating },
+                    { key: 'parking', label: t('pitchReview.critParking'), val: parkingRating, set: setParkingRating },
                   ].map((cat) => (
                     <View key={cat.key} style={styles.catRatingRow}>
                       <Text style={styles.catRatingLabel}>{cat.label}</Text>
@@ -331,7 +338,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
 
                 <TextInput
                   style={styles.commentInput}
-                  placeholder="Zemin, soyunma odası veya tesis hakkında yorum yapın (İsteğe bağlı)..."
+                  placeholder={t('pitchReview.commentPlaceholder')}
                   placeholderTextColor={theme.textMuted}
                   multiline
                   value={userComment}
@@ -339,13 +346,15 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                 />
                 <View style={styles.addFormActions}>
                   <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowAddForm(false)}>
-                    <Text style={styles.cancelBtnText}>İPTAL</Text>
+                    <Text style={styles.cancelBtnText}>{t('pitchReview.cancelBtn')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.submitReviewBtn, submitting && { opacity: 0.6 }]} onPress={handleAddReview} disabled={submitting}>
                     {submitting ? (
                       <ActivityIndicator size="small" color={theme.onPrimary} />
                     ) : (
-                      <Text style={styles.submitReviewBtnText}>{myReview ? `GÜNCELLE (${liveFormAverage} ★)` : `YAYINLA (${liveFormAverage} ★)`}</Text>
+                      <Text style={styles.submitReviewBtnText}>
+                        {myReview ? t('pitchReview.updateBtn', { avg: liveFormAverage }) : t('pitchReview.publishBtn', { avg: liveFormAverage })}
+                      </Text>
                     )}
                   </TouchableOpacity>
                 </View>
@@ -354,17 +363,17 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
 
             {/* Reviews List */}
             <View style={styles.reviewsSection}>
-              <Text style={styles.sectionTitle}>OYUNCU YORUMLARI ({reviews.length})</Text>
+              <Text style={styles.sectionTitle}>{t('pitchReview.reviewsSectionTitle', { count: reviews.length })}</Text>
               {loading ? (
                 <View style={styles.emptyReviewsBox}>
                   <ActivityIndicator size="small" color={theme.primary} />
-                  <Text style={styles.emptyReviewsSub}>Yorumlar yükleniyor...</Text>
+                  <Text style={styles.emptyReviewsSub}>{t('pitchReview.loadingReviews')}</Text>
                 </View>
               ) : reviews.length === 0 ? (
                 <View style={styles.emptyReviewsBox}>
                   <MaterialIcons name="rate-review" size={38} color={theme.surfaceContainerHighest} />
-                  <Text style={styles.emptyReviewsTitle}>Henüz değerlendirme yapılmamış</Text>
-                  <Text style={styles.emptyReviewsSub}>Bu tesis için ilk puanı ve yorumu siz bırakın!</Text>
+                  <Text style={styles.emptyReviewsTitle}>{t('pitchReview.emptyTitle')}</Text>
+                  <Text style={styles.emptyReviewsSub}>{t('pitchReview.emptySub')}</Text>
                 </View>
               ) : (
                 [...reviews].sort((a, b) => {
@@ -384,12 +393,12 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                           <Text style={[styles.revName, isMine && { color: theme.primary }]}>{rev.name}</Text>
                           {isMine && (
                             <View style={styles.myPill}>
-                              <Text style={styles.myPillText}>SİZİN YORUMUNUZ</Text>
+                              <Text style={styles.myPillText}>{t('pitchReview.yourReviewBadge')}</Text>
                             </View>
                           )}
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text style={styles.revDate}>{rev.date}</Text>
+                          <Text style={styles.revDate}>{rev.dateKey ? t(rev.dateKey) : (rev.date || t('pitchReview.dateNew'))}</Text>
                           {isMine && (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                               <TouchableOpacity onPress={handleOpenEdit} disabled={submitting} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.pencilTouch}>
@@ -433,7 +442,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
             {/* Bottom Close Button so user can easily exit from the bottom too */}
             <TouchableOpacity style={styles.bottomCloseBtn} onPress={onClose} activeOpacity={0.8}>
               <MaterialIcons name="close" size={18} color={theme.textMuted} />
-              <Text style={styles.bottomCloseBtnText}>KAPAT</Text>
+              <Text style={styles.bottomCloseBtnText}>{t('pitchReview.bottomCloseBtn')}</Text>
             </TouchableOpacity>
           </ScrollView>
         </View>

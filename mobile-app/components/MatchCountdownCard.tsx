@@ -5,6 +5,8 @@ import { Fonts } from '@/constants/theme';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
 import { parseTargetTimestamp, getMatchEndTimestamp } from '@/services/dateUtils';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay } from '@/i18n';
 
 interface MatchCountdownCardProps {
   targetHours?: number;
@@ -20,7 +22,7 @@ interface MatchCountdownCardProps {
 export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({ 
   targetHours = 2, 
   matchId,
-  arena = 'Beşiktaş Arena',
+  arena,
   dateTime = '21:00',
   mode = '7v7',
   isCompleted = false,
@@ -29,6 +31,7 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
 }) => {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const onMatchPastRef = useRef(onMatchPast);
   onMatchPastRef.current = onMatchPast;
@@ -92,7 +95,8 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
   }, [targetHours, dateTime, isCompleted]);
 
   const format2Digits = (num: number) => num.toString().padStart(2, '0');
-  const displayTime = dateTime;
+  const displayTime = formatMatchDateDisplay(dateTime);
+  const displayArena = arena || t('countdown.defaultArena');
 
   return (
     <View style={[styles.card, timeLeft.isPast && styles.cardPastReview]}>
@@ -113,12 +117,12 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
             timeLeft.isLive && { color: theme.secondary },
             timeLeft.isPast && { color: theme.primary }
           ]}>
-            {timeLeft.isLive ? '🔴 CANLI MAÇ OYNANIYOR' : timeLeft.isPast ? '⭐ DEĞERLENDİRME ZAMANI' : 'YAKLAŞAN MAÇ GÜNÜ'}
+            {timeLeft.isLive ? t('countdown.liveBadge') : timeLeft.isPast ? t('countdown.pastBadge') : t('countdown.upcomingBadge')}
           </Text>
         </View>
 
         {timeLeft.isPast && onDismiss && (
-          <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Kapat">
+          <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel={t('common.close')}>
             <MaterialIcons name="close" size={18} color={theme.textMuted} />
           </TouchableOpacity>
         )}
@@ -128,7 +132,7 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
       <View style={styles.venueRow}>
         <MaterialIcons name="sports-soccer" size={15} color={theme.primary} />
         <Text style={styles.venueText} numberOfLines={1}>
-          {arena}
+          {displayArena}
         </Text>
       </View>
 
@@ -151,9 +155,9 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
                 <MaterialIcons key={s} name="star" size={26} color={theme.primary} />
               ))}
             </View>
-            <Text style={styles.reviewMainTitle}>MAÇIN NASILDI?</Text>
+            <Text style={styles.reviewMainTitle}>{t('countdown.reviewMainTitle')}</Text>
             <Text style={styles.reviewSubtitle}>
-              Maç sona erdi! Takım arkadaşlarını, maçın MVP&apos;sini ve halısahayı şimdi değerlendir.
+              {t('countdown.reviewSubtitle')}
             </Text>
           </View>
 
@@ -164,7 +168,7 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
               onPress={() => router.push(matchId ? { pathname: '/rate-match', params: { matchId } } : '/rate-match')}
             >
               <MaterialIcons name="grade" size={18} color={theme.onPrimary} />
-              <Text style={styles.reviewPrimaryBtnText}>MAÇI DEĞERLENDİR</Text>
+              <Text style={styles.reviewPrimaryBtnText}>{t('countdown.rateMatchBtn')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
@@ -172,7 +176,7 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
               activeOpacity={0.85}
               onPress={() => router.push(matchId ? { pathname: '/match-room', params: { matchId } } : '/match-room')}
             >
-              <Text style={styles.reviewSecondaryBtnText}>Odaya Git</Text>
+              <Text style={styles.reviewSecondaryBtnText}>{t('countdown.goRoomSecondary')}</Text>
               <MaterialIcons name="chevron-right" size={16} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -183,27 +187,27 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
           <View style={styles.timerRow}>
             <View style={styles.timeBox}>
               <Text style={[styles.timeVal, { color: theme.secondary }]}>{format2Digits(timeLeft.minutes)}&apos;</Text>
-              <Text style={styles.timeLabel}>DAKİKA</Text>
+              <Text style={styles.timeLabel}>{t('countdown.minutesLabel')}</Text>
             </View>
             <Text style={[styles.colon, { color: theme.secondary }]}>:</Text>
             <View style={[styles.timeBox, { width: 90 }]}>
-              <Text style={[styles.timeVal, { fontSize: 18, color: theme.secondary }]}>CANLI</Text>
-              <Text style={styles.timeLabel}>DURUM</Text>
+              <Text style={[styles.timeVal, { fontSize: 18, color: theme.secondary }]}>{t('countdown.liveWord')}</Text>
+              <Text style={styles.timeLabel}>{t('countdown.statusLabel')}</Text>
             </View>
             <Text style={[styles.colon, { color: theme.secondary }]}>:</Text>
             <View style={styles.timeBox}>
               <Text style={[styles.timeVal, { color: theme.secondary }]}>{format2Digits(timeLeft.seconds)}</Text>
-              <Text style={styles.timeLabel}>SANİYE</Text>
+              <Text style={styles.timeLabel}>{t('countdown.secondsLabel')}</Text>
             </View>
           </View>
 
           <View style={styles.bottomRow}>
-            <Text style={styles.subHint}>Maç oynanıyor • Skoru ve oyuncuları takip edin!</Text>
+            <Text style={styles.subHint}>{t('countdown.liveHint')}</Text>
             <TouchableOpacity 
               style={styles.goBtn}
               onPress={() => router.push(matchId ? { pathname: '/match-room', params: { matchId } } : '/match-room')}
             >
-              <Text style={styles.goBtnText}>ODAYA GİT</Text>
+              <Text style={styles.goBtnText}>{t('countdown.goRoomPrimary')}</Text>
               <MaterialIcons name="chevron-right" size={16} color={theme.onPrimary} />
             </TouchableOpacity>
           </View>
@@ -214,32 +218,32 @@ export const MatchCountdownCard: React.FC<MatchCountdownCardProps> = ({
           <View style={styles.timerRow}>
             <View style={styles.timeBox}>
               <Text style={styles.timeVal}>{format2Digits(timeLeft.days)}</Text>
-              <Text style={styles.timeLabel}>GÜN</Text>
+              <Text style={styles.timeLabel}>{t('countdown.daysLabel')}</Text>
             </View>
             <Text style={styles.colon}>:</Text>
             <View style={styles.timeBox}>
               <Text style={styles.timeVal}>{format2Digits(timeLeft.hours)}</Text>
-              <Text style={styles.timeLabel}>SAAT</Text>
+              <Text style={styles.timeLabel}>{t('countdown.hoursLabel')}</Text>
             </View>
             <Text style={styles.colon}>:</Text>
             <View style={styles.timeBox}>
               <Text style={styles.timeVal}>{format2Digits(timeLeft.minutes)}</Text>
-              <Text style={styles.timeLabel}>DAKİKA</Text>
+              <Text style={styles.timeLabel}>{t('countdown.minutesLabel')}</Text>
             </View>
             <Text style={styles.colon}>:</Text>
             <View style={styles.timeBox}>
               <Text style={[styles.timeVal, { color: theme.primary }]}>{format2Digits(timeLeft.seconds)}</Text>
-              <Text style={styles.timeLabel}>SANİYE</Text>
+              <Text style={styles.timeLabel}>{t('countdown.secondsLabel')}</Text>
             </View>
           </View>
 
           <View style={styles.bottomRow}>
-            <Text style={styles.subHint}>{mode} Modu • Hazırlanmayı Unutmayın!</Text>
+            <Text style={styles.subHint}>{t('countdown.upcomingHint', { mode })}</Text>
             <TouchableOpacity 
               style={styles.goBtn}
               onPress={() => router.push(matchId ? { pathname: '/match-room', params: { matchId } } : '/match-room')}
             >
-              <Text style={styles.goBtnText}>ODAYA GİT</Text>
+              <Text style={styles.goBtnText}>{t('countdown.goRoomPrimary')}</Text>
               <MaterialIcons name="chevron-right" size={16} color={theme.onPrimary} />
             </TouchableOpacity>
           </View>

@@ -5,14 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { Fonts } from '@/constants/theme';
+import { useTranslation } from '@/context/LanguageContext';
 
 export default function NotFoundScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-      <Stack.Screen options={{ title: 'Sayfa Bulunamadı', headerShown: false }} />
+      <Stack.Screen options={{ title: t('notFound.title'), headerShown: false }} />
       <View style={styles.content}>
         <View
           style={[
@@ -27,10 +29,9 @@ export default function NotFoundScreen() {
         </View>
 
         <Text style={[styles.codeText, { color: theme.primary }]}>404</Text>
-        <Text style={[styles.title, { color: theme.text }]}>Sayfa Bulunamadı</Text>
+        <Text style={[styles.title, { color: theme.text }]}>{t('notFound.title')}</Text>
         <Text style={[styles.description, { color: theme.textMuted }]}>
-          Aradığınız sayfa kaldırılmış, taşınmış veya geçersiz bir bağlantıya sahip olabilir.
-          Maçlara ve kulüplere devam etmek için ana sayfaya dönebilirsiniz.
+          {t('notFound.description')}
         </Text>
 
         <TouchableOpacity
@@ -39,7 +40,7 @@ export default function NotFoundScreen() {
           style={[styles.button, { backgroundColor: theme.primary }]}
         >
           <MaterialIcons name="home" size={20} color={theme.onPrimary} />
-          <Text style={[styles.buttonText, { color: theme.onPrimary }]}>Ana Sayfaya Dön</Text>
+          <Text style={[styles.buttonText, { color: theme.onPrimary }]}>{t('notFound.backHome')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

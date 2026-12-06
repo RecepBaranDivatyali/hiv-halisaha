@@ -17,9 +17,12 @@ import Animated, { FadeInRight } from 'react-native-reanimated';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '@/services/firebaseConfig';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatLocaleNumber } from '@/i18n';
 
 export default function ClubsScreen() {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
   const { user, saveUser } = useAuth();
@@ -36,7 +39,7 @@ export default function ClubsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [clubsList, setClubsList] = useState<ClubModel[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [selectedCityFilter, setSelectedCityFilter] = useState('Tümü');
+  const [selectedCityFilter, setSelectedCityFilter] = useState('all');
 
   useEffect(() => {
     if (!user?.uid) {
@@ -68,20 +71,20 @@ export default function ClubsScreen() {
       } else if (__DEV__) {
         // Geliştirme ortamında DB boş ise demo kulüpler
         setClubsList([
-          { id: '1', name: 'CYBER TITANS', desc: 'Hız ve veri odaklı elit futbol topluluğu.', rank: '#2 SIRALAMA', points: 22120, membersCount: 32, maxMembers: 50, level: 8, color: theme.secondary },
-          { id: '2', name: 'INFERNO SQUAD', desc: 'Agresif oyun tarzı ve durdurulamaz forvetler.', rank: 'YENİ', points: 15400, membersCount: 12, maxMembers: 50, level: 4, color: theme.error },
-          { id: '3', name: 'ICE BREAKERS', desc: 'Savunma duvarını aşmak imkansızdır.', rank: '#15 SIRALAMA', points: 18200, membersCount: 24, maxMembers: 50, level: 6, color: theme.tertiary },
-          { id: '4', name: 'ZENITH UNITED', desc: 'Zirveye giden yolda asla pes etmeyenler.', rank: 'DÜNYA ÇAPI', points: 26500, membersCount: 45, maxMembers: 50, level: 12, color: theme.primary },
+          { id: '1', name: 'CYBER TITANS', desc: t('clubs.demo1Desc'), rank: t('clubs.demo1Rank'), points: 22120, membersCount: 32, maxMembers: 50, level: 8, color: theme.secondary },
+          { id: '2', name: 'INFERNO SQUAD', desc: t('clubs.demo2Desc'), rank: t('clubs.demo2Rank'), points: 15400, membersCount: 12, maxMembers: 50, level: 4, color: theme.error },
+          { id: '3', name: 'ICE BREAKERS', desc: t('clubs.demo3Desc'), rank: t('clubs.demo3Rank'), points: 18200, membersCount: 24, maxMembers: 50, level: 6, color: theme.tertiary },
+          { id: '4', name: 'ZENITH UNITED', desc: t('clubs.demo4Desc'), rank: t('clubs.demo4Rank'), points: 26500, membersCount: 45, maxMembers: 50, level: 12, color: theme.primary },
         ]);
       } else {
         setClubsList([]);
       }
     } catch {
-      appAlert.alert('Hata', 'Kulüp verileri yüklenemedi.');
+      appAlert.alert(t('common.error'), t('clubs.loadError'));
     } finally {
       setIsLoading(false);
     }
-  }, [theme.secondary, theme.error, theme.tertiary, theme.primary]);
+  }, [theme.secondary, theme.error, theme.tertiary, theme.primary, t]);
 
   useEffect(() => {
     loadClubs();
@@ -96,47 +99,47 @@ export default function ClubsScreen() {
   const handleJoinClub = async (club: ClubModel) => {
     if (joiningClubId) return;
     if (!user?.uid) {
-      appAlert.alert('Giriş Yapın', 'Kulübe katılmak için lütfen giriş yapın.');
+      appAlert.alert(t('clubs.loginRequiredTitle'), t('clubs.loginRequiredMsg'));
       return;
     }
     if (user?.clubId) {
       if (user.clubId === club.id) {
-        appAlert.alert('Zaten Üyesiniz', `Zaten ${club.name} kulübünün bir üyesisiniz.`);
+        appAlert.alert(t('clubs.alreadyMemberTitle'), t('clubs.alreadyMemberMsg', { clubName: club.name }));
       } else {
         appAlert.alert(
-          'Mevcut Kulübünüz Var',
-          'Başka bir kulübe katılabilmek için önce mevcut kulübünüzden ayrılmanız veya kulübünüzü silmeniz gerekmektedir.'
+          t('clubs.hasClubTitle'),
+          t('clubs.hasClubMsg')
         );
       }
       return;
     }
     if ((club.membersCount ?? 0) >= (club.maxMembers ?? 50)) {
-      appAlert.alert('Kulüp Dolu', 'Bu kulüp maksimum üye kapasitesine ulaşmıştır.');
+      appAlert.alert(t('clubs.clubFullTitle'), t('clubs.clubFullMsg'));
       return;
     }
 
     if (club.joinPolicy === 'closed') {
-      appAlert.alert('Katılıma Kapalı', 'Bu kulüp şu an yeni üye alımına kapalıdır.');
+      appAlert.alert(t('clubs.closedTitle'), t('clubs.closedMsg'));
       return;
     }
 
     if (club.joinPolicy === 'invite') {
       appAlert.confirm(
-        'Davet Kodu Gerekli',
-        `"${club.name}" kulübüne katılabilmek için kulübün davet kodunu girmeniz gerekmektedir.`,
+        t('clubs.inviteRequiredTitle'),
+        t('clubs.inviteRequiredMsg', { clubName: club.name }),
         () => {
           setClubActionTab('join');
           setClubActionVisible(true);
         },
-        { confirmText: 'Davet Kodunu Gir', cancelText: 'Vazgeç' }
+        { confirmText: t('clubs.enterInviteCode'), cancelText: t('clubs.giveUp') }
       );
       return;
     }
 
     if (club.joinPolicy === 'request') {
       appAlert.confirm(
-        'Katılım İsteği',
-        `"${club.name}" onaylı katılım sistemine sahiptir. Kaptana katılım isteği gönderilsin mi?`,
+        t('clubs.joinRequestTitle'),
+        t('clubs.joinRequestMsg', { clubName: club.name }),
         async () => {
           if (joiningClubId) return;
           setJoiningClubId(club.id || club.name);
@@ -144,20 +147,20 @@ export default function ClubsScreen() {
             if (club.id && user?.uid) {
               await dbService.requestToJoinClub(club.id, {
                 uid: user.uid,
-                name: user.name || 'Oyuncu',
+                name: user.name || t('common.player'),
                 avatar: user.avatar,
                 position: user.position,
                 rating: user.rating,
               });
-              appAlert.alert('İstek Gönderildi 📩', 'Katılım isteğiniz kulüp kaptanına iletildi.');
+              appAlert.alert(t('clubs.requestSentTitle'), t('clubs.requestSentMsg'));
             }
           } catch {
-            appAlert.alert('Hata', 'Katılım isteği iletilirken bir hata oluştu.');
+            appAlert.alert(t('common.error'), t('clubs.requestErrorMsg'));
           } finally {
             setJoiningClubId(null);
           }
         },
-        { confirmText: 'İstek Gönder', cancelText: 'Vazgeç' }
+        { confirmText: t('clubs.sendRequest'), cancelText: t('clubs.giveUp') }
       );
       return;
     }
@@ -168,11 +171,11 @@ export default function ClubsScreen() {
         const uid = user.uid;
         await dbService.joinClub(club.id, uid, club.name);
         await saveUser({ clubId: club.id, clubName: club.name, clubLogo: club.logo });
-        appAlert.alert('Tebrikler! ⚽️', `${club.name} kulübüne katıldınız!`);
+        appAlert.alert(t('clubs.joinSuccessTitle'), t('clubs.joinSuccessMsg', { clubName: club.name }));
         router.push('/my-club');
       }
     } catch {
-      appAlert.alert('Hata', 'Kulübe katılırken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('clubs.joinErrorMsg'));
     } finally {
       setJoiningClubId(null);
     }
@@ -189,7 +192,7 @@ export default function ClubsScreen() {
         !searchQuery.trim() ||
         (c.name && c.name.toLocaleLowerCase('tr').includes(searchQuery.toLocaleLowerCase('tr'))) ||
         (c.desc && c.desc.toLocaleLowerCase('tr').includes(searchQuery.toLocaleLowerCase('tr')));
-      const matchesCity = selectedCityFilter === 'Tümü' || (c.city && c.city.toLocaleLowerCase('tr') === selectedCityFilter.toLocaleLowerCase('tr'));
+      const matchesCity = selectedCityFilter === 'all' || (c.city && c.city.toLocaleLowerCase('tr') === selectedCityFilter.toLocaleLowerCase('tr'));
       return matchesSearch && matchesCity;
     });
   }, [sortedAllClubs, searchQuery, selectedCityFilter]);
@@ -226,18 +229,18 @@ export default function ClubsScreen() {
           <TouchableOpacity 
             onPress={() => setMenuVisible(true)} 
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Menü" 
+            accessibilityLabel={t('clubs.a11y.menu')} 
             accessibilityRole="button"
           >
             <MaterialIcons name="menu" size={24} color={theme.primary} />
           </TouchableOpacity>
-          <Text style={styles.brandTitle}>H.İ.V.</Text>
+          <Text style={styles.brandTitle}>{t('app.shortName')}</Text>
         </View>
         <TouchableOpacity 
           style={styles.notificationBtn} 
           onPress={() => setNotifVisible(true)} 
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          accessibilityLabel="Bildirimler" 
+          accessibilityLabel={t('clubs.a11y.notifications')} 
           accessibilityRole="button"
         >
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
@@ -253,13 +256,13 @@ export default function ClubsScreen() {
         {/* Section Header */}
         <View style={styles.sectionHeaderBox}>
           <View>
-            <Text style={styles.elitLabel}>ELİT LİG</Text>
-            <Text style={styles.mainTitle}>KÜRESEL</Text>
-            <Text style={[styles.mainTitle, { color: theme.primary }]}>KULÜPLER</Text>
+            <Text style={styles.elitLabel}>{t('clubs.eliteLeague')}</Text>
+            <Text style={styles.mainTitle}>{t('clubs.headerTop')}</Text>
+            <Text style={[styles.mainTitle, { color: theme.primary }]}>{t('clubs.headerMain')}</Text>
           </View>
           <View style={styles.statBadgeBox}>
-            <Text style={styles.statBadgeLabel}>AKTİF KULÜP</Text>
-            <Text style={styles.statBadgeVal}>{clubsList.length}</Text>
+            <Text style={styles.statBadgeLabel}>{t('clubs.activeClubsLabel')}</Text>
+            <Text style={styles.statBadgeVal}>{formatLocaleNumber(clubsList.length)}</Text>
           </View>
         </View>
 
@@ -285,13 +288,13 @@ export default function ClubsScreen() {
               })()}
               <View style={{ flex: 1 }}>
                 <View style={styles.myClubBadge}>
-                  <Text style={styles.myClubBadgeText}>KULÜBÜNÜZ</Text>
+                  <Text style={styles.myClubBadgeText}>{t('clubs.yourClubBadge')}</Text>
                 </View>
-                <Text style={styles.myClubName}>{user.clubName || 'Kulübüm'}</Text>
+                <Text style={styles.myClubName}>{user.clubName || t('clubs.myClubFallback')}</Text>
               </View>
             </View>
             <View style={styles.myClubActionBtn}>
-              <Text style={styles.myClubActionText}>YÖNET</Text>
+              <Text style={styles.myClubActionText}>{t('clubs.manage')}</Text>
               <MaterialIcons name="chevron-right" size={18} color={theme.primary} />
             </View>
           </TouchableOpacity>
@@ -304,11 +307,11 @@ export default function ClubsScreen() {
               </View>
               <View style={styles.promoTextWrap}>
                 <View style={styles.promoTag}>
-                  <Text style={styles.promoTagText}>HALISAHA TAKIMI</Text>
+                  <Text style={styles.promoTagText}>{t('clubs.promoTag')}</Text>
                 </View>
-                <Text style={styles.promoTitle}>KENDİ KULÜBÜNÜ KUR</Text>
+                <Text style={styles.promoTitle}>{t('clubs.promoTitle')}</Text>
                 <Text style={styles.promoDesc}>
-                  Takımını topla, armanı belirle, lig maçlarına katıl ve diğer kulüplere meydan oku!
+                  {t('clubs.promoDesc')}
                 </Text>
               </View>
             </View>
@@ -322,7 +325,7 @@ export default function ClubsScreen() {
                 activeOpacity={0.85}
               >
                 <MaterialIcons name="add-circle" size={18} color={theme.onPrimary} />
-                <Text style={styles.createClubPrimaryBtnText}>KULÜP KUR</Text>
+                <Text style={styles.createClubPrimaryBtnText}>{t('clubs.createClub')}</Text>
               </TouchableOpacity>
               <TouchableOpacity 
                 style={styles.joinClubSecondaryBtn}
@@ -333,7 +336,7 @@ export default function ClubsScreen() {
                 activeOpacity={0.85}
               >
                 <MaterialIcons name="group-add" size={18} color={theme.primary} />
-                <Text style={styles.joinClubSecondaryBtnText}>DAVET KODU İLE GİR</Text>
+                <Text style={styles.joinClubSecondaryBtnText}>{t('clubs.joinWithCode')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -346,7 +349,7 @@ export default function ClubsScreen() {
             <View style={styles.searchBox}>
               <MaterialIcons name="search" size={20} color={theme.textMuted} style={styles.searchIcon} />
               <TextInput 
-                placeholder="Kulüp ara..."
+                placeholder={t('clubs.searchPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 style={styles.searchInput}
                 value={searchQuery}
@@ -357,7 +360,7 @@ export default function ClubsScreen() {
             {/* Şehir Hızlı Filtreleri */}
             <View style={{ marginBottom: 14 }}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {['Tümü', 'İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya'].map((cityName) => {
+                {['all', 'İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya'].map((cityName) => {
                   const active = selectedCityFilter === cityName;
                   return (
                     <TouchableOpacity
@@ -378,7 +381,7 @@ export default function ClubsScreen() {
                         fontSize: 12,
                         color: active ? theme.primary : theme.textMuted
                       }}>
-                        {cityName}
+                        {cityName === 'all' ? t('common.all') : cityName}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -389,7 +392,7 @@ export default function ClubsScreen() {
             <View style={styles.listHeader}>
               <View style={styles.listHeaderLeft}>
                 <View style={styles.headerBarPrimary} />
-                <Text style={styles.listHeaderTitle}>TÜM KULÜPLER</Text>
+                <Text style={styles.listHeaderTitle}>{t('clubs.allClubs')}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 {!user?.clubId ? (
@@ -402,7 +405,7 @@ export default function ClubsScreen() {
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <MaterialIcons name="add" size={16} color={theme.primary} />
-                    <Text style={styles.headerCreateBtnText}>KULÜP KUR</Text>
+                    <Text style={styles.headerCreateBtnText}>{t('clubs.createClub')}</Text>
                   </TouchableOpacity>
                 ) : (
                   <TouchableOpacity 
@@ -411,7 +414,7 @@ export default function ClubsScreen() {
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <MaterialIcons name="shield" size={16} color={theme.primary} />
-                    <Text style={styles.headerCreateBtnText}>KULÜBÜM</Text>
+                    <Text style={styles.headerCreateBtnText}>{t('clubs.myClubBtn')}</Text>
                   </TouchableOpacity>
                 )}
                 {Boolean(user?.clubId) && (
@@ -424,7 +427,7 @@ export default function ClubsScreen() {
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <MaterialIcons name="sports-mma" size={14} color="#c084fc" />
-                    <Text style={[styles.headerCreateBtnText, { color: '#c084fc' }]}>MEYDAN OKU</Text>
+                    <Text style={[styles.headerCreateBtnText, { color: '#c084fc' }]}>{t('clubs.challenge')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -439,9 +442,9 @@ export default function ClubsScreen() {
                   <View style={styles.emptyIconCircle}>
                     <MaterialIcons name="shield" size={40} color={theme.primary} />
                   </View>
-                  <Text style={styles.emptyTitle}>Henüz Kulüp Bulunamadı</Text>
+                  <Text style={styles.emptyTitle}>{t('clubs.emptyTitle')}</Text>
                   <Text style={styles.emptySub}>
-                    {!user?.clubId ? 'İlk kulübü sen kurarak halısaha liginde zirveye giden yolu başlat!' : 'Mevcut kulübünüzü yönetmek için kulübüm sayfasına gidin.'}
+                    {!user?.clubId ? t('clubs.emptySubNoClub') : t('clubs.emptySubHasClub')}
                   </Text>
                   {!user?.clubId ? (
                     <TouchableOpacity 
@@ -453,7 +456,7 @@ export default function ClubsScreen() {
                       activeOpacity={0.85}
                     >
                       <MaterialIcons name="add-circle" size={18} color={theme.onPrimary} />
-                      <Text style={styles.emptyCreateBtnText}>İLK KULÜBÜ KUR</Text>
+                      <Text style={styles.emptyCreateBtnText}>{t('clubs.createFirstClub')}</Text>
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity 
@@ -462,7 +465,7 @@ export default function ClubsScreen() {
                       activeOpacity={0.85}
                     >
                       <MaterialIcons name="shield" size={18} color={theme.onPrimary} />
-                      <Text style={styles.emptyCreateBtnText}>KULÜBÜME GİT</Text>
+                      <Text style={styles.emptyCreateBtnText}>{t('clubs.goToMyClub')}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -528,8 +531,10 @@ export default function ClubsScreen() {
                           }
                         }}
                       >
-                        <Text style={styles.clubPointsText}>{club.points || 0} PUAN</Text>
-                        <Text style={styles.clubRankSub}>LİG SIRASI: #{rankNum}</Text>
+                        <Text style={styles.clubPointsText}>
+                          {t('clubs.points', { points: formatLocaleNumber(club.points || 0) })}
+                        </Text>
+                        <Text style={styles.clubRankSub}>{t('clubs.leagueRank', { rank: rankNum })}</Text>
                       </TouchableOpacity>
                       {user?.clubId && user.clubId !== club.id ? (
                         <TouchableOpacity 
@@ -539,12 +544,12 @@ export default function ClubsScreen() {
                             setChallengeModalVisible(true);
                           }}
                         >
-                          <Text style={[styles.actionJoinBtnText, { color: '#c084fc' }]}>MEYDAN OKU</Text>
+                          <Text style={[styles.actionJoinBtnText, { color: '#c084fc' }]}>{t('clubs.challenge')}</Text>
                           <MaterialIcons name="sports-mma" size={14} color="#c084fc" />
                         </TouchableOpacity>
                       ) : user?.clubId === club.id ? (
                         <View style={[styles.actionJoinBtn, { opacity: 0.6, borderColor: theme.borderSubtle }]}>
-                          <Text style={[styles.actionJoinBtnText, { color: theme.textMuted }]}>KULÜBÜNÜZ</Text>
+                          <Text style={[styles.actionJoinBtnText, { color: theme.textMuted }]}>{t('clubs.yourClubBadge')}</Text>
                           <MaterialIcons name="check" size={14} color={theme.textMuted} />
                         </View>
                       ) : (
@@ -553,7 +558,7 @@ export default function ClubsScreen() {
                           disabled={Boolean(joiningClubId)}
                           onPress={() => handleJoinClub(club)}
                         >
-                          <Text style={styles.actionJoinBtnText}>{isJoiningThis ? 'KATILIYOR...' : 'KATIL'}</Text>
+                          <Text style={styles.actionJoinBtnText}>{isJoiningThis ? t('clubs.joining') : t('clubs.join')}</Text>
                           <MaterialIcons name="person-add" size={14} color={theme.primary} />
                         </TouchableOpacity>
                       )}

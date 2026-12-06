@@ -1,5 +1,6 @@
 import { auth, db } from './firebaseConfig';
 import { dbService } from './dbService';
+import { t } from '@/i18n';
 import { 
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword, 
@@ -13,32 +14,34 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, deleteDoc, setDoc } from 'firebase/firestore';
 
-export function getTurkishAuthErrorMessage(error: any): string {
+export function getAuthErrorMessage(error: any): string {
   const code = error?.code || '';
   switch (code) {
     case 'auth/invalid-email':
-      return 'Geçersiz bir e-posta adresi girdiniz.';
+      return t('auth.error.invalidEmail');
     case 'auth/user-disabled':
-      return 'Bu hesap devre dışı bırakılmıştır.';
+      return t('auth.error.userDisabled');
     case 'auth/user-not-found':
-      return 'Bu e-posta adresine kayıtlı bir hesap bulunamadı.';
+      return t('auth.error.userNotFound');
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'E-posta veya şifre hatalı.';
+      return t('auth.error.invalidCredential');
     case 'auth/email-already-in-use':
-      return 'Bu e-posta adresi zaten başka bir hesap tarafından kullanılıyor.';
+      return t('auth.error.emailInUse');
     case 'auth/weak-password':
-      return 'Şifreniz çok zayıf. Lütfen en az 6 karakterli güçlü bir şifre seçin.';
+      return t('auth.error.weakPassword');
     case 'auth/network-request-failed':
-      return 'İnternet bağlantınızı kontrol edin. Sunucuya ulaşılamadı.';
+      return t('auth.error.networkFailed');
     case 'auth/too-many-requests':
-      return 'Çok fazla başarısız deneme yapıldı. Lütfen daha sonra tekrar deneyin.';
+      return t('auth.error.tooManyRequests');
     case 'auth/requires-recent-login':
-      return 'Bu işlem için lütfen çıkış yapıp tekrar giriş yapın.';
+      return t('auth.error.requiresRecentLogin');
     default:
-      return error?.message || 'Bir hata oluştu. Lütfen tekrar deneyin.';
+      return error?.message || t('auth.error.generic');
   }
 }
+
+export const getTurkishAuthErrorMessage = getAuthErrorMessage;
 
 export const authService = {
   // Kullanıcı Kaydı (Register)
@@ -136,7 +139,7 @@ export const authService = {
   changePassword: async (newPassword: string): Promise<void> => {
     try {
       const currentUser = auth.currentUser;
-      if (!currentUser) throw new Error('Oturum açmış kullanıcı bulunamadı.');
+      if (!currentUser) throw new Error(t('auth.error.noSession'));
       await firebaseUpdatePassword(currentUser, newPassword);
     } catch (error) {
       console.error("Şifre Değiştirme Hatası:", error);
@@ -147,13 +150,13 @@ export const authService = {
   // Hesap Silme (Compliance)
   deleteUserAccount: async (currentPassword?: string): Promise<void> => {
     const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error('Oturum açmış kullanıcı bulunamadı.');
+    if (!currentUser) throw new Error(t('auth.error.noSession'));
 
     // Şifre sağlandıysa önce yeniden kimlik doğrulaması yap;
     // doğrulama başarısız olursa cleanupUserData ÇALIŞTIRILMAZ.
     if (currentPassword) {
       if (!currentUser.email) {
-        throw new Error('Kullanıcı e-posta bilgisi doğrulanamadı.');
+        throw new Error(t('auth.error.emailVerifyFailed'));
       }
       const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
       await reauthenticateWithCredential(currentUser, credential);

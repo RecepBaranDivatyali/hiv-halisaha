@@ -6,6 +6,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, toLocaleUpper } from '@/i18n';
 
 interface MatchStoryModalProps {
   visible: boolean;
@@ -26,20 +28,29 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
   mvpName = 'KEREM AKTÜRKOĞLU',
   mvpAvatar = 'https://lh3.googleusercontent.com/aida-public/AB6AXuB3zN4BMEVqYUF3QeCqfMmUKmw5cBXxBSRW3VsxvUV-KXfxcfUNy6Y82Uw5RqW42gjFGsQrYA81GzfjxHDInaql-eBPtBAeWIzYvIo5IstQNOYNqQ8g3WQjb_WA4gUlWI3jtxS0-dZvcC5Az1uvxxCDgdHFIH9RwA7ZsebYxmMiF16BfI2i_Ms9TkF9YUXKDArXyw9YMuFV1_yUlUT27aKrZhO--9EpUrIuSs9PmeIxM6YUFzjuQBP3bjtPS29-G09qbUuQ9_U0i825',
   mvpStatsText,
-  venue = 'Beşiktaş Arena',
-  date = 'Bugün 21:00',
+  venue,
+  date,
   onClose,
 }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
-  const shareText = `⚽ H.İ.V. MAÇ ÖZETİ\n🏟️ ${venue} • ${date}\n🏆 ${matchTitle}: ${score}\n👑 Maçın Adamı (MVP): ${mvpName}\n\n#HIVApp #Halısaha`;
+  const resolvedVenue = venue || t('story.defaultVenue');
+  const resolvedDate = date ? formatMatchDateDisplay(date) : t('story.defaultDate');
+  const shareText = t('story.shareTemplate', {
+    venue: resolvedVenue,
+    date: resolvedDate,
+    matchTitle,
+    score,
+    mvpName,
+  });
 
   const handleCopySummary = async () => {
     try {
       await Clipboard.setStringAsync(shareText);
-      appAlert.alert('Kopyalandı', 'Maç kartı özeti panoya kopyalandı.');
+      appAlert.alert(t('story.copiedTitle'), t('story.copiedMsg'));
     } catch {
-      appAlert.alert('Hata', 'Maç özeti panoya kopyalanamadı.');
+      appAlert.alert(t('common.error'), t('story.copyErrorMsg'));
     }
   };
 
@@ -47,7 +58,7 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
     if (Platform.OS === 'web') {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
-          await navigator.share({ title: 'H.İ.V. Maç Kartı', text: shareText });
+          await navigator.share({ title: t('story.shareTitle'), text: shareText });
           return;
         } catch (err: any) {
           if (err?.name === 'AbortError') return;
@@ -58,11 +69,11 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
     }
     try {
       await Share.share({
-        title: 'H.İ.V. Maç Kartı',
+        title: t('story.shareTitle'),
         message: shareText,
       });
     } catch {
-      appAlert.alert('Bilgi', 'Paylaşım menüsü açılamadı.');
+      appAlert.alert(t('common.info'), t('story.shareOpenError'));
     }
   };
 
@@ -78,9 +89,9 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="camera-alt" size={22} color={theme.primary} />
-              <Text style={styles.headerTitle}>INSTAGRAM STORY MAÇ KARTI</Text>
+              <Text style={styles.headerTitle}>{t('story.headerTitle')}</Text>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel={t('common.close')}>
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -90,13 +101,13 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
             <View style={styles.storyCard}>
               {/* Top Branding */}
               <View style={styles.storyTopBranding}>
-                <Text style={styles.storyBrandName}>H.İ.V.</Text>
-                <Text style={styles.storyBrandTag}>MATCH OF THE DAY</Text>
+                <Text style={styles.storyBrandName}>{t('app.shortName')}</Text>
+                <Text style={styles.storyBrandTag}>{t('story.brandTag')}</Text>
               </View>
 
               {/* Match Score & Title */}
               <View style={styles.storyMatchSection}>
-                <Text style={styles.storyVenueText}>{venue.toUpperCase()} • {date.toUpperCase()}</Text>
+                <Text style={styles.storyVenueText}>{toLocaleUpper(resolvedVenue)} • {toLocaleUpper(resolvedDate)}</Text>
                 <Text style={styles.storyMatchTitle}>{matchTitle}</Text>
                 <View style={styles.storyScoreBox}>
                   <Text style={styles.storyScoreText}>{score}</Text>
@@ -107,18 +118,18 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
               <View style={styles.storyMvpCard}>
                 <View style={styles.storyMvpBadge}>
                   <MaterialIcons name="emoji-events" size={14} color={theme.onPrimary} />
-                  <Text style={styles.storyMvpBadgeText}>MAÇIN ADAMI (MVP)</Text>
+                  <Text style={styles.storyMvpBadgeText}>{t('story.mvpBadge')}</Text>
                 </View>
                 <View style={styles.storyMvpAvatarBorder}>
                   <Image source={{ uri: mvpAvatar }} style={styles.storyMvpAvatar} />
                 </View>
                 <Text style={styles.storyMvpName}>{mvpName}</Text>
-                <Text style={styles.storyMvpStats}>{mvpStatsText || `${venue} • ${date}`}</Text>
+                <Text style={styles.storyMvpStats}>{mvpStatsText || `${resolvedVenue} • ${resolvedDate}`}</Text>
               </View>
 
               {/* Bottom Footer */}
               <View style={styles.storyFooter}>
-                <Text style={styles.storyFooterText}>HALISAHAYA İHTİYACIM VAR • HIVAPP</Text>
+                <Text style={styles.storyFooterText}>{t('story.footerText')}</Text>
               </View>
             </View>
           </View>
@@ -127,7 +138,7 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
           <View style={styles.actionRow}>
             <TouchableOpacity style={styles.shareBtn} activeOpacity={0.85} onPress={handleShareStory}>
               <MaterialIcons name="share" size={20} color={theme.onPrimary} />
-              <Text style={styles.shareBtnText}>{"INSTAGRAM STORY'DE PAYLAŞ"}</Text>
+              <Text style={styles.shareBtnText}>{t('story.shareBtn')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.saveBtn} activeOpacity={0.85} onPress={handleSaveImage}>
               <MaterialIcons name="content-copy" size={20} color={theme.text} />

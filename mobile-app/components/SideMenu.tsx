@@ -7,6 +7,8 @@ import { useRouter, usePathname } from 'expo-router';
 import { useAuth } from '@/hooks/use-auth';
 import { checkIsAdmin } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { translateLevel } from '@/i18n';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
 import { appAlert } from '@/services/appAlert';
 
@@ -19,6 +21,7 @@ interface SideMenuProps {
 
 export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuide, onOpenNotifications }) => {
   const { theme } = useTheme();
+  const { t, language, setLanguage } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
   const pathname = usePathname();
@@ -77,11 +80,11 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
   const isUserAdmin = checkIsAdmin(user?.email, user?.role);
 
   const menuItems: MenuItem[] = [
-    { label: 'PROFİL', icon: 'person', route: '/(tabs)/profile', active: pathname?.includes('profile') },
-    { label: 'BİLDİRİMLER', icon: 'notifications', action: 'notifications' },
-    { label: 'AYARLAR', icon: 'settings', route: '/settings', active: pathname?.includes('settings') },
-    ...(Platform.OS === 'web' && !isInstalled ? [{ label: 'UYGULAMAYI YÜKLE', icon: 'get-app', action: 'install' }] : []),
-    { label: 'NASIL KULLANILIR?', icon: 'help', action: 'guide' },
+    { label: t('sideMenu.profile'), icon: 'person', route: '/(tabs)/profile', active: pathname?.includes('profile') },
+    { label: t('sideMenu.notifications'), icon: 'notifications', action: 'notifications' },
+    { label: t('sideMenu.settings'), icon: 'settings', route: '/settings', active: pathname?.includes('settings') },
+    ...(Platform.OS === 'web' && !isInstalled ? [{ label: t('sideMenu.installApp'), icon: 'get-app', action: 'install' }] : []),
+    { label: t('sideMenu.howToUse'), icon: 'help', action: 'guide' },
   ];
 
   const handleNavigate = (item: MenuItem) => {
@@ -94,7 +97,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
       if (onOpenNotifications) {
         onOpenNotifications();
       } else {
-        appAlert.alert('Bildirimler', 'Yeni bir bildiriminiz bulunmuyor.');
+        appAlert.alert(t('sideMenu.notificationsTitle'), t('sideMenu.noNotifications'));
       }
       return;
     }
@@ -137,7 +140,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
             style={styles.backdrop} 
             activeOpacity={1} 
             onPress={handleClose} 
-            accessibilityLabel="Menüyü Kapat"
+            accessibilityLabel={t('sideMenu.closeMenuA11y')}
           />
         </Animated.View>
 
@@ -149,9 +152,26 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
             bounces={false}
           >
             <View>
-              {/* Close Button */}
+              {/* Header: Language Switcher & Close Button */}
               <View style={styles.header}>
-                <TouchableOpacity style={styles.closeBtn} onPress={handleClose} accessibilityLabel="Kapat">
+                <View style={styles.langPill}>
+                  {(['en', 'tr'] as const).map((lng) => (
+                    <TouchableOpacity
+                      key={lng}
+                      onPress={() => { void setLanguage(lng); }}
+                      activeOpacity={0.8}
+                      style={[styles.langSeg, language === lng && { backgroundColor: theme.primary }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: language === lng }}
+                      accessibilityLabel={lng === 'en' ? t('common.languageEn') : t('common.languageTr')}
+                    >
+                      <Text style={[styles.langSegText, { color: language === lng ? theme.onPrimary : theme.textMuted }]}>
+                        {lng.toUpperCase()}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TouchableOpacity style={styles.closeBtn} onPress={handleClose} accessibilityLabel={t('common.close')}>
                   <MaterialIcons name="close" size={18} color={theme.text} />
                 </TouchableOpacity>
               </View>
@@ -170,10 +190,10 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
                   </View>
                 </View>
                 <View style={styles.profileText}>
-                  <Text style={styles.userName} numberOfLines={1}>{user?.name || 'Kullanıcı'}</Text>
+                  <Text style={styles.userName} numberOfLines={1}>{user?.name || t('sideMenu.defaultUser')}</Text>
                   <View style={styles.levelRow}>
-                    <View style={styles.levelBadge}><Text style={styles.levelBadgeText}>{user?.level || 'Amatör'}</Text></View>
-                    <Text style={styles.memberText}>H.İ.V. ÜYESİ</Text>
+                    <View style={styles.levelBadge}><Text style={styles.levelBadgeText}>{user?.level ? translateLevel(user.level) : t('sideMenu.defaultLevel')}</Text></View>
+                    <Text style={styles.memberText}>{t('sideMenu.memberBadge')}</Text>
                   </View>
                 </View>
               </View>
@@ -203,7 +223,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
                     </Text>
                     {item.soon && (
                       <View style={styles.soonBadge}>
-                        <Text style={styles.soonBadgeText}>YAKINDA</Text>
+                        <Text style={styles.soonBadgeText}>{t('sideMenu.soon')}</Text>
                       </View>
                     )}
                   </TouchableOpacity>
@@ -216,35 +236,42 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
               {isUserAdmin && (
                 <TouchableOpacity 
                   style={styles.adminFooterBtn} 
-                  onPress={() => handleNavigate({ label: 'YÖNETİCİ PANELİ', icon: 'admin-panel-settings', action: 'admin' })}
+                  onPress={() => handleNavigate({ label: t('sideMenu.adminPanel'), icon: 'admin-panel-settings', action: 'admin' })}
                   activeOpacity={0.7}
                 >
                   <MaterialIcons name="admin-panel-settings" size={18} color={theme.textMuted} />
-                  <Text style={styles.adminFooterLabel}>YÖNETİCİ PANELİ</Text>
+                  <Text style={styles.adminFooterLabel}>{t('sideMenu.adminPanel')}</Text>
                   <MaterialIcons name="open-in-new" size={14} color={theme.textMuted} style={{ marginLeft: 'auto' }} />
                 </TouchableOpacity>
               )}
 
-              <TouchableOpacity style={[styles.logoutBtn, loggingOut && { opacity: 0.6 }]} disabled={loggingOut} onPress={async () => {
-                if (loggingOut) return;
-                setLoggingOut(true);
-                try {
-                  await logout();
-                  onClose();
-                  router.replace('/login');
-                } catch {
-                  appAlert.alert('Hata', 'Çıkış yapılırken bir hata oluştu.');
-                } finally {
-                  setLoggingOut(false);
-                }
-              }} activeOpacity={0.8}>
-                <Text style={styles.logoutLabel}>ÇIKIŞ YAP</Text>
+              <TouchableOpacity
+                style={[styles.logoutBtn, loggingOut && { opacity: 0.6 }]}
+                disabled={loggingOut}
+                accessibilityRole="button"
+                accessibilityLabel={t('sideMenu.logout')}
+                onPress={async () => {
+                  if (loggingOut) return;
+                  setLoggingOut(true);
+                  try {
+                    await logout();
+                    onClose();
+                    router.replace('/login');
+                  } catch {
+                    appAlert.alert(t('common.error'), t('sideMenu.logoutError'));
+                  } finally {
+                    setLoggingOut(false);
+                  }
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.logoutLabel}>{t('sideMenu.logout')}</Text>
                 <MaterialIcons name="logout" size={18} color={theme.error} />
               </TouchableOpacity>
               
               <View style={styles.brandRow}>
-                <Text style={styles.brandNoir}>H.İ.V.</Text>
-                <Text style={styles.version}>v1.0.3 — Halısahaya İhtiyacım Var</Text>
+                <Text style={styles.brandNoir}>{t('app.shortName')}</Text>
+                <Text style={styles.version}>{t('sideMenu.versionText')}</Text>
               </View>
             </View>
           </ScrollView>
@@ -296,7 +323,7 @@ const useStyles = (theme: any) => StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
   },
-  header: { paddingHorizontal: 16, alignItems: 'flex-end', marginBottom: 6, marginTop: 4 },
+  header: { paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, marginTop: 4 },
   closeBtn: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceContainerHighest },
   profileSection: { paddingHorizontal: 16, marginBottom: 14 },
   avatarWrapper: { position: 'relative', width: 54, height: 54, marginBottom: 8 },
@@ -306,7 +333,7 @@ const useStyles = (theme: any) => StyleSheet.create({
   proBadgeText: { color: theme.onPrimary, fontSize: 8, fontFamily: Fonts.headlineBold, fontStyle: 'italic' },
   profileText: { gap: 2 },
   userName: { fontSize: 16, fontFamily: Fonts.headlineBold, letterSpacing: -0.3, color: theme.text },
-  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  levelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 },
   levelBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: theme.surfaceContainerHighest },
   levelBadgeText: { fontSize: 9, fontFamily: Fonts.headlineBold, color: theme.primary },
   memberText: { fontSize: 8, fontFamily: Fonts.headlineBold, letterSpacing: 0.8, color: theme.textMuted },
@@ -326,6 +353,9 @@ const useStyles = (theme: any) => StyleSheet.create({
   brandRow: { alignItems: 'center', gap: 2 },
   brandNoir: { fontSize: 13, fontFamily: Fonts.headlineBold, fontStyle: 'italic', letterSpacing: -0.5, opacity: 0.4, color: theme.primary },
   version: { fontSize: 8, fontFamily: Fonts.headlineBold, letterSpacing: 0.8, opacity: 0.5, color: theme.textMuted },
+  langPill: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, borderColor: theme.borderSubtle, backgroundColor: theme.surfaceContainerHighest, padding: 2 },
+  langSeg: { minWidth: 36, minHeight: 24, paddingHorizontal: 8, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  langSegText: { fontSize: 10, fontFamily: Fonts.headlineBold, letterSpacing: 0.8 },
   soonBadge: { marginLeft: 'auto', backgroundColor: `${theme.secondary}26`, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
   soonBadgeText: { fontSize: 8, fontFamily: Fonts.headlineBold, color: theme.secondary, letterSpacing: 0.5 },
   adminFooterBtn: {

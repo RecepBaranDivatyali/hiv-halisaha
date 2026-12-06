@@ -8,6 +8,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatLocaleNumber } from '@/i18n';
 
 interface MatchPaymentModalProps {
   visible: boolean;
@@ -30,11 +32,11 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
   visible,
   onClose,
   matchId,
-  matchTitle = 'Halısaha Maçı',
+  matchTitle,
   amount = 150,
   isGoalkeeper = false,
   isGkFree = false,
-  organizerName = 'Kaptan',
+  organizerName,
   organizerIban = '',
   organizerIbanName = '',
   organizerBankName = '',
@@ -44,7 +46,11 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
+
+  const displayMatchTitle = matchTitle || t('matchPayment.defaultMatchTitle');
+  const displayOrganizerName = organizerName || t('common.captain');
 
   const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -86,11 +92,11 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
   const handleNotifyIbanPayment = async () => {
     if (submitting || isAlreadyPaid) return;
     if (isPendingApproval) {
-      appAlert.alert('Onay Bekliyor', 'Ödeme bildiriminiz zaten kaptana iletildi ve onay bekliyor.');
+      appAlert.alert(t('matchPayment.pendingAlertTitle'), t('matchPayment.pendingAlertMsg'));
       return;
     }
     if (!userSlotKey) {
-      appAlert.alert('Kadroda Değilsiniz', 'Ödeme bildirebilmek için önce sahada bir mevkiye katılmalısınız.');
+      appAlert.alert(t('matchPayment.notInSquadTitle'), t('matchPayment.notInSquadIbanMsg'));
       return;
     }
 
@@ -100,12 +106,12 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
 
       // Send automatic message to match room chat
       try {
-        const senderName = user?.name || 'Oyuncu';
+        const senderName = user?.name || t('common.player');
         await dbService.sendMessage(`match_${matchId}`, {
           senderId: user?.uid || 'anon',
           senderName: senderName,
           senderAvatar: user?.avatar,
-          text: `💸 [Ödeme]: ${senderName}, ${amount} ₺ maç ücretini kaptanın IBAN'ına gönderdiğini bildirdi (Onay Bekliyor).`
+          text: t('matchPayment.chatIbanMsg', { name: senderName, amount: formatLocaleNumber(amount) })
         });
       } catch (chatErr) {
         console.warn('Ödeme sohbet mesajı gönderilemedi:', chatErr);
@@ -115,12 +121,12 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
       onClose();
 
       appAlert.alert(
-        '✓ Bildirim Gönderildi!',
-        'Kaptana ödemeyi FAST ile gönderdiğiniz bildirildi.\n\nKaptan banka hesabını kontrol edip onayladığında kadro durumunuz yeşil "ÖDENDİ" olacaktır.'
+        t('matchPayment.ibanSentTitle'),
+        t('matchPayment.ibanSentMsg')
       );
     } catch (e) {
       console.error('Ödeme bildirme hatası:', e);
-      appAlert.alert('Hata', 'Ödeme bildirimi iletilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchPayment.ibanErrorMsg'));
     } finally {
       setSubmitting(false);
     }
@@ -129,7 +135,7 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
   const handleSelectCashOnPitch = async () => {
     if (submitting || isAlreadyPaid) return;
     if (!userSlotKey) {
-      appAlert.alert('Kadroda Değilsiniz', 'Ödeme tercihi bildirebilmek için önce sahada bir mevkiye katılmalısınız.');
+      appAlert.alert(t('matchPayment.notInSquadTitle'), t('matchPayment.notInSquadCashMsg'));
       return;
     }
 
@@ -139,12 +145,12 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
 
       // Send automatic message to match room chat
       try {
-        const senderName = user?.name || 'Oyuncu';
+        const senderName = user?.name || t('common.player');
         await dbService.sendMessage(`match_${matchId}`, {
           senderId: user?.uid || 'anon',
           senderName: senderName,
           senderAvatar: user?.avatar,
-          text: `💵 [Nakit]: ${senderName}, maç ücretini (${amount} ₺) sahada elden nakit ödeyeceğini belirtti.`
+          text: t('matchPayment.chatCashMsg', { name: senderName, amount: formatLocaleNumber(amount) })
         });
       } catch (chatErr) {
         console.warn('Nakit sohbet mesajı gönderilemedi:', chatErr);
@@ -154,12 +160,12 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
       onClose();
 
       appAlert.alert(
-        '✓ Tercih Kaydedildi',
-        'Maç ücretini sahada elden nakit ödeyeceğiniz kaydedildi. Maç öncesi kaptana ödemeyi teslim etmeyi unutmayın.'
+        t('matchPayment.cashSavedTitle'),
+        t('matchPayment.cashSavedMsg')
       );
     } catch (e) {
       console.error('Nakit tercihi kaydetme hatası:', e);
-      appAlert.alert('Hata', 'Nakit tercihi kaydedilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchPayment.cashErrorMsg'));
     } finally {
       setSubmitting(false);
     }
@@ -172,7 +178,7 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
           style={StyleSheet.absoluteFillObject} 
           activeOpacity={1} 
           onPress={onClose} 
-          accessibilityLabel="Dışarı dokunarak kapat" 
+          accessibilityLabel={t('matchPayment.closeOverlayA11y')} 
         />
         <View style={styles.modalContent}>
           {/* Header */}
@@ -180,11 +186,11 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="sports-soccer" size={22} color={theme.primary} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.headerTitle} numberOfLines={1}>MAÇ ÜCRETİ & ÖDEME</Text>
-                <Text style={styles.headerSub} numberOfLines={1}>KAPTANA FAST YA DA SAHADA NAKİT</Text>
+                <Text style={styles.headerTitle} numberOfLines={1}>{t('matchPayment.headerTitle')}</Text>
+                <Text style={styles.headerSub} numberOfLines={1}>{t('matchPayment.headerSub')}</Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel="Kapat" accessibilityRole="button">
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel={t('common.close')} accessibilityRole="button">
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -193,18 +199,18 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
             {/* Amount Summary */}
             <View style={[styles.summaryCard, isExempt && styles.summaryCardExempt]}>
               <Text style={styles.summaryLabel}>
-                {isExempt ? 'KALECİ ÜCRET MUAFİYETİ' : 'ÖDENECEK KİŞİ BAŞI PAY'}
+                {isExempt ? t('matchPayment.gkExemptTitle') : t('matchPayment.perPlayerDueTitle')}
               </Text>
               <Text style={[styles.summaryAmount, isExempt && { color: theme.secondary }]}>
-                {isExempt ? '0 ₺' : `${amount} ₺`}
+                {isExempt ? '0 ₺' : `${formatLocaleNumber(amount)} ₺`}
               </Text>
-              <Text style={styles.summaryMatch} numberOfLines={1}>{matchTitle}</Text>
+              <Text style={styles.summaryMatch} numberOfLines={1}>{displayMatchTitle}</Text>
               <View style={styles.badgeRow}>
                 <MaterialIcons name="verified-user" size={13} color={theme.primary} />
                 <Text style={styles.badgeText}>
                   {isExempt 
-                    ? 'Bu maçta kalecilerden ücret alınmamaktadır.' 
-                    : 'Uygulama aracı ücreti almaz • Doğrudan Kaptana'}
+                    ? t('matchPayment.gkExemptBadge') 
+                    : t('matchPayment.noCommissionBadge')}
                 </Text>
               </View>
             </View>
@@ -212,17 +218,17 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
             {isExempt ? (
               <View style={styles.exemptInfoBox}>
                 <MaterialIcons name="sports-handball" size={32} color={theme.secondary} />
-                <Text style={styles.exemptInfoTitle}>Ödeme Yapmanıza Gerek Yok!</Text>
+                <Text style={styles.exemptInfoTitle}>{t('matchPayment.exemptInfoTitle')}</Text>
                 <Text style={styles.exemptInfoDesc}>
-                  Organizatör kaleciler için ücret muafiyeti tanımladı. İyi kurtarışlar dileriz! 🧤
+                  {t('matchPayment.exemptInfoDesc')}
                 </Text>
               </View>
             ) : isAlreadyPaid ? (
               <View style={styles.exemptInfoBox}>
                 <MaterialIcons name="check-circle" size={36} color={theme.primary} />
-                <Text style={[styles.exemptInfoTitle, { color: theme.primary }]}>Ödemeniz Onaylandı ✅</Text>
+                <Text style={[styles.exemptInfoTitle, { color: theme.primary }]}>{t('matchPayment.paidInfoTitle')}</Text>
                 <Text style={styles.exemptInfoDesc}>
-                  Kaptan maç ücreti ödemenizi onayladı. Tekrar ödeme bildirimi göndermenize gerek yoktur.
+                  {t('matchPayment.paidInfoDesc')}
                 </Text>
               </View>
             ) : (
@@ -231,19 +237,19 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
                 <View style={styles.sectionBox}>
                   <View style={styles.sectionHeaderRow}>
                     <MaterialIcons name="account-balance" size={20} color={theme.primary} />
-                    <Text style={styles.sectionTitle}>1. KAPTANIN IBAN&apos;INA GÖNDER (FAST)</Text>
+                    <Text style={styles.sectionTitle}>{t('matchPayment.option1Title')}</Text>
                   </View>
 
                   {hasOrganizerIban ? (
                     <View style={styles.ibanCard}>
                       <View style={styles.ibanTopRow}>
                         <View>
-                          <Text style={styles.bankLabel}>Banka</Text>
-                          <Text style={styles.bankValue}>{organizerBankName || 'Banka Hesabı'}</Text>
+                          <Text style={styles.bankLabel}>{t('matchPayment.bankLabel')}</Text>
+                          <Text style={styles.bankValue}>{organizerBankName || t('matchPayment.defaultBank')}</Text>
                         </View>
                         <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={styles.bankLabel}>Hesap Sahibi</Text>
-                          <Text style={styles.bankValue}>{organizerIbanName || organizerName || 'Kaptan'}</Text>
+                          <Text style={styles.bankLabel}>{t('matchPayment.accountHolderLabel')}</Text>
+                          <Text style={styles.bankValue}>{organizerIbanName || displayOrganizerName}</Text>
                         </View>
                       </View>
 
@@ -260,14 +266,16 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
                       >
                         <MaterialIcons name={copied ? "check" : "content-copy"} size={16} color={copied ? (theme.onSecondary || theme.onPrimary) : theme.onPrimary} />
                         <Text style={[styles.copyIbanText, copied && { color: theme.onSecondary || theme.onPrimary }]}>
-                          {copied ? 'IBAN KOPYALANDI!' : 'IBAN\'I KOPYALA'}
+                          {copied ? t('matchPayment.ibanCopiedBtn') : t('matchPayment.copyIbanBtn')}
                         </Text>
                       </TouchableOpacity>
 
                       <View style={styles.tipBox}>
                         <MaterialIcons name="info-outline" size={14} color={theme.textMuted} />
                         <Text style={styles.tipText}>
-                          FAST ile gönderirken açıklama kısmına <Text style={{ color: theme.primary, fontWeight: 'bold' }}>{`"${user?.name || 'Adınız'}"`}</Text> yazmayı unutmayın.
+                          {t('matchPayment.fastTipPrefix')}
+                          <Text style={{ color: theme.primary, fontWeight: 'bold' }}>{`"${user?.name || t('matchPayment.yourNameFallback')}"`}</Text>
+                          {t('matchPayment.fastTipSuffix')}
                         </Text>
                       </View>
 
@@ -280,19 +288,19 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
                         <MaterialIcons name={isPendingApproval ? "hourglass-top" : "send"} size={16} color={theme.onSecondary || theme.onPrimary} />
                         <Text style={styles.notifyBtnText}>
                           {submitting
-                            ? 'İLETİLİYOR...'
+                            ? t('matchPayment.sendingBtn')
                             : isPendingApproval
-                              ? 'ÖDEME ONAYI BEKLENİYOR...'
-                              : 'ÖDEMEYİ GÖNDERDİM (KAPTANA BİLDİR)'}
+                              ? t('matchPayment.pendingApprovalBtn')
+                              : t('matchPayment.notifyPaidBtn')}
                         </Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
                     <View style={styles.noIbanBox}>
                       <MaterialIcons name="info-outline" size={24} color={theme.textMuted} />
-                      <Text style={styles.noIbanTitle}>Kaptan Henüz IBAN Girmemiş</Text>
+                      <Text style={styles.noIbanTitle}>{t('matchPayment.noIbanTitle')}</Text>
                       <Text style={styles.noIbanSub}>
-                        Kaptan {organizerName} henüz maç için IBAN tanımlamamış. Maç sohbetinden IBAN isteyebilir veya sahada nakit ödeyebilirsiniz.
+                        {t('matchPayment.noIbanSub', { name: displayOrganizerName })}
                       </Text>
                     </View>
                   )}
@@ -302,10 +310,10 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
                 <View style={styles.sectionBox}>
                   <View style={styles.sectionHeaderRow}>
                     <MaterialIcons name="payments" size={20} color={theme.secondary} />
-                    <Text style={styles.sectionTitle}>2. SAHADA ELDEN ÖDE</Text>
+                    <Text style={styles.sectionTitle}>{t('matchPayment.option2Title')}</Text>
                   </View>
                   <Text style={styles.cashDesc}>
-                    Maç saatinde sahaya geldiğinizde {amount} ₺ nakit olarak doğrudan kaptana elden teslim edebilirsiniz.
+                    {t('matchPayment.cashDesc', { amount: formatLocaleNumber(amount) })}
                   </Text>
 
                   <TouchableOpacity 
@@ -316,7 +324,7 @@ export const MatchPaymentModal: React.FC<MatchPaymentModalProps> = ({
                   >
                     <MaterialIcons name="handshake" size={18} color={theme.secondary} />
                     <Text style={styles.cashBtnText}>
-                      SAHADA NAKİT ÖDEYECEĞİM
+                      {t('matchPayment.cashBtn')}
                     </Text>
                   </TouchableOpacity>
                 </View>

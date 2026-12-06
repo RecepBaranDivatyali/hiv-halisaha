@@ -1,5 +1,11 @@
 import { db } from './firebaseConfig';
-import { parseTargetTimestamp, TURKISH_MONTHS } from './dateUtils';
+import {
+  parseTargetTimestamp,
+  TURKISH_MONTHS,
+  ENGLISH_MONTHS,
+  formatFullMatchDateTime,
+} from './dateUtils';
+import { t } from '@/i18n';
 import { 
   collection, 
   doc, 
@@ -178,6 +184,8 @@ export interface MessageModel {
   senderName: string;
   senderAvatar?: string;
   text: string;
+  i18nKey?: string;
+  i18nParams?: Record<string, string | number>;
   type?: 'system' | 'user' | 'text';
   createdAt: any;
 }
@@ -234,6 +242,67 @@ function normalizeTurkish(value: string): string {
   return value.trim().toLocaleLowerCase('tr').replace(/\u0307/g, '');
 }
 
+const ALL_OPTION_TOKENS = new Set(['tümü', 'tumu', 'all', 'fark etmez', 'any']);
+const ALL_DISTRICT_TOKENS = new Set([...ALL_OPTION_TOKENS, 'tüm ilçeler', 'tum ilceler', 'all districts']);
+const ALL_PITCH_TOKENS = new Set([...ALL_OPTION_TOKENS, 'tüm sahalar', 'tum sahalar', 'all pitches']);
+
+function isAllOptionFilter(value?: string): boolean {
+  if (!value) return true;
+  return ALL_OPTION_TOKENS.has(normalizeTurkish(value));
+}
+
+function isAllDistrictsFilter(value?: string): boolean {
+  if (!value) return true;
+  return ALL_DISTRICT_TOKENS.has(normalizeTurkish(value));
+}
+
+function isAllPitchesFilter(value?: string): boolean {
+  if (!value) return true;
+  return ALL_PITCH_TOKENS.has(normalizeTurkish(value));
+}
+
+const LEVEL_EQUIVALENT_GROUPS: string[][] = [
+  ['eğlence', 'eglence', 'fun'],
+  ['orta', 'intermediate'],
+  ['rekabetçi', 'rekabetci', 'competitive'],
+  ['profesyonel', 'pro'],
+];
+
+function expandLevelTokens(token: string): string[] {
+  const norm = normalizeTurkish(token);
+  for (const group of LEVEL_EQUIVALENT_GROUPS) {
+    if (group.some((item) => norm.includes(item) || item.includes(norm))) {
+      return group;
+    }
+  }
+  return [norm];
+}
+
+function matchesTimeFrameText(sourceText: string, filterToken: string): boolean {
+  const src = normalizeTurkish(sourceText);
+  const tf = normalizeTurkish(filterToken);
+  if (src.includes(tf)) return true;
+
+  if (tf === 'today' || tf === 'bugün' || tf === 'bugun') {
+    return src.includes('bugün') || src.includes('bugun') || src.includes('today');
+  }
+  if (tf === 'tomorrow' || tf === 'yarın' || tf === 'yarin') {
+    return src.includes('yarın') || src.includes('yarin') || src.includes('tomorrow');
+  }
+  if (tf === 'weekend' || tf === 'this weekend' || tf === 'hafta sonu' || tf === 'haftasonu') {
+    return (
+      src.includes('hafta sonu') ||
+      src.includes('haftasonu') ||
+      src.includes('weekend') ||
+      src.includes('cumartesi') ||
+      src.includes('pazar') ||
+      src.includes('saturday') ||
+      src.includes('sunday')
+    );
+  }
+  return false;
+}
+
 export const dbService = {
   // ==========================================
   // 1. KULLANICI PROFİL İŞLEMLERİ (USERS)
@@ -243,7 +312,7 @@ export const dbService = {
     try {
       const userRef = doc(db, 'users', userId);
       const profilePayload = {
-        name: data.name || 'Oyuncu',
+        name: data.name || t('common.player'),
         email: (data.email || '').trim().toLowerCase(),
         city: data.city || 'İstanbul',
         position: data.position || 'Orta Saha',
@@ -253,7 +322,7 @@ export const dbService = {
         rating: typeof data.rating === 'number' ? data.rating : 5.0,
         reliability: 100,
         isLookingForMatch: false,
-        bio: data.bio || 'Futbol tutkunu, takım oyuncusu.',
+        bio: data.bio || t('auth.defaultBio'),
         ...(data.avatar ? { avatar: data.avatar } : {}),
         ...(data.phone ? { phone: data.phone } : {}),
         stats: {
@@ -302,7 +371,7 @@ export const dbService = {
       const existing = await dbService.getUserProfile(userId);
       if (existing) return existing;
 
-      const defaultName = fallbackData?.name || (fallbackData?.email ? fallbackData.email.split('@')[0] : 'Oyuncu');
+      const defaultName = fallbackData?.name || (fallbackData?.email ? fallbackData.email.split('@')[0] : t('common.player'));
       const defaultEmail = (fallbackData?.email || '').trim().toLowerCase();
 
       await dbService.createUserProfile(userId, {
@@ -509,14 +578,14 @@ export const dbService = {
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
         if (!matchDoc.exists()) {
-          throw new Error("Maç bulunamadı!");
+          throw new Error(t('db.matchNotFound'));
         }
         const data = matchDoc.data();
         if (data.status && data.status !== 'active') {
-          throw new Error("Bu maç aktif değil!");
+          throw new Error(t('db.matchNotActive'));
         }
         if (data.slots && data.slots[slotKey] && data.slots[slotKey].uid && data.slots[slotKey].uid !== player.uid) {
-          throw new Error("Mevki zaten dolu!");
+          throw new Error(t('db.slotAlreadyTaken'));
         }
 
         const prevSlotsCount = Object.keys(data.slots || {}).filter(k => data.slots[k]?.uid).length;
@@ -615,8 +684,9 @@ export const dbService = {
       if (isRosterFull) {
         await dbService.sendMessage(`match_${matchId}`, {
           senderId: player.uid || 'system',
-          senderName: 'Sistem',
-          text: '⚽ Kadro tamamlandı, maç oynamaya hazır!',
+          senderName: t('common.system'),
+          text: t('db.sys.rosterFull'),
+          i18nKey: 'db.sys.rosterFull',
           type: 'system',
         }).catch(err => console.warn("Sistem mesajı gönderilemedi:", err));
       }
@@ -633,7 +703,7 @@ export const dbService = {
       const matchRef = doc(db, 'matches', matchId);
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(matchRef);
-        if (!snap.exists()) throw new Error("Maç bulunamadı!");
+        if (!snap.exists()) throw new Error(t('db.matchNotFound'));
         const data = snap.data();
         const totalFee = data.totalFee || 2100;
         const modePlayers = parseInt((data.mode || '7v7').split('v')[0], 10) || 7;
@@ -657,7 +727,7 @@ export const dbService = {
       const matchRef = doc(db, 'matches', matchId);
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(matchRef);
-        if (!snap.exists()) throw new Error("Maç bulunamadı!");
+        if (!snap.exists()) throw new Error(t('db.matchNotFound'));
         const data = snap.data();
         const totalFee = data.totalFee || 2100;
         const modePlayers = parseInt((data.mode || '7v7').split('v')[0], 10) || 7;
@@ -710,18 +780,18 @@ export const dbService = {
     try {
       const matchRef = doc(db, 'matches', matchId);
       let wasPaid = false;
-      let playerName = 'Oyuncu';
+      let playerName = t('common.player');
       let delegatedNewOrganizer: { uid: string; name: string } | null = null;
       let matchCancelled = false;
 
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
         if (!matchDoc.exists()) {
-          throw new Error("Maç bulunamadı!");
+          throw new Error(t('db.matchNotFound'));
         }
         const data = matchDoc.data();
         if (!data.slots) {
-          throw new Error("Mevki zaten boş!");
+          throw new Error(t('db.slotAlreadyEmpty'));
         }
 
         // Exact match or fallback by user UID or alias key
@@ -736,17 +806,17 @@ export const dbService = {
           if (alternateKey) {
             targetKey = alternateKey;
           } else {
-            throw new Error("Mevki zaten boş!");
+            throw new Error(t('db.slotAlreadyEmpty'));
           }
         }
 
         if (userId && data.slots[targetKey]?.uid && data.slots[targetKey].uid !== userId) {
-          throw new Error("Bu mevki size ait değil!");
+          throw new Error(t('db.slotNotYours'));
         }
         const slotData = data.slots[targetKey];
         const leavingPlayerUid = slotData?.uid || userId;
         wasPaid = Boolean(slotData?.paid || slotData?.paymentStatus === 'paid' || slotData?.paymentStatus === 'pending_approval');
-        playerName = slotData?.name || 'Oyuncu';
+        playerName = slotData?.name || t('common.player');
 
         const updates: Record<string, any> = {
           [`slots.${targetKey}`]: deleteField(),
@@ -756,13 +826,13 @@ export const dbService = {
         // Kalan oyuncuları tespit et (slots, benchA, benchB)
         const remainingSlotPlayers = Object.entries(data.slots || {})
           .filter(([k, s]: [string, any]) => k !== targetKey && s?.uid && s.uid !== leavingPlayerUid)
-          .map(([_, s]: [string, any]) => ({ uid: s.uid, name: s.name || 'Oyuncu' }));
+          .map(([_, s]: [string, any]) => ({ uid: s.uid, name: s.name || t('common.player') }));
         const remainingBenchA = (data.benchA || [])
           .filter((p: any) => p && p.uid && p.uid !== leavingPlayerUid)
-          .map((p: any) => ({ uid: p.uid, name: p.name || 'Oyuncu' }));
+          .map((p: any) => ({ uid: p.uid, name: p.name || t('common.player') }));
         const remainingBenchB = (data.benchB || [])
           .filter((p: any) => p && p.uid && p.uid !== leavingPlayerUid)
-          .map((p: any) => ({ uid: p.uid, name: p.name || 'Oyuncu' }));
+          .map((p: any) => ({ uid: p.uid, name: p.name || t('common.player') }));
 
         const allRemainingPlayers = [...remainingSlotPlayers, ...remainingBenchA, ...remainingBenchB];
         updates.joinedPlayersCount = allRemainingPlayers.length;
@@ -793,17 +863,21 @@ export const dbService = {
       });
 
       if (delegatedNewOrganizer) {
+        const newOrgName = (delegatedNewOrganizer as any).name;
         dbService.sendMessage(`match_${matchId}`, {
-          text: `👑 Organizatör ayrıldı. Maç yöneticiliği otomatik olarak ${(delegatedNewOrganizer as any).name} adlı oyuncuya devredildi.`,
+          text: t('db.sys.organizerTransferred', { name: newOrgName }),
+          i18nKey: 'db.sys.organizerTransferred',
+          i18nParams: { name: newOrgName },
           senderId: 'system',
-          senderName: 'Sistem',
+          senderName: t('common.system'),
           type: 'system',
         }).catch(() => {});
       } else if (matchCancelled) {
         dbService.sendMessage(`match_${matchId}`, {
-          text: `❌ Kadroda oyuncu kalmadığı için maç iptal edildi.`,
+          text: t('db.sys.matchCancelledEmpty'),
+          i18nKey: 'db.sys.matchCancelledEmpty',
           senderId: 'system',
-          senderName: 'Sistem',
+          senderName: t('common.system'),
           type: 'system',
         }).catch(() => {});
       }
@@ -811,9 +885,11 @@ export const dbService = {
       if (wasPaid) {
         // Maç içi sohbete iade bilgilendirmesi gönder
         dbService.sendMessage(`match_${matchId}`, {
-          text: `⚠️ ${playerName} (Ödeme yapmıştı) kadrodan ayrıldı. Organizatör tarafından ücret iadesi yapılması gerekir.`,
+          text: t('db.sys.paidPlayerLeft', { name: playerName }),
+          i18nKey: 'db.sys.paidPlayerLeft',
+          i18nParams: { name: playerName },
           senderId: 'system',
-          senderName: 'Sistem',
+          senderName: t('common.system'),
           type: 'system',
         }).catch(() => {});
       }
@@ -913,14 +989,26 @@ export const dbService = {
 
           // Centilmenlik / Güvenilirlik skoru güncellemesi
           let reliabilityDelta = 0;
+          const commentStr = cleanRatingData.comment || '';
           const hasNegativeTag =
-            cleanRatingData.comment?.includes('Sert Oynayan') ||
-            cleanRatingData.comment?.includes('Bencil') ||
-            cleanRatingData.comment?.includes('Koşmuyor');
+            commentStr.includes('tag_rough') ||
+            commentStr.includes('tag_selfish') ||
+            commentStr.includes('tag_lazy') ||
+            commentStr.includes('Sert Oynayan') ||
+            commentStr.includes('Bencil') ||
+            commentStr.includes('Koşmuyor') ||
+            commentStr.includes('Rough Play') ||
+            commentStr.includes('Selfish') ||
+            commentStr.includes('Low Effort');
+
+          const hasFairPlayTag =
+            commentStr.includes('tag_fair_play') ||
+            commentStr.includes('Centilmen / Fair Play') ||
+            commentStr.includes('Fair Play');
 
           if (hasNegativeTag || cleanRatingData.rating < 5) {
             reliabilityDelta = -2;
-          } else if (cleanRatingData.comment?.includes('Centilmen / Fair Play') || cleanRatingData.rating >= 8) {
+          } else if (hasFairPlayTag || cleanRatingData.rating >= 8) {
             reliabilityDelta = 1;
           }
 
@@ -1035,11 +1123,11 @@ export const dbService = {
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(matchRef);
         if (!snap.exists()) {
-          throw new Error("Maç bulunamadı!");
+          throw new Error(t('db.matchNotFound'));
         }
         const data = snap.data();
         if (data.status && data.status !== 'active') {
-          throw new Error("Bu maç aktif değil!");
+          throw new Error(t('db.matchNotActive'));
         }
         const currentReserves = Array.isArray(data.reserves) ? data.reserves : [];
         if (currentReserves.some((r: any) => r && r.uid === player.uid)) {
@@ -1093,10 +1181,10 @@ export const dbService = {
       const matchRef = doc(db, 'matches', matchId);
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
-        if (!matchDoc.exists()) throw new Error("Maç bulunamadı!");
+        if (!matchDoc.exists()) throw new Error(t('db.matchNotFound'));
         const data = matchDoc.data();
         if (data.status && data.status !== 'active') {
-          throw new Error("Bu maç aktif değil!");
+          throw new Error(t('db.matchNotActive'));
         }
         const benchKey = team === 'A' ? 'benchA' : 'benchB';
         const otherBenchKey = team === 'A' ? 'benchB' : 'benchA';
@@ -1177,12 +1265,12 @@ export const dbService = {
       const matchRef = doc(db, 'matches', matchId);
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
-        if (!matchDoc.exists()) throw new Error("Maç bulunamadı!");
+        if (!matchDoc.exists()) throw new Error(t('db.matchNotFound'));
         const data = matchDoc.data();
         const benchKey = team === 'A' ? 'benchA' : 'benchB';
         const currentBench: BenchPlayer[] = data[benchKey] || [];
         const benchPlayer = currentBench.find(p => p.uid === playerUid);
-        if (!benchPlayer) throw new Error("Oyuncu yedek kulübesinde bulunamadı!");
+        if (!benchPlayer) throw new Error(t('db.playerNotInBench'));
 
         const updates: Record<string, any> = {};
         const existingSlotOccupant = data.slots?.[targetSlotKey];
@@ -1238,10 +1326,10 @@ export const dbService = {
       const matchRef = doc(db, 'matches', matchId);
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
-        if (!matchDoc.exists()) throw new Error("Maç bulunamadı!");
+        if (!matchDoc.exists()) throw new Error(t('db.matchNotFound'));
         const data = matchDoc.data();
         const slotOccupant = data.slots?.[slotKey];
-        if (!slotOccupant) throw new Error("Mevkide oyuncu yok!");
+        if (!slotOccupant) throw new Error(t('db.noPlayerInSlot'));
 
         const benchKey = team === 'A' ? 'benchA' : 'benchB';
         const currentBench: BenchPlayer[] = data[benchKey] || [];
@@ -1281,7 +1369,7 @@ export const dbService = {
 
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
-        if (!matchDoc.exists()) throw new Error("Maç bulunamadı!");
+        if (!matchDoc.exists()) throw new Error(t('db.matchNotFound'));
         const data = matchDoc.data();
         const updates: Record<string, any> = { updatedAt: serverTimestamp() };
 
@@ -1310,13 +1398,13 @@ export const dbService = {
         // Kalan oyuncuları tespit et (slots, benchA, benchB)
         const remainingSlotPlayers = Object.values(data.slots || {})
           .filter((s: any) => s && s.uid && s.uid !== playerUid)
-          .map((s: any) => ({ uid: s.uid, name: s.name || 'Oyuncu' }));
+          .map((s: any) => ({ uid: s.uid, name: s.name || t('common.player') }));
         const remainingBenchA = (data.benchA || [])
           .filter((p: any) => p && p.uid && p.uid !== playerUid)
-          .map((p: any) => ({ uid: p.uid, name: p.name || 'Oyuncu' }));
+          .map((p: any) => ({ uid: p.uid, name: p.name || t('common.player') }));
         const remainingBenchB = (data.benchB || [])
           .filter((p: any) => p && p.uid && p.uid !== playerUid)
-          .map((p: any) => ({ uid: p.uid, name: p.name || 'Oyuncu' }));
+          .map((p: any) => ({ uid: p.uid, name: p.name || t('common.player') }));
 
         const allRemainingPlayers = [...remainingSlotPlayers, ...remainingBenchA, ...remainingBenchB];
         updates.joinedPlayersCount = allRemainingPlayers.length;
@@ -1347,17 +1435,21 @@ export const dbService = {
       });
 
       if (delegatedNewOrganizer) {
+        const newOrgName = (delegatedNewOrganizer as any).name;
         dbService.sendMessage(`match_${matchId}`, {
-          text: `👑 Organizatör ayrıldı. Maç yöneticiliği otomatik olarak ${(delegatedNewOrganizer as any).name} adlı oyuncuya devredildi.`,
+          text: t('db.sys.organizerTransferred', { name: newOrgName }),
+          i18nKey: 'db.sys.organizerTransferred',
+          i18nParams: { name: newOrgName },
           senderId: 'system',
-          senderName: 'Sistem',
+          senderName: t('common.system'),
           type: 'system',
         }).catch(() => {});
       } else if (matchCancelled) {
         dbService.sendMessage(`match_${matchId}`, {
-          text: `❌ Kadroda oyuncu kalmadığı için maç iptal edildi.`,
+          text: t('db.sys.matchCancelledEmpty'),
+          i18nKey: 'db.sys.matchCancelledEmpty',
           senderId: 'system',
-          senderName: 'Sistem',
+          senderName: t('common.system'),
           type: 'system',
         }).catch(() => {});
       }
@@ -1384,7 +1476,7 @@ export const dbService = {
       await runTransaction(db, async (transaction) => {
         const matchSnap = await transaction.get(matchRef);
         if (!matchSnap.exists()) {
-          throw new Error("Maç bulunamadı!");
+          throw new Error(t('db.matchNotFound'));
         }
 
         const data = matchSnap.data();
@@ -1548,7 +1640,7 @@ export const dbService = {
       };
       if (captainBId) {
         updates.captainBId = captainBId;
-        updates.captainBName = captainBName || 'B Takımı Kaptanı';
+        updates.captainBName = captainBName || t('common.teamBCaptain');
       } else {
         updates.captainBId = deleteField();
         updates.captainBName = deleteField();
@@ -1615,8 +1707,12 @@ export const dbService = {
           await setDoc(notifRef, {
             userId: toCaptainId,
             type: 'club_challenge',
-            title: '⚔️ Meydan Okuma Geldi!',
-            body: `${challengeData.fromClubName} kulübü size meydan okuyor! Kabul etmek için kulüp sayfanızı ziyaret edin.`,
+            title: t('db.notif.challengeReceivedTitle'),
+            body: t('db.notif.challengeReceivedBody', { clubName: challengeData.fromClubName }),
+            i18nKey: 'db.notif.challengeReceivedBody',
+            i18nTitleKey: 'db.notif.challengeReceivedTitle',
+            i18nBodyKey: 'db.notif.challengeReceivedBody',
+            i18nParams: { clubName: challengeData.fromClubName },
             challengeId: docRef.id,
             read: false,
             createdAt: serverTimestamp(),
@@ -1651,7 +1747,7 @@ export const dbService = {
     currentCaptain: { uid: string; name: string }
   ) => {
     try {
-      if (!challenge.id) throw new Error("Meydan okuma ID bulunamadı");
+      if (!challenge.id) throw new Error(t('db.challengeIdMissing'));
       const chalRef = doc(db, 'club_challenges', challenge.id);
 
       // Saha ve şehir bilgisini kulüpten/sahadan çözümle
@@ -1668,24 +1764,18 @@ export const dbService = {
       // Göreli tarihi ("Bu Cumartesi 20:00" vb.) açık tarihe dönüştür
       const targetTs = parseTargetTimestamp(challenge.date);
       const targetDateObj = new Date(targetTs);
-      const days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-      const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const startH = targetDateObj.getHours();
-      const startM = targetDateObj.getMinutes();
-      const endH = (startH + 1) % 24;
-      const formattedDateTime = `${days[targetDateObj.getDay()]}, ${targetDateObj.getDate()} ${months[targetDateObj.getMonth()]} ${targetDateObj.getFullYear()}, ${pad(startH)}:${pad(startM)} - ${pad(endH)}:${pad(startM)}`;
+      const formattedDateTime = formatFullMatchDateTime(targetDateObj);
 
       let createdMatchId = '';
 
       await runTransaction(db, async (transaction) => {
         const chalSnap = await transaction.get(chalRef);
         if (!chalSnap.exists()) {
-          throw new Error("Meydan okuma bulunamadı");
+          throw new Error(t('db.challengeNotFound'));
         }
         const chalData = chalSnap.data();
         if (chalData.status !== 'pending') {
-          throw new Error("Meydan okuma zaten yanıtlanmış veya süresi dolmuş!");
+          throw new Error(t('db.challengeAlreadyResponded'));
         }
 
         if (action === 'reject') {
@@ -1699,7 +1789,7 @@ export const dbService = {
           createdMatchId = newMatchRef.id;
 
           const matchData: any = {
-            arena: challenge.venue || 'Halısaha',
+            arena: challenge.venue || t('common.pitch'),
             dateTime: formattedDateTime,
             mode: '7v7',
             status: 'active',
@@ -1712,9 +1802,9 @@ export const dbService = {
             organizer: challenge.senderName,
             organizerId: challenge.senderId,
             captainAId: challenge.senderId,
-            captainAName: `${challenge.fromClubName} (Kaptan ${challenge.senderName})`,
+            captainAName: `${challenge.fromClubName} (${t('common.captain')} ${challenge.senderName})`,
             captainBId: currentCaptain.uid,
-            captainBName: `${challenge.toClubName} (Kaptan ${currentCaptain.name})`,
+            captainBName: `${challenge.toClubName} (${t('common.captain')} ${currentCaptain.name})`,
             fromClubId: challenge.fromClubId,
             toClubId: challenge.toClubId,
             challengeId: challenge.id,
@@ -1757,8 +1847,12 @@ export const dbService = {
           await setDoc(notifRef, {
             userId: challenge.senderId,
             type: 'club_challenge_rejected',
-            title: '❌ Meydan Okuma Reddedildi',
-            body: `${challenge.toClubName} kulübü meydan okumanızı geri çevirdi.`,
+            title: t('db.notif.challengeRejectedTitle'),
+            body: t('db.notif.challengeRejectedBody', { clubName: challenge.toClubName }),
+            i18nKey: 'db.notif.challengeRejectedBody',
+            i18nTitleKey: 'db.notif.challengeRejectedTitle',
+            i18nBodyKey: 'db.notif.challengeRejectedBody',
+            i18nParams: { clubName: challenge.toClubName },
             read: false,
             createdAt: serverTimestamp(),
           }).catch(() => {});
@@ -1771,8 +1865,12 @@ export const dbService = {
         await setDoc(notifRef, {
           userId: challenge.senderId,
           type: 'club_challenge_accepted',
-          title: '⚔️ Meydan Okuma Kabul Edildi!',
-          body: `${challenge.toClubName} meydan okumanızı kabul etti! Maç odası hazır.`,
+          title: t('db.notif.challengeAcceptedTitle'),
+          body: t('db.notif.challengeAcceptedBody', { clubName: challenge.toClubName }),
+          i18nKey: 'db.notif.challengeAcceptedBody',
+          i18nTitleKey: 'db.notif.challengeAcceptedTitle',
+          i18nBodyKey: 'db.notif.challengeAcceptedBody',
+          i18nParams: { clubName: challenge.toClubName },
           matchId: createdMatchId,
           read: false,
           createdAt: serverTimestamp(),
@@ -1790,14 +1888,18 @@ export const dbService = {
     try {
       const clubSnap = await getDoc(doc(db, 'clubs', clubId));
       const clubData = clubSnap.exists() ? clubSnap.data() : null;
-      const clubName = clubData?.name || 'Kulüp';
+      const clubName = clubData?.name || t('common.club');
 
       const notifRef = doc(collection(db, 'users', targetUserId, 'notifications'));
       await setDoc(notifRef, {
         userId: targetUserId,
         type: 'club_invite',
-        title: '🛡️ Kulüp Daveti',
-        body: `"${clubName}" sizi kulübüne katılmaya davet etti.`,
+        title: t('db.notif.clubInviteTitle'),
+        body: t('db.notif.clubInviteBody', { clubName }),
+        i18nKey: 'db.notif.clubInviteBody',
+        i18nTitleKey: 'db.notif.clubInviteTitle',
+        i18nBodyKey: 'db.notif.clubInviteBody',
+        i18nParams: { clubName },
         clubId: clubId,
         clubName: clubName,
         read: false,
@@ -1830,27 +1932,30 @@ export const dbService = {
       const snapshot = await getDocs(q);
       let players = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-      if (criteria.city) {
+      if (criteria.city && !isAllOptionFilter(criteria.city)) {
         const cityLower = normalizeTurkish(criteria.city);
         players = players.filter((p: any) => 
           p.city && normalizeTurkish(p.city).includes(cityLower)
         );
       }
-      if (criteria.district && criteria.district !== 'Tüm İlçeler') {
+      if (criteria.district && !isAllDistrictsFilter(criteria.district)) {
         const distLower = normalizeTurkish(criteria.district);
         players = players.filter((p: any) => 
           (p.district && normalizeTurkish(p.district).includes(distLower)) ||
           (p.preferredDistrict && normalizeTurkish(p.preferredDistrict).includes(distLower))
         );
       }
-      if (criteria.position) {
+      if (criteria.position && !isAllOptionFilter(criteria.position)) {
         const POSITION_VARIANTS: Record<string, string[]> = {
           'KL': ['KL', 'KALECI', 'KALECİ', 'GK', 'GOALKEEPER'],
-          'DF': ['DF', 'DEFANS', 'STOPER', 'BEK', 'CB', 'LB', 'RB', 'DEFENCE'],
-          'OS': ['OS', 'ORTA SAHA', 'ORTASAHA', 'CM', 'CAM', 'CDM', 'MIDFIELD'],
-          'FV': ['FV', 'FORVET', 'SANTRAFOR', 'KANAT', 'ST', 'RW', 'LW', 'FORWARD'],
+          'DF': ['DF', 'DEFANS', 'STOPER', 'BEK', 'CB', 'LB', 'RB', 'DEFENCE', 'DEFENSE', 'DEFENDER'],
+          'OS': ['OS', 'ORTA SAHA', 'ORTASAHA', 'CM', 'CAM', 'CDM', 'MIDFIELD', 'MIDFIELDER'],
+          'FV': ['FV', 'FORVET', 'SANTRAFOR', 'KANAT', 'ST', 'RW', 'LW', 'FORWARD', 'STRIKER'],
         };
-        const posList = criteria.position.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+        const posList = criteria.position
+          .split(',')
+          .map(s => s.trim().toUpperCase())
+          .filter(s => Boolean(s) && !['ANY', 'FARK ETMEZ', 'ALL', 'TÜMÜ', 'TUMU'].includes(s));
         if (posList.length > 0) {
           players = players.filter((p: any) => {
             if (!p.position) return false;
@@ -1872,7 +1977,7 @@ export const dbService = {
           if (isNaN(ratingNum)) return true;
           return ratingNum >= minVal && ratingNum <= maxVal;
         });
-      } else if (criteria.level) {
+      } else if (criteria.level && !isAllOptionFilter(criteria.level)) {
         const matchNumeric = criteria.level.match(/^(\d+(\.\d+)?)/);
         if (matchNumeric && parseFloat(matchNumeric[1]) > 0) {
           const minNum = parseFloat(matchNumeric[1]);
@@ -1881,10 +1986,19 @@ export const dbService = {
             return !isNaN(ratingNum) && ratingNum >= minNum;
           });
         } else {
-          const selectedLevelList = criteria.level.split(',').map(s => s.trim()).filter(Boolean);
+          const selectedLevelList = criteria.level
+            .split(',')
+            .map(s => s.trim())
+            .filter(s => Boolean(s) && !isAllOptionFilter(s));
           if (selectedLevelList.length > 0) {
             players = players.filter((p: any) => {
-              if (p.level && selectedLevelList.includes(p.level)) return true;
+              if (p.level) {
+                const pLevelNorm = normalizeTurkish(String(p.level));
+                const matchesLvl = selectedLevelList.some(lvl =>
+                  expandLevelTokens(lvl).some(eq => pLevelNorm.includes(eq) || eq.includes(pLevelNorm))
+                );
+                if (matchesLvl) return true;
+              }
               const ratingNum = typeof p.rating === 'number' ? p.rating : parseFloat(p.rating);
               if (!isNaN(ratingNum)) {
                 return selectedLevelList.some(lvl => {
@@ -1911,14 +2025,13 @@ export const dbService = {
       if (criteria.onlyLookingForMatch) {
         players = players.filter((p: any) => p.isLookingForMatch === true);
       }
-      if (criteria.timeFrame && criteria.timeFrame !== 'Tümü' && criteria.timeFrame !== 'all') {
+      if (criteria.timeFrame && !isAllOptionFilter(criteria.timeFrame)) {
         const rawFrames = criteria.timeFrame.split(',').map(f => normalizeTurkish(f)).filter(Boolean);
-        const tfList = rawFrames.filter(f => f !== 'tümü' && f !== 'all');
+        const tfList = rawFrames.filter(f => !ALL_OPTION_TOKENS.has(f));
         if (tfList.length > 0) {
           players = players.filter((p: any) => {
             if (!p.availableDate) return !criteria.onlyLookingForMatch;
-            const availLower = normalizeTurkish(p.availableDate);
-            return tfList.some(tf => availLower.includes(tf));
+            return tfList.some(tf => matchesTimeFrameText(p.availableDate, tf));
           });
         }
       }
@@ -1954,35 +2067,41 @@ export const dbService = {
       const snapshot = await getDocs(q);
       let list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MatchModel));
 
-      if (criteria.city) {
+      if (criteria.city && !isAllOptionFilter(criteria.city)) {
         const cityLower = normalizeTurkish(criteria.city);
         list = list.filter(m => m.city && normalizeTurkish(m.city).includes(cityLower));
       }
-      if (criteria.district && criteria.district !== 'Tüm İlçeler') {
+      if (criteria.district && !isAllDistrictsFilter(criteria.district)) {
         const distLower = normalizeTurkish(criteria.district);
         list = list.filter(m => m.district && normalizeTurkish(m.district).includes(distLower));
       }
-      if (criteria.mode) {
+      if (criteria.mode && !isAllOptionFilter(criteria.mode)) {
         list = list.filter(m => m.mode && m.mode.toLowerCase().includes(criteria.mode!.toLowerCase()));
       }
-      if (criteria.difficulty) {
-        const diffList = criteria.difficulty.split(',').map(d => normalizeTurkish(d)).filter(Boolean);
+      if (criteria.difficulty && !isAllOptionFilter(criteria.difficulty)) {
+        const diffList = criteria.difficulty
+          .split(',')
+          .map(d => normalizeTurkish(d))
+          .filter(d => Boolean(d) && !ALL_OPTION_TOKENS.has(d));
         if (diffList.length > 0) {
           list = list.filter((m: any) => {
             if (!m.difficulty) return true;
             const mDiff = normalizeTurkish(m.difficulty);
-            return diffList.some(d => mDiff.includes(d));
+            return diffList.some(d => expandLevelTokens(d).some(eq => mDiff.includes(eq)));
           });
         }
       }
-      if (criteria.position) {
+      if (criteria.position && !isAllOptionFilter(criteria.position)) {
         const POSITION_VARIANTS: Record<string, string[]> = {
           'KL': ['KL', 'KALECI', 'KALECİ', 'GK', 'GOALKEEPER'],
-          'DF': ['DF', 'DEFANS', 'STOPER', 'BEK', 'CB', 'LB', 'RB'],
-          'OS': ['OS', 'ORTA SAHA', 'ORTASAHA', 'CM', 'CAM', 'CDM'],
-          'FV': ['FV', 'FORVET', 'SANTRAFOR', 'KANAT', 'ST', 'RW', 'LW'],
+          'DF': ['DF', 'DEFANS', 'STOPER', 'BEK', 'CB', 'LB', 'RB', 'DEFENCE', 'DEFENSE', 'DEFENDER'],
+          'OS': ['OS', 'ORTA SAHA', 'ORTASAHA', 'CM', 'CAM', 'CDM', 'MIDFIELD', 'MIDFIELDER'],
+          'FV': ['FV', 'FORVET', 'SANTRAFOR', 'KANAT', 'ST', 'RW', 'LW', 'FORWARD', 'STRIKER'],
         };
-        const posList = criteria.position.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+        const posList = criteria.position
+          .split(',')
+          .map(s => s.trim().toUpperCase())
+          .filter(s => Boolean(s) && !['ANY', 'FARK ETMEZ', 'ALL', 'TÜMÜ', 'TUMU'].includes(s));
         if (posList.length > 0) {
           list = list.filter((m: any) => {
             const checkSlot = (slot: any) => {
@@ -2007,7 +2126,7 @@ export const dbService = {
           });
         }
       }
-      if (criteria.arena && criteria.arena !== 'Tüm Sahalar') {
+      if (criteria.arena && !isAllPitchesFilter(criteria.arena)) {
         const arenaLower = normalizeTurkish(criteria.arena);
         list = list.filter(m => m.arena && normalizeTurkish(m.arena).includes(arenaLower));
       }
@@ -2018,9 +2137,9 @@ export const dbService = {
           list = list.filter(m => !m.hasReservation);
         }
       }
-      if (criteria.timeFrame && criteria.timeFrame !== 'Tümü' && criteria.timeFrame !== 'all') {
+      if (criteria.timeFrame && !isAllOptionFilter(criteria.timeFrame)) {
         const rawFrames = criteria.timeFrame.split(',').map(f => normalizeTurkish(f)).filter(Boolean);
-        const tfList = rawFrames.filter(f => f !== 'tümü' && f !== 'all');
+        const tfList = rawFrames.filter(f => !ALL_OPTION_TOKENS.has(f));
         if (tfList.length > 0) {
           list = list.filter(m => {
             if (!m.dateTime) return false;
@@ -2028,8 +2147,8 @@ export const dbService = {
 
             return tfList.some(tf => {
               const now = new Date();
-              if (tf.includes('bugün')) {
-                if (mLower.includes('bugün')) return true;
+              if (tf.includes('bugün') || tf.includes('bugun') || tf === 'today') {
+                if (mLower.includes('bugün') || mLower.includes('bugun') || mLower.includes('today')) return true;
                 try {
                   const mTs = parseTargetTimestamp(m.dateTime);
                   const mDate = new Date(mTs);
@@ -2038,8 +2157,8 @@ export const dbService = {
                   return false;
                 }
               }
-              if (tf.includes('yarın')) {
-                if (mLower.includes('yarın')) return true;
+              if (tf.includes('yarın') || tf.includes('yarin') || tf === 'tomorrow') {
+                if (mLower.includes('yarın') || mLower.includes('yarin') || mLower.includes('tomorrow')) return true;
                 try {
                   const mTs = parseTargetTimestamp(m.dateTime);
                   const mDate = new Date(mTs);
@@ -2050,8 +2169,16 @@ export const dbService = {
                   return false;
                 }
               }
-              if (tf.includes('hafta sonu') || tf.includes('haftasonu')) {
-                if (mLower.includes('cumartesi') || mLower.includes('pazar')) return true;
+              if (tf.includes('hafta sonu') || tf.includes('haftasonu') || tf.includes('weekend')) {
+                if (
+                  mLower.includes('cumartesi') ||
+                  mLower.includes('pazar') ||
+                  mLower.includes('saturday') ||
+                  mLower.includes('sunday') ||
+                  mLower.includes('weekend')
+                ) {
+                  return true;
+                }
                 try {
                   const mDate = new Date(parseTargetTimestamp(m.dateTime));
                   const day = mDate.getDay();
@@ -2060,7 +2187,7 @@ export const dbService = {
                   return false;
                 }
               }
-              // Özel Seçilen Tarih (Örn: "24 Eylül", "19 Eylül 2026", GG.AA.YYYY)
+              // Özel Seçilen Tarih (Örn: "24 Eylül", "24 September", "19 Eylül 2026", GG.AA.YYYY)
               if (mLower.includes(tf)) return true;
               try {
                 const mTs = parseTargetTimestamp(m.dateTime);
@@ -2069,7 +2196,7 @@ export const dbService = {
                 if (dayMatch) {
                   const targetDay = parseInt(dayMatch[1], 10);
                   if (mDate.getDate() === targetDay) {
-                    for (const [monthName, monthIndex] of Object.entries(TURKISH_MONTHS)) {
+                    for (const [monthName, monthIndex] of Object.entries({ ...TURKISH_MONTHS, ...ENGLISH_MONTHS })) {
                       if (tf.includes(monthName)) {
                         return mDate.getMonth() === monthIndex;
                       }
@@ -2235,32 +2362,35 @@ export const dbService = {
 
       list = list.filter(c => (c as any).status !== 'deleted');
 
-      if (criteria?.city) {
+      if (criteria?.city && !isAllOptionFilter(criteria.city)) {
         const cityLower = normalizeTurkish(criteria.city);
         list = list.filter(c => c.city && normalizeTurkish(c.city).includes(cityLower));
       }
-      if (criteria?.district && criteria.district !== 'Tüm İlçeler') {
+      if (criteria?.district && !isAllDistrictsFilter(criteria.district)) {
         const distLower = normalizeTurkish(criteria.district);
         list = list.filter(c => c.district && normalizeTurkish(c.district).includes(distLower));
       }
-      if (criteria?.difficulty) {
-        const diffList = criteria.difficulty.split(',').map(d => normalizeTurkish(d)).filter(Boolean);
+      if (criteria?.difficulty && !isAllOptionFilter(criteria.difficulty)) {
+        const diffList = criteria.difficulty
+          .split(',')
+          .map(d => normalizeTurkish(d))
+          .filter(d => Boolean(d) && !ALL_OPTION_TOKENS.has(d));
         if (diffList.length > 0) {
           list = list.filter((c: any) => {
             if (!c.difficulty) return true;
             const cDiff = normalizeTurkish(String(c.difficulty));
-            return diffList.some(d => cDiff.includes(d));
+            return diffList.some(d => expandLevelTokens(d).some(eq => cDiff.includes(eq)));
           });
         }
       }
       if (criteria?.hasReservation !== undefined) {
         list = list.filter(c => c.hasReservation === criteria.hasReservation);
       }
-      if (criteria?.timeFrame && criteria.timeFrame !== 'Tümü' && criteria.timeFrame !== 'all') {
+      if (criteria?.timeFrame && !isAllOptionFilter(criteria.timeFrame)) {
         const rawFrames = criteria.timeFrame.split(',').map(f => normalizeTurkish(f)).filter(Boolean);
-        const tfList = rawFrames.filter(f => f !== 'tümü' && f !== 'all');
+        const tfList = rawFrames.filter(f => !ALL_OPTION_TOKENS.has(f));
         if (tfList.length > 0) {
-          list = list.filter(c => !c.availableDate || tfList.some(tf => normalizeTurkish(c.availableDate || '').includes(tf)));
+          list = list.filter(c => !c.availableDate || tfList.some(tf => matchesTimeFrameText(c.availableDate || '', tf)));
         }
       }
 
@@ -2377,13 +2507,13 @@ export const dbService = {
       const q = query(clubsRef, where('inviteCode', '==', cleanCode), limit(1));
       const snap = await getDocs(q);
       if (snap.empty) {
-        throw new Error("Geçersiz davet kodu! Kulüp bulunamadı.");
+        throw new Error(t('db.invalidInviteCode'));
       }
       const clubDoc = snap.docs[0];
       const clubId = clubDoc.id;
       const clubData = clubDoc.data() as ClubModel & { status?: string };
       if (clubData.status === 'deleted') {
-        throw new Error("Geçersiz davet kodu! Kulüp bulunamadı.");
+        throw new Error(t('db.invalidInviteCode'));
       }
 
       await dbService.joinClub(clubId, userId, clubData.name, { bypassPolicy: true });
@@ -2417,7 +2547,7 @@ export const dbService = {
       await runTransaction(db, async (transaction) => {
         const clubSnap = await transaction.get(clubRef);
         if (!clubSnap.exists() || clubSnap.data()?.status === 'deleted') {
-          throw new Error("Kulüp bulunamadı");
+          throw new Error(t('db.clubNotFound'));
         }
         const clubData = clubSnap.data() as ClubModel & { leaderId?: string };
         const currentMembers = Array.isArray(clubData.members) ? clubData.members : [];
@@ -2449,8 +2579,12 @@ export const dbService = {
         await setDoc(notifRef, {
           userId: captainIdToNotify,
           type: 'club_join_request',
-          title: 'Yeni Üyelik İsteği',
-          body: `${applicant.name} kulübünüze katılmak istiyor.`,
+          title: t('db.notif.joinRequestTitle'),
+          body: t('db.notif.joinRequestBody', { name: applicant.name }),
+          i18nKey: 'db.notif.joinRequestBody',
+          i18nTitleKey: 'db.notif.joinRequestTitle',
+          i18nBodyKey: 'db.notif.joinRequestBody',
+          i18nParams: { name: applicant.name },
           clubId: clubId,
           read: false,
           createdAt: serverTimestamp(),
@@ -2472,7 +2606,7 @@ export const dbService = {
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(clubRef);
         if (!snap.exists() || snap.data()?.status === 'deleted') {
-          throw new Error("Kulüp bulunamadı");
+          throw new Error(t('db.clubNotFound'));
         }
         const userSnap = action === 'accept' ? await transaction.get(userRef) : null;
         const cData = snap.data() as ClubModel;
@@ -2484,7 +2618,7 @@ export const dbService = {
           const maxMembers = cData.maxMembers || 50;
 
           if (!alreadyMember && currentMembers.length >= maxMembers) {
-            throw new Error("Kulüp kapasitesi dolu!");
+            throw new Error(t('db.clubCapacityFull'));
           }
 
           const updatedMembers = alreadyMember ? currentMembers : [...currentMembers, applicant.uid];
@@ -2529,7 +2663,7 @@ export const dbService = {
       await runTransaction(db, async (transaction) => {
         const clubDoc = await transaction.get(clubRef);
         if (!clubDoc.exists() || clubDoc.data()?.status === 'deleted') {
-          throw new Error("Kulüp bulunamadı!");
+          throw new Error(t('db.clubNotFound'));
         }
         const userDoc = await transaction.get(userRef);
 
@@ -2542,15 +2676,15 @@ export const dbService = {
           const policy = data.joinPolicy || 'open';
           const isOwnerOrCaptain = data.captainId === userId || data.leaderId === userId;
           if (!isOwnerOrCaptain && policy === 'closed') {
-            throw new Error("Bu kulüp yeni üye alımına kapalıdır!");
+            throw new Error(t('db.clubClosed'));
           }
           if (!isOwnerOrCaptain && policy === 'request') {
-            throw new Error("Bu kulübe katılmak için katılım isteği göndermelisiniz!");
+            throw new Error(t('db.clubRequestRequired'));
           }
         }
 
         if (!alreadyMember && currentMembers.length >= maxMembers) {
-          throw new Error("Kulüp kapasitesi dolu!");
+          throw new Error(t('db.clubCapacityFull'));
         }
 
         const updatedMembers = alreadyMember ? currentMembers : [...currentMembers, userId];
@@ -2677,7 +2811,7 @@ export const dbService = {
           const cData = clubSnap.data();
           const newCapName = (newCapSnap && newCapSnap.exists() && newCapSnap.data()?.name)
             ? newCapSnap.data().name
-            : 'Kaptan';
+            : t('common.captain');
           const currentMembers: string[] = Array.isArray(cData.members) ? cData.members.filter(Boolean) : [];
           const updatedMembers = currentMembers.filter(m => m !== currentCaptainId);
           if (newCaptainId && !updatedMembers.includes(newCaptainId)) {
@@ -2712,7 +2846,7 @@ export const dbService = {
 
   updateClubDetails: async (clubId: string, updates: Record<string, any>) => {
     try {
-      if (!clubId) throw new Error("Kulüp ID gereklidir!");
+      if (!clubId) throw new Error(t('db.clubIdRequired'));
       const clubRef = doc(db, 'clubs', clubId);
       const allowedFields = [
         'name',

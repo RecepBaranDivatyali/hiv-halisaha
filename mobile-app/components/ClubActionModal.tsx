@@ -10,6 +10,7 @@ import { dbService } from '@/services/dbService';
 import { useRouter } from 'expo-router';
 import { appAlert } from '@/services/appAlert';
 import { PRESET_CLUB_LOGOS as CLUB_LOGO_PRESETS } from '@/components/clubLogoPresets';
+import { useTranslation } from '@/context/LanguageContext';
 
 interface ClubActionModalProps {
   visible: boolean;
@@ -28,6 +29,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
 }) => {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const { pickImage } = useImagePicker();
   const { user, saveUser } = useAuth();
@@ -61,7 +63,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
         setSelectedLogo(uri);
       }
     } catch {
-      appAlert.alert('Hata', 'Logo seçilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('clubAction.logoPickError'));
     }
   };
 
@@ -70,18 +72,18 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
 
     if (activeTab === 'create') {
       if (!user?.uid) {
-        appAlert.alert('Giriş Yapın', 'Kulüp kurabilmek için lütfen önce giriş yapın.');
+        appAlert.alert(t('clubAction.loginRequiredTitle'), t('clubAction.loginToCreateMsg'));
         return;
       }
 
       if (user?.clubId) {
-        appAlert.alert('Zaten Kulübünüz Var', 'Yeni bir kulüp kurabilmek için önce mevcut kulübünüzden ayrılmalı veya kulübünüzü silmelisiniz.');
+        appAlert.alert(t('clubAction.alreadyHaveClubTitle'), t('clubAction.alreadyHaveClubCreateMsg'));
         return;
       }
 
       if (!clubName.trim()) {
-        setNameError('Lütfen kulüp adını giriniz.');
-        appAlert.alert('Eksik Bilgi', 'Lütfen kulüp adını girin.');
+        setNameError(t('clubAction.teamNameRequired'));
+        appAlert.alert(t('clubAction.missingInfoTitle'), t('clubAction.missingNameMsg'));
         return;
       }
       setNameError('');
@@ -90,13 +92,13 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
         const effectiveUid = user.uid;
         const newClub = await dbService.createClub({
           name: clubName.trim(),
-          desc: clubDesc.trim() || 'Halısaha Takımı',
+          desc: clubDesc.trim() || t('clubAction.defaultDesc'),
           city: selectedCity,
           logo: selectedLogo || CLUB_LOGO_PRESETS[0].uri,
           captainId: effectiveUid,
-          captainName: user?.name || 'Kaptan',
+          captainName: user?.name || t('common.captain'),
           color: theme.primary,
-          rank: 'YENİ',
+          rank: t('clubAction.defaultRank'),
           points: 100,
           membersCount: 1,
           maxMembers: maxMembers,
@@ -113,7 +115,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
             });
           } catch (saveErr) {
             console.error('Kullanıcı kulüp bilgisi kaydetme hatası:', saveErr);
-            appAlert.alert('Uyarı', 'Kulüp kuruldu ancak profil bilginiz güncellenirken bir sorun oluştu.');
+            appAlert.alert(t('common.warning'), t('clubAction.profileSyncWarning'));
           }
         }
 
@@ -127,13 +129,13 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
         onClose();
         if (onSuccess) onSuccess();
 
-        const successMsg = `"${createdName}" (${createdCity}) kulübünüz başarıyla kuruldu!`;
+        const successMsg = t('clubAction.createSuccessMsg', { name: createdName, city: createdCity });
         appAlert.alert(
-          'Tebrikler! 🏆',
+          t('clubAction.createSuccessTitle'),
           successMsg,
           [
             {
-              text: 'Kulübüme Git',
+              text: t('clubAction.goToMyClub'),
               onPress: () => {
                 router.push('/my-club');
               },
@@ -142,21 +144,21 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
         );
       } catch (err) {
         console.error('Kulüp kurma hatası:', err);
-        appAlert.alert('Hata', 'Kulüp kurulurken bir sorun oluştu. Lütfen tekrar deneyin.');
+        appAlert.alert(t('common.error'), t('clubAction.createErrorMsg'));
       } finally {
         setIsSubmitting(false);
       }
     } else {
       if (!user?.uid) {
-        appAlert.alert('Giriş Yapın', 'Kulübe katılmak için lütfen önce giriş yapın.');
+        appAlert.alert(t('clubAction.loginRequiredTitle'), t('clubAction.loginToJoinMsg'));
         return;
       }
       if (user?.clubId) {
-        appAlert.alert('Zaten Kulübünüz Var', 'Başka bir kulübe katılabilmek için önce mevcut kulübünüzden ayrılmalı veya kulübünüzü silmelisiniz.');
+        appAlert.alert(t('clubAction.alreadyHaveClubTitle'), t('clubAction.alreadyHaveClubJoinMsg'));
         return;
       }
       if (!inviteCode.trim()) {
-        appAlert.alert('Eksik Bilgi', 'Lütfen davet kodunu girin.');
+        appAlert.alert(t('clubAction.missingInfoTitle'), t('clubAction.missingCodeMsg'));
         return;
       }
       setIsSubmitting(true);
@@ -170,27 +172,27 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
           });
         } catch (saveErr) {
           console.error('Kullanıcı kulüp bilgisi kaydetme hatası:', saveErr);
-          appAlert.alert('Uyarı', 'Kulübe katıldınız ancak profil bilginiz güncellenirken bir sorun oluştu.');
+          appAlert.alert(t('common.warning'), t('clubAction.joinSyncWarning'));
         }
         setInviteCode('');
         onClose();
         if (onSuccess) onSuccess();
 
-        const joinMsg = `"${joined.name}" kulübüne başarıyla katıldınız!`;
+        const joinMsg = t('clubAction.joinSuccessMsg', { name: joined.name });
         appAlert.alert(
-          'Tebrikler! ⚽️',
+          t('clubAction.joinSuccessTitle'),
           joinMsg,
           [
             {
-              text: 'Kulübüme Git',
+              text: t('clubAction.goToMyClub'),
               onPress: () => router.push('/my-club')
             }
           ]
         );
       } catch (err: any) {
         console.error('Davet kodu katılım hatası:', err);
-        const errMsg = err?.message || 'Geçersiz davet kodu veya kulübe katılırken sorun oluştu.';
-        appAlert.alert('Hata', errMsg);
+        const errMsg = err?.message || t('clubAction.joinErrorFallback');
+        appAlert.alert(t('common.error'), errMsg);
       } finally {
         setIsSubmitting(false);
       }
@@ -208,13 +210,13 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
           activeOpacity={1}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Kapat"
+          accessibilityLabel={t('common.close')}
         />
         <View style={styles.modalContent}>
           {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>KULÜP İŞLEMLERİ</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <Text style={styles.headerTitle}>{t('clubAction.headerTitle')}</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel={t('common.close')}>
               <MaterialIcons name="close" size={24} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -225,13 +227,13 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
               style={[styles.tabBtn, activeTab === 'create' && styles.tabBtnActive]}
               onPress={() => setActiveTab('create')}
             >
-              <Text style={[styles.tabText, activeTab === 'create' && styles.tabTextActive]}>KULÜP KUR</Text>
+              <Text style={[styles.tabText, activeTab === 'create' && styles.tabTextActive]}>{t('clubAction.tabCreate')}</Text>
             </TouchableOpacity>
             <TouchableOpacity 
               style={[styles.tabBtn, activeTab === 'join' && styles.tabBtnActive]}
               onPress={() => setActiveTab('join')}
             >
-              <Text style={[styles.tabText, activeTab === 'join' && styles.tabTextActive]}>KULÜBE KATIL</Text>
+              <Text style={[styles.tabText, activeTab === 'join' && styles.tabTextActive]}>{t('clubAction.tabJoin')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -246,16 +248,16 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
                       <MaterialIcons name="photo-camera" size={14} color={theme.onPrimary} />
                     </TouchableOpacity>
                   </View>
-                  <Text style={styles.selectedLogoHint}>Kulüp Arması Seçin veya Fotoğraf Yükleyin</Text>
+                  <Text style={styles.selectedLogoHint}>{t('clubAction.logoHint')}</Text>
                 </View>
 
                 {/* Preset Logos Horizontal List */}
                 <View style={styles.presetSection}>
                   <View style={styles.presetHeader}>
-                    <Text style={styles.inputLabel}>HAZIR LOGOLAR (12 ÇEŞİT)</Text>
+                    <Text style={styles.inputLabel}>{t('clubAction.presetLogosLabel')}</Text>
                     <TouchableOpacity onPress={handleLogoSelect} style={styles.uploadCustomBtn}>
                       <MaterialIcons name="upload" size={14} color={theme.primary} />
-                      <Text style={styles.uploadCustomText}>Galeriden Yükle</Text>
+                      <Text style={styles.uploadCustomText}>{t('clubAction.uploadFromGallery')}</Text>
                     </TouchableOpacity>
                   </View>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetList}>
@@ -275,7 +277,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
                             </View>
                           )}
                           <Text style={[styles.presetName, isChosen && { color: theme.primary, fontFamily: Fonts.headlineBold }]} numberOfLines={1}>
-                            {p.name}
+                            {t(p.labelKey)}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -285,14 +287,14 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
 
                 {/* Form Fields */}
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Takım Adı *</Text>
+                  <Text style={styles.inputLabel}>{t('clubAction.teamNameLabel')}</Text>
                   <TextInput
                     style={[styles.input, Boolean(nameError) && { borderColor: theme.error, borderWidth: 1 }]}
-                    placeholder="Örn: Boğaziçi United"
+                    placeholder={t('clubAction.teamNamePlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     value={clubName}
-                    onChangeText={(t) => {
-                      setClubName(t);
+                    onChangeText={(tVal) => {
+                      setClubName(tVal);
                       if (nameError) setNameError('');
                     }}
                   />
@@ -304,10 +306,10 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Açıklama & Slogan</Text>
+                  <Text style={styles.inputLabel}>{t('clubAction.descLabel')}</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="Örn: Hızlı forvetler ve sağlam savunma"
+                    placeholder={t('clubAction.descPlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     value={clubDesc}
                     onChangeText={setClubDesc}
@@ -316,7 +318,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
 
                 {/* Şehir Seçici */}
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Şehir</Text>
+                  <Text style={styles.inputLabel}>{t('clubAction.cityLabel')}</Text>
                   <TouchableOpacity 
                     style={styles.citySelectorBtn} 
                     onPress={() => setCitySelectorOpen(!citySelectorOpen)}
@@ -349,7 +351,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
 
                 {/* Kadro Kapasitesi Seçimi */}
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Maksimum Kadro Kapasitesi</Text>
+                  <Text style={styles.inputLabel}>{t('clubAction.maxCapacityLabel')}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                     {[15, 25, 50].map((cap) => {
                       const active = maxMembers === cap;
@@ -365,7 +367,7 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
                           activeOpacity={0.8}
                         >
                           <Text style={[styles.cityChipText, active && styles.cityChipTextActive]}>
-                            {cap} Oyuncu
+                            {t('clubAction.playersCapacity', { count: cap })}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -378,15 +380,15 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
                 <View style={styles.inviteInfoBox}>
                   <MaterialIcons name="info-outline" size={24} color={theme.secondary} />
                   <Text style={styles.inviteInfoText}>
-                    Bir kulübe katılmak için takım kaptanının size verdiği davet kodunu girin.
+                    {t('clubAction.inviteInfo')}
                   </Text>
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Davet Kodu</Text>
+                  <Text style={styles.inputLabel}>{t('clubAction.inviteCodeLabel')}</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="Örn: VNG-8472"
+                    placeholder={t('clubAction.inviteCodePlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     value={inviteCode}
                     onChangeText={setInviteCode}
@@ -408,13 +410,13 @@ export const ClubActionModal: React.FC<ClubActionModalProps> = ({
               {isSubmitting ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   <ActivityIndicator size="small" color={theme.onPrimary} />
-                  <Text style={styles.submitBtnText}>{activeTab === 'create' ? 'KURULUYOR...' : 'KATILINIYOR...'}</Text>
+                  <Text style={styles.submitBtnText}>{activeTab === 'create' ? t('clubAction.creatingBtn') : t('clubAction.joiningBtn')}</Text>
                 </View>
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   <MaterialIcons name={activeTab === 'create' ? "add-circle" : "login"} size={20} color={theme.onPrimary} />
                   <Text style={styles.submitBtnText}>
-                    {activeTab === 'create' ? 'KULÜBÜ KUR' : 'KULÜBE KATIL'}
+                    {activeTab === 'create' ? t('clubAction.createBtn') : t('clubAction.joinBtn')}
                   </Text>
                 </View>
               )}

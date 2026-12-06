@@ -17,9 +17,12 @@ import { auth, db } from '@/services/firebaseConfig';
 import { doc, updateDoc } from 'firebase/firestore';
 import { appAlert } from '@/services/appAlert';
 import { pickParam, safeBack } from '@/utils/navigation';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, translateJoinPolicy, translatePosition } from '@/i18n';
 
 export default function MyClubScreen() {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
   const params = useLocalSearchParams<{ clubId?: string }>();
@@ -65,7 +68,7 @@ export default function MyClubScreen() {
   const handleSaveClubDetails = async () => {
     if (!clubData?.id) return;
     if (!editClubName.trim()) {
-      appAlert.alert('Eksik Bilgi', 'Lütfen kulüp adını giriniz.');
+      appAlert.alert(t('myClub.missingInfoTitle'), t('myClub.missingNameMsg'));
       return;
     }
 
@@ -91,10 +94,10 @@ export default function MyClubScreen() {
       }
 
       setEditClubModalVisible(false);
-      appAlert.alert('✓ Kulüp Güncellendi', 'Kulüp bilgileri başarıyla kaydedildi.');
+      appAlert.alert(t('myClub.updatedTitle'), t('myClub.updatedMsg'));
     } catch (error) {
       console.error('Kulüp güncelleme hatası:', error);
-      appAlert.alert('Hata', 'Kulüp bilgileri güncellenirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('myClub.updateErrorMsg'));
     } finally {
       setSavingClubEdit(false);
     }
@@ -174,7 +177,7 @@ export default function MyClubScreen() {
                 if (currentUser && (currentUser.uid === mId || currentUser.email === mId)) {
                   return {
                     uid: mId,
-                    name: currentUser.name || 'Siz',
+                    name: currentUser.name || t('myClub.youFallback'),
                     avatar: currentUser.avatar,
                     position: currentUser.position || 'OS',
                     rating: currentUser.rating || 5.0,
@@ -186,7 +189,7 @@ export default function MyClubScreen() {
                   if (p) {
                     return {
                       uid: mId,
-                      name: p.name || 'Oyuncu',
+                      name: p.name || t('common.player'),
                       avatar: p.avatar,
                       position: p.position || 'OS',
                       rating: p.rating || 5.0,
@@ -196,7 +199,7 @@ export default function MyClubScreen() {
                 } catch {}
                 return {
                   uid: mId,
-                  name: mId === data.captainId ? (data.captainName || 'Kaptan') : 'Kulüp Üyesi',
+                  name: mId === data.captainId ? (data.captainName || t('common.captain')) : t('myClub.memberFallback'),
                   avatar: undefined,
                   position: 'OS',
                   rating: 5.0,
@@ -229,7 +232,7 @@ export default function MyClubScreen() {
         }
       } catch (e) {
         console.error('Kulüp getirme hatası:', e);
-        appAlert.alert('Hata', 'Kulüp bilgileri yüklenemedi. Lütfen bağlantınızı kontrol edin.');
+        appAlert.alert(t('common.error'), t('myClub.loadError'));
       } finally {
         setIsLoadingClub(false);
       }
@@ -237,7 +240,7 @@ export default function MyClubScreen() {
       setClubData(null);
       setIsLoadingClub(false);
     }
-  }, [targetClubId, saveUser]);
+  }, [targetClubId, saveUser, t]);
 
   useEffect(() => {
     loadClub();
@@ -255,9 +258,9 @@ export default function MyClubScreen() {
   const openDeleteClubModal = () => {
     setConfirmModal({
       visible: true,
-      title: 'Kulübü Kalıcı Olarak Sil',
-      message: `"${clubData?.name || user?.clubName || 'Kulüp'}" kulübünü kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`,
-      confirmText: 'Evet, Kulübü Sil',
+      title: t('myClub.deleteModalTitle'),
+      message: t('myClub.deleteModalMsg', { name: clubData?.name || user?.clubName || t('myClub.defaultClubName') }),
+      confirmText: t('myClub.deleteModalConfirm'),
       confirmColor: theme.error,
       icon: 'delete-forever',
       actionType: 'delete',
@@ -273,22 +276,22 @@ export default function MyClubScreen() {
     if (otherMembers.length === 0) {
       setConfirmModal({
         visible: true,
-        title: 'Kulüpten Ayrıl ve Sil',
-        message: 'Kulüpte sizden başka üye bulunmuyor. Ayrıldığınızda kulüp tamamen silinecektir. Devam etmek istiyor musunuz?',
-        confirmText: 'Kulübü Sil ve Ayrıl',
+        title: t('myClub.captainLeaveEmptyTitle'),
+        message: t('myClub.captainLeaveEmptyMsg'),
+        confirmText: t('myClub.captainLeaveEmptyConfirm'),
         confirmColor: theme.error,
         icon: 'delete-forever',
         actionType: 'leave_captain_delete',
       });
     } else {
       const options = otherMembers.map((member: any) => ({
-        text: member.name || 'Kulüp Üyesi',
+        text: member.name || t('myClub.memberFallback'),
         onPress: () => {
           setConfirmModal({
             visible: true,
-            title: 'Kaptanlıktan ve Kulüpten Ayrıl',
-            message: `Kulüpten ayrıldığınızda kaptanlık ${member.name || 'seçilen üyeye'} devredilecektir. Onaylıyor musunuz?`,
-            confirmText: 'Devret ve Ayrıl',
+            title: t('myClub.captainTransferTitle'),
+            message: t('myClub.captainTransferMsg', { name: member.name || t('myClub.selectedMemberFallback') }),
+            confirmText: t('myClub.captainTransferConfirm'),
             confirmColor: '#f59e0b',
             icon: 'exit-to-app',
             actionType: 'leave_captain_transfer',
@@ -297,11 +300,11 @@ export default function MyClubScreen() {
         }
       }));
       
-      options.push({ text: 'İptal', style: 'cancel', onPress: () => {} } as any);
+      options.push({ text: t('common.cancel'), style: 'cancel', onPress: () => {} } as any);
 
       appAlert.choose(
-        'Yeni Kaptan Seç',
-        'Lütfen kaptanlığı devretmek istediğiniz üyeyi seçin:',
+        t('myClub.chooseCaptainTitle'),
+        t('myClub.chooseCaptainMsg'),
         options
       );
     }
@@ -310,9 +313,9 @@ export default function MyClubScreen() {
   const openMemberLeaveModal = () => {
     setConfirmModal({
       visible: true,
-      title: 'Kulüpten Ayrıl',
-      message: `"${clubData?.name || user?.clubName || 'Kulüp'}" kulübünden ayrılmak istediğinize emin misiniz?`,
-      confirmText: 'Ayrıl',
+      title: t('myClub.memberLeaveTitle'),
+      message: t('myClub.memberLeaveMsg', { name: clubData?.name || user?.clubName || t('myClub.defaultClubName') }),
+      confirmText: t('myClub.memberLeaveConfirm'),
       confirmColor: theme.error,
       icon: 'exit-to-app',
       actionType: 'leave_member',
@@ -357,7 +360,7 @@ export default function MyClubScreen() {
       router.replace('/(tabs)/clubs');
     } catch (e: any) {
       console.error('Kulüp işlemi hatası:', e);
-      appAlert.alert('İşlem Başarısız', e?.message || 'Kulüp işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin.');
+      appAlert.alert(t('myClub.opFailedTitle'), e?.message || t('myClub.opFailedMsg'));
     } finally {
       setActionLoading(false);
     }
@@ -366,20 +369,20 @@ export default function MyClubScreen() {
   const handleJoinThisClub = async () => {
     if (actionLoading) return;
     if (!user?.uid) {
-      appAlert.alert('Giriş Yapın', 'Kulübe katılmak için lütfen giriş yapın.');
+      appAlert.alert(t('myClub.loginRequiredTitle'), t('myClub.loginRequiredMsg'));
       return;
     }
     if (user?.clubId) {
       appAlert.alert(
-        'Mevcut Kulübünüz Var',
-        'Başka bir kulübe katılabilmek için önce mevcut kulübünüzden ayrılmanız veya kulübünüzü silmeniz gerekmektedir.'
+        t('myClub.alreadyInClubTitle'),
+        t('myClub.alreadyInClubMsg')
       );
       return;
     }
     if (!clubData?.id) return;
 
     if (clubData.joinPolicy === 'closed') {
-      appAlert.alert('Katılıma Kapalı', 'Bu kulüp şu an yeni üye alımına kapalıdır.');
+      appAlert.alert(t('myClub.closedTitle'), t('myClub.closedMsg'));
       return;
     }
 
@@ -391,8 +394,8 @@ export default function MyClubScreen() {
 
     if (clubData.joinPolicy === 'request') {
       appAlert.confirm(
-        'Katılım İsteği',
-        `"${clubData.name}" onaylı katılım sistemine sahiptir. Kaptana katılım isteği gönderilsin mi?`,
+        t('myClub.requestJoinTitle'),
+        t('myClub.requestJoinMsg', { name: clubData.name }),
         async () => {
           if (actionLoading) return;
           try {
@@ -400,20 +403,20 @@ export default function MyClubScreen() {
               setActionLoading(true);
               await dbService.requestToJoinClub(clubData.id, {
                 uid: user.uid,
-                name: user.name || 'Oyuncu',
+                name: user.name || t('common.player'),
                 avatar: user.avatar,
                 position: user.position,
                 rating: user.rating,
               });
-              appAlert.alert('İstek Gönderildi 📩', 'Katılım isteğiniz kulüp kaptanına iletildi.');
+              appAlert.alert(t('myClub.requestSentTitle'), t('myClub.requestSentMsg'));
             }
           } catch {
-            appAlert.alert('Hata', 'Katılım isteği iletilirken bir sorun oluştu.');
+            appAlert.alert(t('common.error'), t('myClub.requestSentError'));
           } finally {
             setActionLoading(false);
           }
         },
-        { confirmText: 'İstek Gönder', cancelText: 'Vazgeç' }
+        { confirmText: t('myClub.sendRequestBtn'), cancelText: t('common.cancel') }
       );
       return;
     }
@@ -423,9 +426,9 @@ export default function MyClubScreen() {
       await dbService.joinClub(clubData.id, user.uid, clubData.name);
       await saveUser({ clubId: clubData.id, clubName: clubData.name, clubLogo: clubData.logo });
       await loadClub();
-      appAlert.alert('Tebrikler! ⚽️', `${clubData.name} kulübüne katıldınız!`);
+      appAlert.alert(t('myClub.joinedSuccessTitle'), t('myClub.joinedSuccessMsg', { name: clubData.name }));
     } catch {
-      appAlert.alert('Hata', 'Kulübe katılırken bir hata oluştu.');
+      appAlert.alert(t('common.error'), t('myClub.joinErrorMsg'));
     } finally {
       setActionLoading(false);
     }
@@ -434,11 +437,11 @@ export default function MyClubScreen() {
   const handleJoinByInviteCode = async () => {
     if (actionLoading) return;
     if (!user?.uid) {
-      appAlert.alert('Giriş Yapın', 'Kulübe katılmak için lütfen giriş yapın.');
+      appAlert.alert(t('myClub.loginRequiredTitle'), t('myClub.loginRequiredMsg'));
       return;
     }
     if (!joinInviteInput.trim()) {
-      appAlert.alert('Eksik Kod', 'Lütfen davet kodunu giriniz.');
+      appAlert.alert(t('myClub.missingCodeTitle'), t('myClub.missingCodeMsg'));
       return;
     }
     try {
@@ -447,9 +450,9 @@ export default function MyClubScreen() {
       await saveUser({ clubId: joined.id, clubName: joined.name, clubLogo: joined.logo });
       setJoinModalVisible(false);
       await loadClub();
-      appAlert.alert('Tebrikler! ⚽️', `"${joined.name}" kulübüne başarıyla katıldınız!`);
+      appAlert.alert(t('myClub.joinedSuccessTitle'), t('myClub.joinedByCodeMsg', { name: joined.name }));
     } catch (err: any) {
-      appAlert.alert('Hata', err?.message || 'Geçersiz davet kodu.');
+      appAlert.alert(t('common.error'), err?.message || t('myClub.invalidCodeMsg'));
     } finally {
       setActionLoading(false);
     }
@@ -462,9 +465,9 @@ export default function MyClubScreen() {
       await dbService.updateClubJoinPolicy(clubData.id, newPolicy);
       setClubData(prev => prev ? { ...prev, joinPolicy: newPolicy } : null);
       setPolicyModalVisible(false);
-      appAlert.alert('Başarılı', 'Kulüp katılım politikası güncellendi.');
+      appAlert.alert(t('common.success'), t('myClub.policyUpdatedMsg'));
     } catch {
-      appAlert.alert('Hata', 'Politika güncellenirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('myClub.policyUpdateErrorMsg'));
     } finally {
       setActionLoading(false);
     }
@@ -477,22 +480,22 @@ export default function MyClubScreen() {
       const res = await dbService.respondToClubChallenge(
         challenge, 
         action, 
-        { uid: user?.uid || 'cap', name: user?.name || 'Kaptan' }
+        { uid: user?.uid || 'cap', name: user?.name || t('common.captain') }
       );
       await loadClub();
       if (action === 'accept' && res?.matchId) {
-        appAlert.alert('⚔️ Meydan Okuma Kabul Edildi!', 'Resmi maç oluşturuldu. Maç odasına yönlendiriliyorsunuz.', [
+        appAlert.alert(t('myClub.challengeAcceptedTitle'), t('myClub.challengeAcceptedMsg'), [
           {
-            text: 'Maç Odasına Git',
+            text: t('myClub.goToMatchRoom'),
             onPress: () => router.push({ pathname: '/match-room', params: { matchId: res.matchId } })
           }
         ]);
       } else {
-        appAlert.alert('Meydan Okuma Reddedildi', 'Teklif reddedildi.');
+        appAlert.alert(t('myClub.challengeRejectedTitle'), t('myClub.challengeRejectedMsg'));
       }
     } catch (e: any) {
       console.error('Meydan okuma yanıtlama hatası:', e);
-      appAlert.alert('Hata', 'İşlem gerçekleştirilemedi.');
+      appAlert.alert(t('common.error'), t('myClub.actionFailedMsg'));
     } finally {
       setActionLoading(false);
     }
@@ -505,11 +508,13 @@ export default function MyClubScreen() {
       await dbService.respondToJoinRequest(clubData.id, applicant, action);
       await loadClub();
       appAlert.alert(
-        action === 'accept' ? 'Üye Kabul Edildi' : 'İstek Reddedildi',
-        `"${applicant.name}" ${action === 'accept' ? 'kulübe eklendi.' : 'katılım isteği reddedildi.'}`
+        action === 'accept' ? t('myClub.memberAcceptedTitle') : t('myClub.requestRejectedTitle'),
+        action === 'accept'
+          ? t('myClub.memberAcceptedMsg', { name: applicant.name })
+          : t('myClub.requestRejectedMsg', { name: applicant.name })
       );
     } catch {
-      appAlert.alert('Hata', 'İşlem gerçekleştirilemedi.');
+      appAlert.alert(t('common.error'), t('myClub.actionFailedMsg'));
     } finally {
       setActionLoading(false);
     }
@@ -518,21 +523,23 @@ export default function MyClubScreen() {
   const copyInviteCode = async () => {
     if (clubData?.inviteCode) {
       await Clipboard.setStringAsync(clubData.inviteCode);
-      appAlert.alert('Kopyalandı! 📋', `Davet kodu panoya kopyalandı:\n\n${clubData.inviteCode}`);
+      appAlert.alert(t('myClub.copiedTitle'), t('myClub.copiedMsg', { code: clubData.inviteCode }));
     }
   };
 
   const getPolicyInfo = (policy?: string) => {
-    switch (policy) {
+    const resolvedPolicy = policy || 'open';
+    const label = translateJoinPolicy(resolvedPolicy);
+    switch (resolvedPolicy) {
       case 'request':
-        return { label: 'İstekle Girilebilir (Onaylı)', desc: 'Oyuncular katılım isteği gönderir, kaptan onaylar.', icon: 'how-to-reg', color: '#38bdf8' };
+        return { label, desc: t('myClub.policyRequestDesc'), icon: 'how-to-reg', color: '#38bdf8' };
       case 'invite':
-        return { label: 'Davetle Girilebilir (Özel Kod)', desc: 'Yalnızca özel kulüp davet kodunu bilenler katılabilir.', icon: 'vpn-key', color: '#f59e0b' };
+        return { label, desc: t('myClub.policyInviteDesc'), icon: 'vpn-key', color: '#f59e0b' };
       case 'closed':
-        return { label: 'Kimse Giremez (Kilitli)', desc: 'Kulübe yeni üye alımı geçici olarak durdurulmuştur.', icon: 'lock', color: theme.error };
+        return { label, desc: t('myClub.policyClosedDesc'), icon: 'lock', color: theme.error };
       case 'open':
       default:
-        return { label: 'Herkes Girebilir (Açık)', desc: 'Herhangi bir oyuncu doğrudan tek tıkla katılabilir.', icon: 'public', color: theme.primary };
+        return { label, desc: t('myClub.policyOpenDesc'), icon: 'public', color: theme.primary };
     }
   };
 
@@ -542,7 +549,7 @@ export default function MyClubScreen() {
         <View style={styles.actionLoadingOverlay}>
           <View style={styles.actionLoadingBox}>
             <ActivityIndicator size="large" color={theme.primary} />
-            <Text style={styles.actionLoadingText}>Kulüp işlemi gerçekleştiriliyor...</Text>
+            <Text style={styles.actionLoadingText}>{t('myClub.actionLoading')}</Text>
           </View>
         </View>
       )}
@@ -558,14 +565,14 @@ export default function MyClubScreen() {
       {/* TopAppBar */}
       <View style={styles.header}>
         <View style={[styles.headerLeft, { flex: 1, marginRight: 12 }]}>
-          <TouchableOpacity onPress={() => safeBack(router, '/(tabs)/clubs')} accessibilityLabel="Geri" accessibilityRole="button">
+          <TouchableOpacity onPress={() => safeBack(router, '/(tabs)/clubs')} accessibilityLabel={t('myClub.a11yBack')} accessibilityRole="button">
             <MaterialIcons name="arrow-back" size={24} color={theme.primary} />
           </TouchableOpacity>
           <Text style={[styles.brandTitle, { flex: 1 }]} numberOfLines={1}>
-            {isViewingOwnClub ? 'KULÜBÜM' : (clubData?.name || 'KULÜP DETAYI')}
+            {isViewingOwnClub ? t('myClub.headerOwn') : (clubData?.name || t('myClub.headerDetail'))}
           </Text>
         </View>
-        <TouchableOpacity style={styles.avatarContainer} onPress={() => router.push('/(tabs)/profile')} accessibilityLabel="Profil" accessibilityRole="button">
+        <TouchableOpacity style={styles.avatarContainer} onPress={() => router.push('/(tabs)/profile')} accessibilityLabel={t('myClub.a11yProfile')} accessibilityRole="button">
           <Image 
             source={{ uri: user?.avatar || 'https://lh3.googleusercontent.com/aida-public/AB6AXuDmL5Hz5EJOWErh6AR8u9TjkJdGlp59VyudXCdt-0qrvris37DncsucN9d3WVAIfgM0woMTEEk-pP8Q5RGlqgm2JhZvt-QpZW6zMs29QUq1PnXZDgQhkS0v8jkJHRHGJRg114RpCo09yyL_w7PmiICIU-dlZ4qsb21WWDvr2QDUXk82sNqxgNK--BOb1nRROMskro5IlO--TYYeuXDPeznabVwYIaZ1BOChS3YuHQ98iMHna5Lv975P8F01HCX7lhZDzEKnS1YIpUHG' }} 
             style={styles.avatar} 
@@ -581,7 +588,7 @@ export default function MyClubScreen() {
         {isLoadingClub && !clubData ? (
           <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 80, gap: 12 }}>
             <ActivityIndicator size="large" color={theme.primary} />
-            <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted }}>Kulüp bilgileri yükleniyor...</Text>
+            <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted }}>{t('myClub.loading')}</Text>
           </View>
         ) : hasClub ? (
           <>
@@ -599,15 +606,17 @@ export default function MyClubScreen() {
                   )}
                 </View>
                 <View style={styles.clubInfo}>
-                  <Text style={styles.clubName}>{clubData?.name || (isViewingOwnClub ? user?.clubName : '') || 'Kulüp'}</Text>
+                  <Text style={styles.clubName}>{clubData?.name || (isViewingOwnClub ? user?.clubName : '') || t('myClub.defaultClubName')}</Text>
                   <View style={styles.badgesRow}>
                     <View style={styles.badgeDark}>
                       <MaterialIcons name="group" size={14} color={theme.secondary} />
-                      <Text style={styles.badgeDarkText}>ÜYE: {clubData?.membersCount || 1}/{clubData?.maxMembers || 50}</Text>
+                      <Text style={styles.badgeDarkText}>
+                        {t('myClub.memberBadgeCount', { count: clubData?.membersCount || 1, max: clubData?.maxMembers || 50 })}
+                      </Text>
                     </View>
                     <View style={styles.badgePrimary}>
                       <MaterialIcons name="military-tech" size={14} color={theme.primary} />
-                      <Text style={styles.badgePrimaryText}>SEVİYE {clubData?.level || 1}</Text>
+                      <Text style={styles.badgePrimaryText}>{t('myClub.levelBadge', { level: clubData?.level || 1 })}</Text>
                     </View>
                   </View>
                 </View>
@@ -616,32 +625,38 @@ export default function MyClubScreen() {
 
             {/* Stats Grid: Kulüp İstatistikleri */}
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>KULÜP İSTATİSTİKLERİ</Text>
+              <Text style={styles.sectionTitle}>{t('myClub.statsTitle')}</Text>
               <View style={styles.sectionDivider} />
             </View>
             <View style={styles.statsGrid}>
               <View style={styles.statBoxHalf}>
-                <Text style={styles.statLabel}>GALİBİYET ORANI</Text>
+                <Text style={styles.statLabel}>{t('myClub.winRateLabel')}</Text>
                 <View style={styles.statValueRow}>
                   <Text style={[styles.statValue, { color: theme.primary }]}>
-                    %{clubData?.points && clubData.points > 100 ? Math.min(100, Math.round(((clubData.points - 100) / Math.max(20, clubData.points - 80)) * 100)) : 0}
+                    {t('myClub.winRateValue', {
+                      rate: clubData?.points && clubData.points > 100
+                        ? Math.min(100, Math.round(((clubData.points - 100) / Math.max(20, clubData.points - 80)) * 100))
+                        : 0,
+                    })}
                   </Text>
                   <MaterialIcons name="trending-up" size={16} color={theme.primary} />
                 </View>
               </View>
               <View style={styles.statBoxHalf}>
-                 <Text style={styles.statLabel}>KULÜP PUANI</Text>
+                 <Text style={styles.statLabel}>{t('myClub.clubPointsLabel')}</Text>
                  <View style={styles.statValueRow}>
-                   <Text style={[styles.statValue, { color: theme.secondary }]}>{clubData?.points || 100} PK</Text>
+                   <Text style={[styles.statValue, { color: theme.secondary }]}>
+                     {t('myClub.pointsValue', { points: clubData?.points || 100 })}
+                   </Text>
                    <MaterialIcons name="emoji-events" size={16} color={theme.secondary} />
                  </View>
               </View>
               <View style={styles.statBoxFull}>
-                <Text style={styles.statLabel}>LİG DURUMU</Text>
+                <Text style={styles.statLabel}>{t('myClub.leagueStatusLabel')}</Text>
                 <View style={styles.statValueRowSpaced}>
-                  <Text style={[styles.statValue, { color: theme.text }]}>AKTİF</Text>
+                  <Text style={[styles.statValue, { color: theme.text }]}>{t('myClub.leagueStatusActive')}</Text>
                   <View style={styles.rankBadge}>
-                    <Text style={styles.rankBadgeText}>BÖLGESEL LİG</Text>
+                    <Text style={styles.rankBadgeText}>{t('myClub.regionalLeague')}</Text>
                   </View>
                 </View>
               </View>
@@ -671,7 +686,7 @@ export default function MyClubScreen() {
                     onPress={() => setPolicyModalVisible(true)}
                     activeOpacity={0.8}
                   >
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>DÜZENLE</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>{t('myClub.editBtn')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -681,12 +696,12 @@ export default function MyClubScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: theme.borderSubtle }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <MaterialIcons name="vpn-key" size={16} color={theme.primary} />
-                    <Text style={{ fontFamily: Fonts.bodySemiBold, fontSize: 12, color: theme.textMuted }}>DAVET KODU:</Text>
+                    <Text style={{ fontFamily: Fonts.bodySemiBold, fontSize: 12, color: theme.textMuted }}>{t('myClub.inviteCodeLabel')}</Text>
                     <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.primary, letterSpacing: 1 }}>{clubData.inviteCode}</Text>
                   </View>
                   <TouchableOpacity onPress={copyInviteCode} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 6 }} activeOpacity={0.7}>
                     <MaterialIcons name="content-copy" size={14} color={theme.primary} />
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>KOPYALA</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>{t('myClub.copyBtn')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}
@@ -697,7 +712,7 @@ export default function MyClubScreen() {
               <View style={{ marginTop: 20 }}>
                 <View style={styles.sectionHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={styles.sectionTitle}>GELEN MEYDAN OKUMALAR</Text>
+                    <Text style={styles.sectionTitle}>{t('myClub.incomingChallengesTitle')}</Text>
                     <View style={[styles.memberCountBadge, { backgroundColor: '#a855f7' }]}>
                       <Text style={[styles.memberCountBadgeText, { color: '#ffffff' }]}>{incomingChallenges.length}</Text>
                     </View>
@@ -712,11 +727,11 @@ export default function MyClubScreen() {
                           <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 15, color: theme.text }}>{ch.fromClubName}</Text>
                         </View>
                         <View style={{ backgroundColor: 'rgba(168, 85, 247, 0.15)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: '#c084fc' }}>MAÇ TEKLİFİ</Text>
+                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: '#c084fc' }}>{t('myClub.matchOfferBadge')}</Text>
                         </View>
                       </View>
                       <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted }}>
-                        📍 {ch.venue} • ⏰ {ch.date}
+                        📍 {ch.venue} • ⏰ {formatMatchDateDisplay(ch.date)}
                       </Text>
                       <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
                         <TouchableOpacity
@@ -728,7 +743,7 @@ export default function MyClubScreen() {
                           disabled={actionLoading}
                           activeOpacity={0.8}
                         >
-                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.primary }}>KABUL ET (MAÇA GİT)</Text>
+                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.primary }}>{t('myClub.acceptAndGoMatch')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[
@@ -739,7 +754,7 @@ export default function MyClubScreen() {
                           disabled={actionLoading}
                           activeOpacity={0.8}
                         >
-                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.error }}>REDDET</Text>
+                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.error }}>{t('myClub.rejectBtn')}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -753,7 +768,7 @@ export default function MyClubScreen() {
               <View style={{ marginTop: 20 }}>
                 <View style={styles.sectionHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={styles.sectionTitle}>KATILIM İSTEKLERİ</Text>
+                    <Text style={styles.sectionTitle}>{t('myClub.joinRequestsTitle')}</Text>
                     <View style={[styles.memberCountBadge, { backgroundColor: '#38bdf8' }]}>
                       <Text style={[styles.memberCountBadgeText, { color: '#ffffff' }]}>{clubData?.joinRequests?.length}</Text>
                     </View>
@@ -772,7 +787,7 @@ export default function MyClubScreen() {
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 14, color: theme.text }}>{req.name}</Text>
-                          <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted }}>{req.position || 'MEVKİ YOK'} • ★ {(req.rating || 5.0).toFixed(1)}</Text>
+                          <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted }}>{req.position ? translatePosition(req.position) : t('myClub.noPosition')} • ★ {(req.rating || 5.0).toFixed(1)}</Text>
                         </View>
                       </View>
                       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -782,7 +797,7 @@ export default function MyClubScreen() {
                           disabled={actionLoading}
                           activeOpacity={0.8}
                         >
-                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.background }}>KABUL</Text>
+                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.background }}>{t('myClub.acceptShort')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[{ backgroundColor: `${theme.error}20`, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }, actionLoading && { opacity: 0.6 }]}
@@ -790,7 +805,7 @@ export default function MyClubScreen() {
                           disabled={actionLoading}
                           activeOpacity={0.8}
                         >
-                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.error }}>RED</Text>
+                          <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.error }}>{t('myClub.rejectShort')}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -809,7 +824,7 @@ export default function MyClubScreen() {
                     onPress={() => setChallengeModalVisible(true)}
                   >
                     <MaterialIcons name="sports-mma" size={18} color="#c084fc" />
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: '#c084fc', letterSpacing: 0.5 }}>MEYDAN OKU</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: '#c084fc', letterSpacing: 0.5 }}>{t('myClub.challengeBtn')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity 
@@ -818,7 +833,7 @@ export default function MyClubScreen() {
                     onPress={() => setInviteModalVisible(true)}
                   >
                     <MaterialIcons name="person-add" size={18} color={theme.secondary} />
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.secondary, letterSpacing: 0.5 }}>OYUNCU DAVET ET</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.secondary, letterSpacing: 0.5 }}>{t('myClub.invitePlayerBtn')}</Text>
                   </TouchableOpacity>
                 </>
               ) : (
@@ -830,7 +845,7 @@ export default function MyClubScreen() {
                       onPress={() => setChallengeModalVisible(true)}
                     >
                       <MaterialIcons name="sports-mma" size={18} color="#c084fc" />
-                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: '#c084fc', letterSpacing: 0.5 }}>BU KULÜBE MEYDAN OKU</Text>
+                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: '#c084fc', letterSpacing: 0.5 }}>{t('myClub.challengeThisClubBtn')}</Text>
                     </TouchableOpacity>
                   ) : null}
 
@@ -842,7 +857,7 @@ export default function MyClubScreen() {
                       disabled={actionLoading}
                     >
                       <MaterialIcons name="person-add" size={18} color={theme.primary} />
-                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.primary, letterSpacing: 0.5 }}>BU KULÜBE KATIL</Text>
+                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.primary, letterSpacing: 0.5 }}>{t('myClub.joinThisClubBtn')}</Text>
                     </TouchableOpacity>
                   ) : null}
                 </>
@@ -853,16 +868,16 @@ export default function MyClubScreen() {
             <View style={{ marginTop: 24 }}>
               <View style={styles.sectionHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={styles.sectionTitle}>KULÜP KADROSU</Text>
+                  <Text style={styles.sectionTitle}>{t('myClub.squadTitle')}</Text>
                   <View style={styles.memberCountBadge}>
                     <Text style={styles.memberCountBadgeText}>
-                      {membersList.length > 0 ? membersList.length : (clubData?.membersCount || 1)} Üye
+                      {t('myClub.memberCountLabel', { count: membersList.length > 0 ? membersList.length : (clubData?.membersCount || 1) })}
                     </Text>
                   </View>
                 </View>
                 {isViewingOwnClub && (
                   <TouchableOpacity onPress={() => setInviteModalVisible(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.primary }}>+ Davet Et</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.primary }}>{t('myClub.inviteInlineBtn')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -871,7 +886,7 @@ export default function MyClubScreen() {
                 {(membersList.length > 0 ? membersList : [
                   {
                     uid: clubData?.captainId || 'cap',
-                    name: clubData?.captainName || (isViewingOwnClub ? user?.name : 'Kaptan') || 'Kaptan',
+                    name: clubData?.captainName || (isViewingOwnClub ? user?.name : t('common.captain')) || t('common.captain'),
                     avatar: isViewingOwnClub ? user?.avatar : undefined,
                     position: isViewingOwnClub ? (user?.position || 'OS') : 'OS',
                     rating: isViewingOwnClub ? (user?.rating || 5.0) : 5.0,
@@ -899,16 +914,16 @@ export default function MyClubScreen() {
                           </Text>
                           {member.isCaptain ? (
                             <View style={styles.captainPill}>
-                              <Text style={styles.captainPillText}>👑 KAPTAN</Text>
+                              <Text style={styles.captainPillText}>{t('myClub.captainPill')}</Text>
                             </View>
                           ) : (
                             <View style={styles.memberPill}>
-                              <Text style={styles.memberPillText}>ÜYE</Text>
+                              <Text style={styles.memberPillText}>{t('myClub.memberPill')}</Text>
                             </View>
                           )}
                         </View>
                         <Text style={styles.memberSubInfo}>
-                          {member.position || 'MEVKİ YOK'} • ★ {(member.rating || 5.0).toFixed(1)}
+                          {member.position ? translatePosition(member.position) : t('myClub.noPosition')} • ★ {(member.rating || 5.0).toFixed(1)}
                         </Text>
                       </View>
                     </View>
@@ -921,7 +936,7 @@ export default function MyClubScreen() {
             <View style={{ marginTop: 24, gap: 12 }}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>
-                  {isViewingOwnClub ? 'KULÜP YÖNETİMİ' : 'KULÜP ETKİLEŞİMİ'}
+                  {isViewingOwnClub ? t('myClub.managementTitle') : t('myClub.interactionTitle')}
                 </Text>
                 <View style={styles.sectionDivider} />
               </View>
@@ -936,7 +951,7 @@ export default function MyClubScreen() {
                       disabled={actionLoading}
                     >
                       <MaterialIcons name="edit" size={20} color={theme.primary} />
-                      <Text style={[styles.primaryActionBtnText, { color: theme.primary }]}>KULÜP BİLGİLERİNİ DÜZENLE</Text>
+                      <Text style={[styles.primaryActionBtnText, { color: theme.primary }]}>{t('myClub.editClubDetailsBtn')}</Text>
                     </TouchableOpacity>
 
                     {hasOtherMembers ? (
@@ -948,7 +963,7 @@ export default function MyClubScreen() {
                           disabled={actionLoading}
                         >
                           <MaterialIcons name="exit-to-app" size={18} color="#f59e0b" />
-                          <Text style={[styles.dangerBtnText, { color: '#f59e0b' }]}>AYRIL (DEVRET)</Text>
+                          <Text style={[styles.dangerBtnText, { color: '#f59e0b' }]}>{t('myClub.leaveTransferBtn')}</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity 
@@ -958,7 +973,7 @@ export default function MyClubScreen() {
                           disabled={actionLoading}
                         >
                           <MaterialIcons name="delete-forever" size={18} color={theme.error} />
-                          <Text style={[styles.dangerBtnText, { color: theme.error }]}>KULÜBÜ SİL</Text>
+                          <Text style={[styles.dangerBtnText, { color: theme.error }]}>{t('myClub.deleteClubBtn')}</Text>
                         </TouchableOpacity>
                       </View>
                     ) : (
@@ -970,7 +985,7 @@ export default function MyClubScreen() {
                         disabled={actionLoading}
                       >
                         <MaterialIcons name="delete-forever" size={18} color={theme.error} />
-                        <Text style={[styles.dangerBtnText, { color: theme.error }]}>KULÜBÜ SİL</Text>
+                        <Text style={[styles.dangerBtnText, { color: theme.error }]}>{t('myClub.deleteClubBtn')}</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -982,7 +997,7 @@ export default function MyClubScreen() {
                     disabled={actionLoading}
                   >
                     <MaterialIcons name="exit-to-app" size={18} color={theme.error} />
-                    <Text style={[styles.dangerBtnText, { color: theme.error }]}>KULÜPTEN AYRIL</Text>
+                    <Text style={[styles.dangerBtnText, { color: theme.error }]}>{t('myClub.leaveClubBtn')}</Text>
                   </TouchableOpacity>
                 )
               ) : (
@@ -996,7 +1011,7 @@ export default function MyClubScreen() {
                       disabled={actionLoading}
                     >
                       <MaterialIcons name="person-add" size={20} color={theme.onPrimary} />
-                      <Text style={styles.primaryActionBtnText}>KULÜBE KATIL</Text>
+                      <Text style={styles.primaryActionBtnText}>{t('myClub.joinClubBtn')}</Text>
                     </TouchableOpacity>
                   ) : user.clubId === clubData?.id ? (
                     <TouchableOpacity 
@@ -1006,7 +1021,7 @@ export default function MyClubScreen() {
                       disabled={actionLoading}
                     >
                       <MaterialIcons name="exit-to-app" size={18} color={theme.error} />
-                      <Text style={[styles.dangerBtnText, { color: theme.error }]}>KULÜPTEN AYRIL</Text>
+                      <Text style={[styles.dangerBtnText, { color: theme.error }]}>{t('myClub.leaveClubBtn')}</Text>
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity 
@@ -1015,7 +1030,7 @@ export default function MyClubScreen() {
                       onPress={() => setChallengeModalVisible(true)}
                     >
                       <MaterialIcons name="sports-mma" size={18} color="#c084fc" />
-                      <Text style={[styles.dangerBtnText, { color: '#c084fc' }]}>KULÜBÜMÜZLE MEYDAN OKU</Text>
+                      <Text style={[styles.dangerBtnText, { color: '#c084fc' }]}>{t('myClub.challengeWithOurClubBtn')}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1029,19 +1044,19 @@ export default function MyClubScreen() {
               <MaterialIcons name="shield" size={80} color={theme.surfaceContainerHighest} />
               <MaterialIcons name="error-outline" size={28} color={theme.error} style={styles.emptyLockIcon} />
             </View>
-            <Text style={styles.emptyTitle}>KULÜP BULUNAMADI</Text>
+            <Text style={styles.emptyTitle}>{t('myClub.notFoundTitle')}</Text>
             <Text style={styles.emptyDesc}>
-              Aradığınız kulüp silinmiş veya mevcut değil. Diğer kulüpleri keşfetmek için kulüpler listesine dönebilirsiniz.
+              {t('myClub.notFoundDesc')}
             </Text>
             <View style={styles.emptyBtnGroup}>
               <TouchableOpacity
                 style={styles.primaryActionBtn}
                 onPress={() => safeBack(router, '/(tabs)/clubs')}
-                accessibilityLabel="Geri Dön"
+                accessibilityLabel={t('myClub.goBackBtn')}
                 accessibilityRole="button"
               >
                 <MaterialIcons name="arrow-back" size={20} color={theme.onPrimary} />
-                <Text style={styles.primaryActionBtnText}>GERİ DÖN</Text>
+                <Text style={styles.primaryActionBtnText}>{t('myClub.goBackBtn')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1052,20 +1067,20 @@ export default function MyClubScreen() {
               <MaterialIcons name="shield" size={80} color={theme.surfaceContainerHighest} />
               <MaterialIcons name="lock" size={28} color={theme.primary} style={styles.emptyLockIcon} />
             </View>
-            <Text style={styles.emptyTitle}>HENÜZ BİR KULÜBE ÜYE DEĞİLSİNİZ</Text>
+            <Text style={styles.emptyTitle}>{t('myClub.emptyTitle')}</Text>
             <Text style={styles.emptyDesc}>
-              Halı saha turnuvalarına katılmak, kadro kurup maçlara meydan okumak için bir kulübe katılın veya kendi kulübünüzü kurun.
+              {t('myClub.emptyDesc')}
             </Text>
 
             <View style={styles.emptyBtnGroup}>
-              <TouchableOpacity style={styles.primaryActionBtn} onPress={() => router.push('/(tabs)/clubs')} accessibilityLabel="Kulüpleri Keşfet" accessibilityRole="button">
+              <TouchableOpacity style={styles.primaryActionBtn} onPress={() => router.push('/(tabs)/clubs')} accessibilityLabel={t('myClub.exploreClubsBtn')} accessibilityRole="button">
                 <MaterialIcons name="explore" size={20} color={theme.onPrimary} />
-                <Text style={styles.primaryActionBtnText}>KULÜPLERİ KEŞFET</Text>
+                <Text style={styles.primaryActionBtnText}>{t('myClub.exploreClubsBtn')}</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.secondaryActionBtn} onPress={() => setClubActionModalVisible(true)} accessibilityLabel="Kulüp Kur" accessibilityRole="button">
+              <TouchableOpacity style={styles.secondaryActionBtn} onPress={() => setClubActionModalVisible(true)} accessibilityLabel={t('myClub.createOwnClubBtn')} accessibilityRole="button">
                 <MaterialIcons name="add-circle-outline" size={20} color={theme.primary} />
-                <Text style={styles.secondaryActionBtnText}>KENDİ KULÜBÜNÜ KUR</Text>
+                <Text style={styles.secondaryActionBtnText}>{t('myClub.createOwnClubBtn')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1092,7 +1107,7 @@ export default function MyClubScreen() {
                 onPress={() => setConfirmModal(prev => ({ ...prev, visible: false }))}
                 activeOpacity={0.8}
               >
-                <Text style={styles.confirmCancelBtnText}>Vazgeç</Text>
+                <Text style={styles.confirmCancelBtnText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.confirmSubmitBtn, { backgroundColor: confirmModal.confirmColor }]}
@@ -1118,17 +1133,17 @@ export default function MyClubScreen() {
             <View style={[styles.confirmIconCircle, { backgroundColor: `${theme.primary}18` }]}>
               <MaterialIcons name="admin-panel-settings" size={32} color={theme.primary} />
             </View>
-            <Text style={styles.confirmModalTitle}>KATILIM POLİTİKASI</Text>
+            <Text style={styles.confirmModalTitle}>{t('myClub.policyModalTitle')}</Text>
             <Text style={styles.confirmModalDesc}>
-              Oyuncuların kulübünüze nasıl katılabileceğini belirleyin:
+              {t('myClub.policyModalDesc')}
             </Text>
 
             <View style={{ gap: 8, marginVertical: 12, width: '100%' }}>
               {[
-                { key: 'open', label: 'Herkes Girebilir (Açık)', desc: 'Tüm oyuncular tek tıkla doğrudan katılabilir.', icon: 'public', color: theme.primary },
-                { key: 'request', label: 'İstekle Girilebilir (Onaylı)', desc: 'Oyuncular katılım isteği gönderir, kaptan onaylar.', icon: 'how-to-reg', color: '#38bdf8' },
-                { key: 'invite', label: 'Davetle Girilebilir (Özel Kod)', desc: 'Yalnızca davet kodunu bilenler katılabilir.', icon: 'vpn-key', color: '#f59e0b' },
-                { key: 'closed', label: 'Kimse Giremez (Kilitli)', desc: 'Yeni üye alımı geçici olarak durdurulur.', icon: 'lock', color: theme.error },
+                { key: 'open', label: translateJoinPolicy('open'), desc: t('myClub.policyOpenDesc'), icon: 'public', color: theme.primary },
+                { key: 'request', label: translateJoinPolicy('request'), desc: t('myClub.policyRequestDesc'), icon: 'how-to-reg', color: '#38bdf8' },
+                { key: 'invite', label: translateJoinPolicy('invite'), desc: t('myClub.policyInviteDesc'), icon: 'vpn-key', color: '#f59e0b' },
+                { key: 'closed', label: translateJoinPolicy('closed'), desc: t('myClub.policyClosedDesc'), icon: 'lock', color: theme.error },
               ].map((opt) => {
                 const isSelected = (clubData?.joinPolicy || 'open') === opt.key;
                 return (
@@ -1162,7 +1177,7 @@ export default function MyClubScreen() {
               style={[styles.confirmCancelBtn, { width: '100%', alignItems: 'center' }]}
               onPress={() => setPolicyModalVisible(false)}
             >
-              <Text style={styles.confirmCancelBtnText}>Kapat</Text>
+              <Text style={styles.confirmCancelBtnText}>{t('common.close')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1180,9 +1195,9 @@ export default function MyClubScreen() {
             <View style={[styles.confirmIconCircle, { backgroundColor: '#f59e0b18' }]}>
               <MaterialIcons name="vpn-key" size={32} color="#f59e0b" />
             </View>
-            <Text style={styles.confirmModalTitle}>DAVET KODU GEREKLİ</Text>
+            <Text style={styles.confirmModalTitle}>{t('myClub.inviteModalTitle')}</Text>
             <Text style={styles.confirmModalDesc}>
-              {`"${clubData?.name || 'Kulüp'}" kulübüne katılabilmek için kulübün özel 8 haneli davet kodunu giriniz:`}
+              {t('myClub.inviteModalDesc', { name: clubData?.name || t('myClub.defaultClubName') })}
             </Text>
 
             <TextInput
@@ -1201,7 +1216,7 @@ export default function MyClubScreen() {
                 color: theme.text,
                 marginVertical: 12,
               }}
-              placeholder="Örn: VNG-4821"
+              placeholder={t('myClub.inviteModalPlaceholder')}
               placeholderTextColor={theme.textMuted}
               value={joinInviteInput}
               onChangeText={setJoinInviteInput}
@@ -1214,14 +1229,14 @@ export default function MyClubScreen() {
                 onPress={() => setJoinModalVisible(false)}
                 disabled={actionLoading}
               >
-                <Text style={styles.confirmCancelBtnText}>Vazgeç</Text>
+                <Text style={styles.confirmCancelBtnText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.confirmSubmitBtn, { backgroundColor: theme.primary }, actionLoading && { opacity: 0.6 }]}
                 onPress={handleJoinByInviteCode}
                 disabled={actionLoading}
               >
-                <Text style={[styles.confirmSubmitBtnText, { color: theme.background }]}>Katıl</Text>
+                <Text style={[styles.confirmSubmitBtnText, { color: theme.background }]}>{t('myClub.joinBtn')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1243,28 +1258,28 @@ export default function MyClubScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <MaterialIcons name="edit" size={24} color={theme.primary} />
-                <Text style={styles.confirmModalTitle}>KULÜP BİLGİLERİNİ DÜZENLE</Text>
+                <Text style={styles.confirmModalTitle}>{t('myClub.editModalTitle')}</Text>
               </View>
-              <TouchableOpacity onPress={() => setEditClubModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity onPress={() => setEditClubModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel={t('common.close')}>
                 <MaterialIcons name="close" size={22} color={theme.textMuted} />
               </TouchableOpacity>
             </View>
 
             <ScrollView style={{ width: '100%' }} showsVerticalScrollIndicator={false}>
-              <Text style={styles.editInputLabel}>KULÜP ADI *</Text>
+              <Text style={styles.editInputLabel}>{t('myClub.editNameLabel')}</Text>
               <TextInput
                 value={editClubName}
                 onChangeText={setEditClubName}
-                placeholder="Örn: Kadıköy Boğaları"
+                placeholder={t('myClub.editNamePlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 style={styles.editTextInput}
               />
 
-              <Text style={styles.editInputLabel}>KULÜP AÇIKLAMASI</Text>
+              <Text style={styles.editInputLabel}>{t('myClub.editDescLabel')}</Text>
               <TextInput
                 value={editClubDesc}
                 onChangeText={setEditClubDesc}
-                placeholder="Kulüp felsefesi, oyun tarzı..."
+                placeholder={t('myClub.editDescPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 multiline
                 numberOfLines={3}
@@ -1273,41 +1288,41 @@ export default function MyClubScreen() {
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.editInputLabel}>ŞEHİR</Text>
+                  <Text style={styles.editInputLabel}>{t('myClub.editCityLabel')}</Text>
                   <TextInput
                     value={editClubCity}
                     onChangeText={setEditClubCity}
-                    placeholder="İstanbul"
+                    placeholder={t('myClub.editCityPlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     style={styles.editTextInput}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.editInputLabel}>İLÇE</Text>
+                  <Text style={styles.editInputLabel}>{t('myClub.editDistrictLabel')}</Text>
                   <TextInput
                     value={editClubDistrict}
                     onChangeText={setEditClubDistrict}
-                    placeholder="Kadıköy"
+                    placeholder={t('myClub.editDistrictPlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     style={styles.editTextInput}
                   />
                 </View>
               </View>
 
-              <Text style={styles.editInputLabel}>MÜSAİT GÜN / SAAT</Text>
+              <Text style={styles.editInputLabel}>{t('myClub.editAvailableDateLabel')}</Text>
               <TextInput
                 value={editClubAvailableDate}
                 onChangeText={setEditClubAvailableDate}
-                placeholder="Örn: Çarşamba 21:00, Hafta Sonu Akşam"
+                placeholder={t('myClub.editAvailableDatePlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 style={styles.editTextInput}
               />
 
-              <Text style={styles.editInputLabel}>SAHA / TESİS ADI</Text>
+              <Text style={styles.editInputLabel}>{t('myClub.editVenueLabel')}</Text>
               <TextInput
                 value={editClubVenueName}
                 onChangeText={setEditClubVenueName}
-                placeholder="Örn: Moda Halısaha Tesisleri"
+                placeholder={t('myClub.editVenuePlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 style={styles.editTextInput}
               />
@@ -1319,7 +1334,7 @@ export default function MyClubScreen() {
                 onPress={() => setEditClubModalVisible(false)}
                 disabled={savingClubEdit}
               >
-                <Text style={styles.confirmCancelBtnText}>Vazgeç</Text>
+                <Text style={styles.confirmCancelBtnText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.confirmSubmitBtn, { backgroundColor: theme.primary }, savingClubEdit && { opacity: 0.7 }]}
@@ -1327,7 +1342,7 @@ export default function MyClubScreen() {
                 disabled={savingClubEdit}
               >
                 <Text style={styles.confirmSubmitBtnText}>
-                  {savingClubEdit ? 'Kaydediliyor...' : 'Kaydet'}
+                  {savingClubEdit ? t('myClub.savingBtn') : t('common.save')}
                 </Text>
               </TouchableOpacity>
             </View>

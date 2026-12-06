@@ -7,6 +7,8 @@ import { db } from '@/services/firebaseConfig';
 import { Fonts } from '@/constants/theme';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, getLocaleTag } from '@/i18n';
 import { useAuth } from '@/hooks/use-auth';
 import { useMatches, isUserInMatchItem } from '@/hooks/use-matches';
 import { dbService } from '@/services/dbService';
@@ -19,6 +21,7 @@ const userProfileCache = new Map<string, { name: string; avatar?: string }>();
 export default function ConversationsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { matches, reloadMatches } = useMatches();
   const styles = useStyles(theme);
@@ -109,9 +112,11 @@ export default function ConversationsScreen() {
                 const uSnap = await getDoc(doc(db, 'users', otherUid));
                 if (uSnap.exists()) {
                   const uData = uSnap.data();
-                  const fetchedName = uData.name || 'Oyuncu';
+                  const fetchedName = uData.name || '';
                   const fetchedAvatar = uData.avatar;
-                  userProfileCache.set(otherUid, { name: fetchedName, avatar: fetchedAvatar });
+                  if (fetchedName || fetchedAvatar) {
+                    userProfileCache.set(otherUid, { name: fetchedName, avatar: fetchedAvatar });
+                  }
                   otherName = otherName || fetchedName;
                   otherAvatar = otherAvatar || fetchedAvatar;
                 }
@@ -124,7 +129,7 @@ export default function ConversationsScreen() {
           return {
             ...conv,
             otherUid,
-            otherUserName: otherName || 'Oyuncu',
+            otherUserName: otherName || '',
             avatar: otherAvatar,
           };
         }));
@@ -162,10 +167,11 @@ export default function ConversationsScreen() {
       if (isNaN(date.getTime())) return '';
       const now = new Date();
       const isToday = date.toDateString() === now.toDateString();
+      const localeTag = getLocaleTag();
       if (isToday) {
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' });
       }
-      return `${date.getDate()} ${['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][date.getMonth()]}`;
+      return date.toLocaleDateString(localeTag, { day: 'numeric', month: 'short' });
     } catch {
       return '';
     }
@@ -177,12 +183,12 @@ export default function ConversationsScreen() {
       {/* TopAppBar */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.iconBtnHover} onPress={() => safeBack(router, '/(tabs)')} accessibilityLabel="Geri" accessibilityRole="button">
+          <TouchableOpacity style={styles.iconBtnHover} onPress={() => safeBack(router, '/(tabs)')} accessibilityLabel={t('chat.backA11y')} accessibilityRole="button">
             <MaterialIcons name="arrow-back" size={24} color={theme.primary} />
           </TouchableOpacity>
-          <Text style={styles.brandTitle}>SOHBETLER</Text>
+          <Text style={styles.brandTitle}>{t('chat.conversationsTitle')}</Text>
         </View>
-        <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifVisible(true)} accessibilityLabel="Bildirimler" accessibilityRole="button">
+        <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifVisible(true)} accessibilityLabel={t('chat.notificationsA11y')} accessibilityRole="button">
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
         </TouchableOpacity>
       </View>
@@ -203,7 +209,7 @@ export default function ConversationsScreen() {
                 pathname: '/chat-detail',
                 params: {
                   conversationId: `club_${user!.clubId}`,
-                  title: user?.clubName || 'Kulüp Sohbeti',
+                  title: user?.clubName || t('chat.clubChatTitle'),
                   avatar: clubLogo || undefined,
                 }
               })}
@@ -221,9 +227,9 @@ export default function ConversationsScreen() {
               <View style={styles.chatInfo}>
                 <View style={styles.chatHeader}>
                   <Text style={styles.chatTitle} numberOfLines={1}>{user?.clubName}</Text>
-                  <Text style={styles.chatTime}>Kulüp</Text>
+                  <Text style={styles.chatTime}>{t('common.club')}</Text>
                 </View>
-                <Text style={styles.chatMessageItalic} numberOfLines={1}>Kulüp üyeleri canlı sohbet odası</Text>
+                <Text style={styles.chatMessageItalic} numberOfLines={1}>{t('chat.clubLiveRoom')}</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -232,8 +238,8 @@ export default function ConversationsScreen() {
         {/* Match Chats */}
         <View style={styles.sectionMargin}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Maç Sohbetleri</Text>
-            <Text style={styles.sectionSubtitle}>Aktif Odalar</Text>
+            <Text style={styles.sectionTitle}>{t('chat.matchChatsTitle')}</Text>
+            <Text style={styles.sectionSubtitle}>{t('chat.activeRooms')}</Text>
           </View>
           
           <View style={styles.listWrap}>
@@ -242,7 +248,7 @@ export default function ConversationsScreen() {
               return myMatches.length === 0 ? (
                 <View style={{ padding: 20, alignItems: 'center' }}>
                   <Text style={{ color: theme.textMuted, fontFamily: Fonts.body, fontSize: 13, textAlign: 'center' }}>
-                    Dahil olduğunuz aktif maç sohbeti bulunamadı. Bir maça katıldığınızda veya maç oluşturduğunuzda oda sohbeti burada açılır.
+                    {t('chat.noActiveMatchChats')}
                   </Text>
                 </View>
               ) : myMatches.map((match) => (
@@ -252,7 +258,7 @@ export default function ConversationsScreen() {
                 activeOpacity={0.9} 
                 onPress={() => router.push({
                   pathname: '/chat-detail',
-                  params: { conversationId: `match_${match.id}`, title: `${match.arena} Sohbeti` }
+                  params: { conversationId: `match_${match.id}`, title: t('chat.matchChatRoomTitle', { arena: match.arena }) }
                 })}
               >
                 <View style={styles.primaryIndicator} />
@@ -260,14 +266,16 @@ export default function ConversationsScreen() {
                   <View style={[styles.avatarImgBig, { backgroundColor: `${theme.primary}20`, alignItems: 'center', justifyContent: 'center' }]}>
                     <MaterialIcons name="sports-soccer" size={24} color={theme.primary} />
                   </View>
-                  <View style={styles.liveBadge}><Text style={styles.liveBadgeText}>CANLI</Text></View>
+                  <View style={styles.liveBadge}><Text style={styles.liveBadgeText}>{t('chat.liveBadge')}</Text></View>
                 </View>
                 <View style={styles.chatInfo}>
                   <View style={styles.chatHeader}>
                     <Text style={styles.chatTitle} numberOfLines={1}>{match.arena}</Text>
                     <Text style={styles.chatTime}>{match.mode}</Text>
                   </View>
-                  <Text style={styles.chatMessageItalic} numberOfLines={1}>{match.dateTime} • Kadro Odası</Text>
+                  <Text style={styles.chatMessageItalic} numberOfLines={1}>
+                    {formatMatchDateDisplay(match.dateTime)} • {t('chat.squadRoom')}
+                  </Text>
                 </View>
               </TouchableOpacity>
             ));
@@ -278,9 +286,9 @@ export default function ConversationsScreen() {
         {/* Direct Messages & Connected Players */}
         <View style={styles.sectionMargin}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Özel Mesajlar</Text>
+            <Text style={styles.sectionTitle}>{t('chat.directMessagesTitle')}</Text>
             <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
-              <Text style={styles.seeAllText}>Oyuncu Bul</Text>
+              <Text style={styles.seeAllText}>{t('chat.findPlayer')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -289,14 +297,14 @@ export default function ConversationsScreen() {
               <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
                 <ActivityIndicator size="small" color={theme.primary} />
                 <Text style={{ color: theme.textMuted, fontFamily: Fonts.body, fontSize: 12 }}>
-                  Sohbetler yükleniyor...
+                  {t('chat.loadingChats')}
                 </Text>
               </View>
             ) : conversations.length === 0 ? (
               <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
                 <MaterialIcons name="chat-bubble-outline" size={32} color={theme.surfaceContainerHighest} />
                 <Text style={{ color: theme.textMuted, fontFamily: Fonts.body, fontSize: 13, textAlign: 'center' }}>
-                  Henüz özel mesajınız yok. Arama ekranından bir oyuncu bulup mesajlaşabilirsiniz.
+                  {t('chat.noDirectMessages')}
                 </Text>
                 <TouchableOpacity 
                   style={{ 
@@ -314,11 +322,13 @@ export default function ConversationsScreen() {
                 >
                   <MaterialIcons name="person-search" size={16} color={theme.onPrimary || theme.background} />
                   <Text style={{ color: theme.onPrimary || theme.background, fontFamily: Fonts.headlineBold, fontSize: 12 }}>
-                    OYUNCU BUL
+                    {t('chat.findPlayerUpper')}
                   </Text>
                 </TouchableOpacity>
               </View>
-            ) : conversations.map((conv) => (
+            ) : conversations.map((conv) => {
+              const displayOtherName = conv.otherUserName || t('common.player');
+              return (
               <TouchableOpacity 
                 key={conv.id} 
                 style={styles.dmCard} 
@@ -327,8 +337,8 @@ export default function ConversationsScreen() {
                   pathname: '/chat-detail',
                   params: { 
                     conversationId: conv.id, 
-                    title: conv.otherUserName || 'Özel Sohbet',
-                    userName: conv.otherUserName || 'Oyuncu',
+                    title: conv.otherUserName || t('chat.directChatTitle'),
+                    userName: displayOtherName,
                     avatar: conv.avatar || '',
                     recipientId: conv.otherUid || '',
                   }
@@ -340,17 +350,18 @@ export default function ConversationsScreen() {
                 </View>
                 <View style={styles.dmInfoBordered}>
                   <View style={styles.chatHeader}>
-                    <Text style={styles.dmTitle} numberOfLines={1}>{conv.otherUserName || 'Oyuncu'}</Text>
+                    <Text style={styles.dmTitle} numberOfLines={1}>{displayOtherName}</Text>
                     <Text style={styles.dmTimeHighlight}>
                       {formatTimestamp(conv.lastMessageTime)}
                     </Text>
                   </View>
                   <Text style={styles.dmMessageBold} numberOfLines={1}>
-                    {conv.lastSenderId === user?.uid ? 'Siz: ' : ''}{conv.lastMessage || 'Mesaj başlatıldı.'}
+                    {conv.lastSenderId === user?.uid ? t('chat.youPrefix') : ''}{conv.lastMessage || t('chat.conversationStarted')}
                   </Text>
                 </View>
               </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         </View>
 
@@ -360,7 +371,7 @@ export default function ConversationsScreen() {
       <TouchableOpacity 
         style={styles.fabBtn} 
         onPress={() => router.push({ pathname: '/(tabs)/search', params: { tab: 'Oyuncu' } })}
-        accessibilityLabel="Yeni sohbet başlat"
+        accessibilityLabel={t('chat.startNewChatA11y')}
         accessibilityRole="button"
       >
         <MaterialIcons name="person-add" size={26} color={theme.onPrimary} />

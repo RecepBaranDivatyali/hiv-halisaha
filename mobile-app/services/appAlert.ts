@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import { t } from '@/i18n';
 
 export interface AppAlertButton {
   text: string;
@@ -55,7 +56,7 @@ function fallbackAlert(
   const normalizedButtons: AppAlertButton[] =
     Array.isArray(buttons) && buttons.length > 0
       ? buttons
-      : [{ text: 'Tamam', style: 'default' }];
+      : [{ text: t('common.ok'), style: 'default' }];
 
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const fullText = message ? `${title}\n\n${message}` : title;
@@ -109,7 +110,7 @@ export const appAlert = {
     const normalizedButtons: AppAlertButton[] =
       Array.isArray(buttons) && buttons.length > 0
         ? buttons
-        : [{ text: 'Tamam', style: 'default' }];
+        : [{ text: t('common.ok'), style: 'default' }];
 
     if (listeners.size === 0) {
       fallbackAlert(title, message, normalizedButtons, options);
@@ -149,12 +150,12 @@ export const appAlert = {
       message,
       [
         {
-          text: options?.cancelText || 'İptal',
+          text: options?.cancelText || t('common.cancel'),
           style: 'cancel',
           onPress: options?.onCancel,
         },
         {
-          text: options?.confirmText || 'Onayla',
+          text: options?.confirmText || t('common.confirm'),
           style: options?.destructive ? 'destructive' : 'default',
           onPress: onConfirm,
         },

@@ -5,6 +5,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { getLocaleTag } from '@/i18n';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService, MessageModel } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
@@ -13,6 +15,7 @@ import { pickParam, safeBack } from '@/utils/navigation';
 export default function ChatDetailScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t, translateDynamic } = useTranslation();
   const { user } = useAuth();
   const styles = useStyles(theme);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -30,7 +33,7 @@ export default function ChatDetailScreen() {
   const recipientIdParam = pickParam(params.recipientId);
   const titleParam = pickParam(params.title);
 
-  const otherUserName = userNameParam || titleParam || 'Sohbet';
+  const otherUserName = userNameParam || titleParam || t('chat.chatTitleFallback');
   const otherAvatar = avatarParam || 'https://lh3.googleusercontent.com/aida-public/AB6AXuD61ghtvJ5sJMQ7y3fD6Z_Ofd2S-DzwZ9il8dq6Fso8NMmg-Tkq63ki6TyBmTGKXf_ywAxfY8d0QQXSdPpDl6ppdLL89aww_eFnmBSi_-QELpMWokrZFoAKoHyiqaFQ566c3N-JvTKbu2r8ZTFl1P3T2VEJ8tn1uNe9kzEfLPmbOut5nd7pdEu76Bc4M5oqcDoKZ9p4rnuG4YBC1M4ICV9DM5_xplUAGZS-xailrob1N-XgNYCXmqen_ioHfxLib6k6uReyvMAKisex';
 
   const chatId = conversationIdParam || (recipientIdParam && user?.uid ? [user.uid, recipientIdParam].sort().join('_') : '');
@@ -75,7 +78,7 @@ export default function ChatDetailScreen() {
   const handleSend = async () => {
     if (!inputText.trim() || isSending) return;
     if (!chatId || !user?.uid) {
-      appAlert.alert('Hata', 'Aktif bir sohbet kanalı veya kullanıcı oturumu bulunamadı.');
+      appAlert.alert(t('common.error'), t('chat.noActiveChannelError'));
       return;
     }
     const textToSend = inputText.trim().slice(0, 1000);
@@ -85,7 +88,7 @@ export default function ChatDetailScreen() {
     try {
       await dbService.sendMessage(chatId, {
         senderId: user.uid,
-        senderName: user?.name || 'Oyuncu',
+        senderName: user?.name || t('common.player'),
         senderAvatar: user?.avatar || '',
         text: textToSend
       });
@@ -95,7 +98,7 @@ export default function ChatDetailScreen() {
     } catch (e) {
       console.log('Mesaj gönderme hatası:', e);
       setInputText(textToSend);
-      appAlert.alert('Hata', 'Mesaj gönderilemedi.');
+      appAlert.alert(t('common.error'), t('chat.sendError'));
     } finally {
       setIsSending(false);
     }
@@ -106,7 +109,7 @@ export default function ChatDetailScreen() {
     try {
       const date = typeof timeVal?.toDate === 'function' ? timeVal.toDate() : new Date(timeVal);
       if (isNaN(date.getTime())) return '';
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleTimeString(getLocaleTag(), { hour: '2-digit', minute: '2-digit' });
     } catch {
       return '';
     }
@@ -122,7 +125,7 @@ export default function ChatDetailScreen() {
         {/* TopAppBar */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <TouchableOpacity style={styles.iconBtnHover} onPress={() => safeBack(router, '/conversations')} accessibilityLabel="Geri" accessibilityRole="button">
+            <TouchableOpacity style={styles.iconBtnHover} onPress={() => safeBack(router, '/conversations')} accessibilityLabel={t('chat.backA11y')} accessibilityRole="button">
               <MaterialIcons name="arrow-back" size={24} color={theme.text} />
             </TouchableOpacity>
             <View style={styles.headerProfileInfo}>
@@ -131,12 +134,12 @@ export default function ChatDetailScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.headerTitle} numberOfLines={1}>{otherUserName}</Text>
-                <Text style={styles.headerSubtitle}>CANLI SOHBET</Text>
+                <Text style={styles.headerSubtitle}>{t('chat.liveChatBadge')}</Text>
               </View>
             </View>
           </View>
           <View style={styles.headerRight}>
-            <TouchableOpacity style={[styles.iconBtnHover, { backgroundColor: theme.surfaceContainerHighest, borderRadius: 8 }]} onPress={() => appAlert.alert('Arama', 'Sesli arama özelliği yakında eklenecektir.')} accessibilityLabel="Ara" accessibilityRole="button">
+            <TouchableOpacity style={[styles.iconBtnHover, { backgroundColor: theme.surfaceContainerHighest, borderRadius: 8 }]} onPress={() => appAlert.alert(t('chat.callTitle'), t('chat.callComingSoon'))} accessibilityLabel={t('chat.callA11y')} accessibilityRole="button">
               <MaterialIcons name="call" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -146,16 +149,16 @@ export default function ChatDetailScreen() {
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 }}>
             <MaterialIcons name="chat-bubble-outline" size={48} color={theme.textMuted} />
             <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 16, color: theme.text }}>
-              Sohbet Odası Bulunamadı
+              {t('chat.roomNotFoundTitle')}
             </Text>
             <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
-              Geçerli bir sohbet seçilmedi. Sohbet listesine dönüp bir konuşma seçebilirsiniz.
+              {t('chat.roomNotFoundDesc')}
             </Text>
             <TouchableOpacity
               style={{ marginTop: 8, backgroundColor: theme.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
               onPress={() => safeBack(router, '/conversations')}
             >
-              <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.onPrimary }}>SOHBETLERE DÖN</Text>
+              <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.onPrimary }}>{t('chat.backToConversations')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -169,7 +172,7 @@ export default function ChatDetailScreen() {
           {/* Date Indicator */}
           <View style={styles.dateIndicatorWrap}>
             <View style={styles.dateIndicator}>
-              <Text style={styles.dateIndicatorText}>CANLI MESAJLAR</Text>
+              <Text style={styles.dateIndicatorText}>{t('chat.liveMessagesBadge')}</Text>
             </View>
           </View>
 
@@ -177,21 +180,41 @@ export default function ChatDetailScreen() {
             <View style={{ alignItems: 'center', paddingVertical: 40, gap: 12 }}>
               <MaterialIcons name="chat-bubble-outline" size={48} color={theme.surfaceContainerHighest} />
               <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
-                Henüz mesaj yok. İlk mesajı siz gönderin!
+                {t('chat.noMessagesYet')}
               </Text>
             </View>
           )}
 
           {/* Messages */}
           {messages.map((item) => {
+            const isSystem = item.type === 'system' || item.senderId === 'system';
+            const displayText = item.i18nKey
+              ? translateDynamic(item.i18nKey, item.i18nParams, item.text)
+              : item.text;
+
+            if (isSystem) {
+              return (
+                <View key={item.id} style={styles.systemMsgWrap}>
+                  <View style={styles.systemMsgBubble}>
+                    <Text style={styles.systemMsgText}>{displayText}</Text>
+                  </View>
+                </View>
+              );
+            }
+
             const isSelf = item.senderId === user?.uid;
+            const senderDisplayName =
+              item.senderName === 'Sistem' || item.senderName === 'System'
+                ? t('common.system')
+                : item.senderName;
+
             return (
               <View key={item.id}>
                 {!isSelf ? (
                   <View style={styles.msgLeftWrap}>
-                    <Text style={styles.msgSenderName}>{item.senderName}</Text>
+                    <Text style={styles.msgSenderName}>{senderDisplayName}</Text>
                     <View style={styles.msgLeftBubble}>
-                      <Text style={styles.msgLeftText}>{item.text}</Text>
+                      <Text style={styles.msgLeftText}>{displayText}</Text>
                     </View>
                     <Text style={styles.msgTime}>
                       {formatMsgTime(item.createdAt)}
@@ -200,7 +223,7 @@ export default function ChatDetailScreen() {
                 ) : (
                   <View style={styles.msgRightWrap}>
                     <View style={styles.msgRightBubble}>
-                      <Text style={styles.msgRightText}>{item.text}</Text>
+                      <Text style={styles.msgRightText}>{displayText}</Text>
                     </View>
                     <View style={styles.msgRightMeta}>
                       <Text style={styles.msgTime}>
@@ -219,7 +242,7 @@ export default function ChatDetailScreen() {
         <View style={styles.inputBar}>
           <TextInput
             style={styles.textInput}
-            placeholder="Mesajınızı yazın..."
+            placeholder={t('chat.messagePlaceholder')}
             placeholderTextColor={theme.textMuted}
             value={inputText}
             onChangeText={setInputText}
@@ -230,7 +253,7 @@ export default function ChatDetailScreen() {
             style={[styles.sendBtn, (!inputText.trim() || isSending) && { opacity: 0.5 }]} 
             onPress={handleSend}
             disabled={!inputText.trim() || isSending}
-            accessibilityLabel="Gönder"
+            accessibilityLabel={t('chat.sendA11y')}
             accessibilityRole="button"
           >
             <MaterialIcons name="send" size={20} color={theme.onPrimary} />
@@ -319,6 +342,26 @@ const useStyles = (theme: any) => StyleSheet.create({
     fontFamily: Fonts.headlineBold,
     fontSize: 10,
     color: theme.textMuted
+  },
+  systemMsgWrap: {
+    alignItems: 'center',
+    marginVertical: 4,
+  },
+  systemMsgBubble: {
+    backgroundColor: `${theme.primary}15`,
+    borderWidth: 1,
+    borderColor: `${theme.primary}30`,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    maxWidth: '90%',
+  },
+  systemMsgText: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: theme.text,
+    textAlign: 'center',
+    lineHeight: 18,
   },
   msgLeftWrap: {
     alignSelf: 'flex-start',

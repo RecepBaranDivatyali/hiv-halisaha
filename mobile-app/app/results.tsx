@@ -11,9 +11,43 @@ import { dbService } from '@/services/dbService';
 import { Skeleton } from '@/components/Skeleton';
 import { PlayerProfileModal, PlayerProfileData } from '@/components/PlayerProfileModal';
 import { pickParam, safeBack } from '@/utils/navigation';
+import { useTranslation } from '@/context/LanguageContext';
+import {
+  translatePosition,
+  formatMatchDateDisplay,
+  formatLocaleNumber,
+} from '@/i18n';
+
+type NormalizedSearchTab = 'match' | 'player' | 'opponent';
+
+function normalizeSearchTab(raw?: string): NormalizedSearchTab {
+  const val = (raw || '').trim().toLowerCase();
+  if (val === 'match' || val === 'maç' || val === 'mac') return 'match';
+  if (val === 'opponent' || val === 'rakip') return 'opponent';
+  return 'player';
+}
+
+function isAllFilterToken(raw?: string): boolean {
+  if (!raw) return true;
+  const norm = raw.trim().toLocaleLowerCase('tr-TR');
+  return [
+    'all',
+    'tümü',
+    'tumu',
+    'any',
+    'fark etmez',
+    'tüm ilçeler',
+    'tum ilceler',
+    'all districts',
+    'tüm sahalar',
+    'tum sahalar',
+    'all pitches',
+  ].includes(norm);
+}
 
 export default function ResultsScreen() {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -31,21 +65,43 @@ export default function ResultsScreen() {
     minRating?: string;
     maxRating?: string;
   }>();
-  const searchTab = pickParam(params.tab) || 'Oyuncu';
+  const searchTab = normalizeSearchTab(pickParam(params.tab));
   const posParam = pickParam(params.pos);
-  const cityParam = pickParam(params.city);
-  const districtParam = pickParam(params.district);
+  const rawCityParam = pickParam(params.city);
+  const cityParam = isAllFilterToken(rawCityParam) ? undefined : rawCityParam;
+  const rawDistrictParam = pickParam(params.district);
+  const districtParam = isAllFilterToken(rawDistrictParam) ? 'all' : rawDistrictParam;
   const levelParam = pickParam(params.level);
   const difficultyParam = pickParam(params.difficulty);
   const modeParam = pickParam(params.mode);
-  const arenaParam = pickParam(params.arena);
-  const timeFrameParam = pickParam(params.timeFrame);
+  const rawArenaParam = pickParam(params.arena);
+  const arenaParam = isAllFilterToken(rawArenaParam) ? undefined : rawArenaParam;
+  const rawTimeFrameParam = pickParam(params.timeFrame);
+  const timeFrameParam = isAllFilterToken(rawTimeFrameParam) ? undefined : rawTimeFrameParam;
   const reservationStatusParam = pickParam(params.reservationStatus);
   const playerStatusParam = pickParam(params.playerStatus);
   const minRatingParam = pickParam(params.minRating);
   const maxRatingParam = pickParam(params.maxRating);
 
-  const posName = posParam ? `(${posParam})` : '';
+  const posName = posParam ? `(${translatePosition(posParam)})` : '';
+
+  const formatTimeFrameSummary = (raw?: string): string => {
+    if (!raw || isAllFilterToken(raw)) return '';
+    return raw
+      .split(',')
+      .map((token) => token.trim())
+      .filter((token) => Boolean(token) && !isAllFilterToken(token))
+      .map((token) => {
+        const low = token.toLocaleLowerCase('tr-TR');
+        if (low === 'today' || low === 'bugün' || low === 'bugun') return t('common.today');
+        if (low === 'tomorrow' || low === 'yarın' || low === 'yarin') return t('common.tomorrow');
+        if (low === 'weekend' || low === 'hafta sonu' || low === 'bu hafta sonu' || low === 'haftasonu') {
+          return t('common.thisWeekend');
+        }
+        return formatMatchDateDisplay(token);
+      })
+      .join(', ');
+  };
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -62,7 +118,7 @@ export default function ResultsScreen() {
     try {
       const parsedMin = minRatingParam !== undefined ? parseFloat(minRatingParam) : NaN;
       const parsedMax = maxRatingParam !== undefined ? parseFloat(maxRatingParam) : NaN;
-      if (searchTab === 'Oyuncu') {
+      if (searchTab === 'player') {
         const list = await dbService.searchPlayers({
           city: cityParam,
           district: districtParam,
@@ -74,7 +130,7 @@ export default function ResultsScreen() {
           timeFrame: timeFrameParam,
         });
         setPlayers(list);
-      } else if (searchTab === 'Maç') {
+      } else if (searchTab === 'match') {
         const list = await dbService.searchMatches({
           city: cityParam,
           district: districtParam,
@@ -86,7 +142,7 @@ export default function ResultsScreen() {
           hasReservation: reservationStatusParam as any,
         });
         setMatches(list);
-      } else if (searchTab === 'Rakip') {
+      } else if (searchTab === 'opponent') {
         const list = await dbService.getClubs({
           city: cityParam,
           district: districtParam,
@@ -98,11 +154,11 @@ export default function ResultsScreen() {
       }
     } catch (e) {
       console.log('Arama sonuçları getirme hatası:', e);
-      setError('Arama sonuçları yüklenirken bir bağlantı hatası oluştu.');
+      setError(t('results.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [searchTab, cityParam, districtParam, posParam, levelParam, minRatingParam, maxRatingParam, modeParam, difficultyParam, arenaParam, timeFrameParam, reservationStatusParam, playerStatusParam]);
+  }, [searchTab, cityParam, districtParam, posParam, levelParam, minRatingParam, maxRatingParam, modeParam, difficultyParam, arenaParam, timeFrameParam, reservationStatusParam, playerStatusParam, t]);
 
   useEffect(() => {
     fetchResults();
@@ -114,26 +170,31 @@ export default function ResultsScreen() {
     setRefreshing(false);
   };
 
-  const tabTitle = searchTab === 'Rakip' ? 'RAKİPLER' : searchTab === 'Oyuncu' ? 'OYUNCULAR' : 'MAÇLAR';
-  const resultsCount = searchTab === 'Oyuncu' ? players.length : searchTab === 'Rakip' ? opponents.length : matches.length;
+  const tabTitle = searchTab === 'opponent'
+    ? t('results.tab.opponents')
+    : searchTab === 'player'
+      ? t('results.tab.players')
+      : t('results.tab.matches');
+  const resultsCount = searchTab === 'player' ? players.length : searchTab === 'opponent' ? opponents.length : matches.length;
+  const timeFrameSummary = formatTimeFrameSummary(timeFrameParam);
 
   return (
     <SafeAreaView style={styles.container}>
       {/* TopAppBar */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.iconBtnHover} onPress={() => safeBack(router, '/(tabs)/search')} accessibilityLabel="Geri" accessibilityRole="button">
+          <TouchableOpacity style={styles.iconBtnHover} onPress={() => safeBack(router, '/(tabs)/search')} accessibilityLabel={t('results.a11y.back')} accessibilityRole="button">
             <MaterialIcons name="arrow-back" size={24} color={theme.primary} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Arama Sonuçları</Text>
+          <Text style={styles.headerTitle}>{t('results.title')}</Text>
         </View>
-        <TouchableOpacity style={styles.iconBtnHover} onPress={onRefresh} accessibilityLabel="Yenile" accessibilityRole="button">
+        <TouchableOpacity style={styles.iconBtnHover} onPress={onRefresh} accessibilityLabel={t('results.a11y.refresh')} accessibilityRole="button">
           <MaterialIcons name="refresh" size={24} color={theme.primary} />
         </TouchableOpacity>
       </View>
 
       <FlatList
-        data={loading || error ? [] : searchTab === 'Oyuncu' ? players : searchTab === 'Rakip' ? opponents : matches}
+        data={loading || error ? [] : searchTab === 'player' ? players : searchTab === 'opponent' ? opponents : matches}
         keyExtractor={(item, index) => item.id || item.uid || String(index)}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -141,10 +202,16 @@ export default function ResultsScreen() {
         ListHeaderComponent={
           <View style={[styles.statusBox, { marginBottom: 12 }]}>
             <Text style={styles.statusTitle}>
-              EŞLEŞEN <Text style={{ color: theme.primary }}>{tabTitle} {posName}</Text>
+              {t('results.matchingPrefix')} <Text style={{ color: theme.primary }}>{tabTitle} {posName}</Text>
             </Text>
             <Text style={styles.statusDesc}>
-              {loading ? 'Aranıyor...' : `${resultsCount} Sonuç Bulundu (${cityParam || 'Tüm Şehirler'}${timeFrameParam ? ` • ${timeFrameParam}` : ''})`}
+              {loading
+                ? t('results.searching')
+                : t('results.countSummary', {
+                    count: formatLocaleNumber(resultsCount),
+                    city: cityParam || t('results.allCities'),
+                    timeFrame: timeFrameSummary ? ` • ${timeFrameSummary}` : '',
+                  })}
             </Text>
           </View>
         }
@@ -172,17 +239,17 @@ export default function ResultsScreen() {
                 onPress={fetchResults}
                 style={{ backgroundColor: theme.primary, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 10, marginTop: 8 }}
               >
-                <Text style={{ fontFamily: Fonts.headlineBold, color: theme.onPrimary, fontSize: 14 }}>TEKRAR DENE</Text>
+                <Text style={{ fontFamily: Fonts.headlineBold, color: theme.onPrimary, fontSize: 14 }}>{t('results.retry')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
             <View style={{ alignItems: 'center', paddingVertical: 60, gap: 16 }}>
               <MaterialIcons name="search-off" size={64} color={theme.surfaceContainerHighest} />
               <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 18, color: theme.textMuted, textAlign: 'center' }}>
-                Kriterlere uygun sonuç bulunamadı
+                {t('results.emptyTitle')}
               </Text>
               <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
-                Farklı şehir veya pozisyon filtreleri deneyebilirsiniz.
+                {t('results.emptySub')}
               </Text>
               <TouchableOpacity
                 style={{
@@ -199,14 +266,14 @@ export default function ResultsScreen() {
               >
                 <MaterialIcons name="tune" size={16} color={theme.background} />
                 <Text style={{ fontFamily: Fonts.headlineBold, color: theme.background, fontSize: 13 }}>
-                  FİLTRELERİ DEĞİŞTİR
+                  {t('results.changeFilters')}
                 </Text>
               </TouchableOpacity>
             </View>
           )
         }
         renderItem={({ item, index: idx }) => {
-          if (searchTab === 'Oyuncu') {
+          if (searchTab === 'player') {
             const player = item;
             const numericRating = Number(player.rating);
             const displayRating = Number.isFinite(numericRating) && numericRating > 0 ? numericRating.toFixed(1) : '5.0';
@@ -226,11 +293,13 @@ export default function ResultsScreen() {
                       {player.isLookingForMatch && (
                         <View style={styles.lookingMiniBadge}>
                           <View style={styles.greenDot} />
-                          <Text style={styles.lookingMiniBadgeText}>Maç Arıyor</Text>
+                          <Text style={styles.lookingMiniBadgeText}>{t('results.lookingForMatch')}</Text>
                         </View>
                       )}
                     </View>
-                    <Text style={styles.playerPos}>{player.position || 'Oyuncu'} • {player.city || 'Belirtilmedi'}{player.district ? ` / ${player.district}` : ''}</Text>
+                    <Text style={styles.playerPos}>
+                      {translatePosition(player.position) || t('common.player')} • {player.city || t('results.unspecified')}{player.district ? ` / ${player.district}` : ''}
+                    </Text>
                     {player.isLookingForMatch && player.availableNote ? (
                       <Text style={styles.playerAvailableNote} numberOfLines={1}>{`💬 "${player.availableNote}"`}</Text>
                     ) : null}
@@ -244,7 +313,7 @@ export default function ResultsScreen() {
             );
           }
           
-          if (searchTab === 'Rakip') {
+          if (searchTab === 'opponent') {
             const opp = item;
             return (
               <Animated.View entering={FadeInRight.delay(Math.min(idx, 6) * 50).springify()}>
@@ -258,29 +327,35 @@ export default function ResultsScreen() {
                       {opp.hasReservation ? (
                         <View style={styles.reservedBadge}>
                           <MaterialIcons name="verified" size={11} color="#22c55e" />
-                          <Text style={styles.reservedBadgeText}>Sahası Hazır</Text>
+                          <Text style={styles.reservedBadgeText}>{t('results.pitchReady')}</Text>
                         </View>
                       ) : (
                         <View style={styles.noResBadge}>
                           <MaterialIcons name="location-searching" size={11} color="#f59e0b" />
-                          <Text style={styles.noResBadgeText}>Saha Aranıyor</Text>
+                          <Text style={styles.noResBadgeText}>{t('results.pitchNeeded')}</Text>
                         </View>
                       )}
                     </View>
-                    <Text style={styles.playerPos}>Seviye: {opp.level ?? 1} • {opp.membersCount ?? 0} Üye • {opp.city || 'Belirtilmedi'}</Text>
+                    <Text style={styles.playerPos}>
+                      {t('results.clubMeta', {
+                        level: opp.level ?? 1,
+                        members: formatLocaleNumber(opp.membersCount ?? 0),
+                        city: opp.city || t('results.unspecified'),
+                      })}
+                    </Text>
                     {opp.reservationDetails ? (
-                      <Text style={styles.playerAvailableNote} numberOfLines={1}>🏟️ {opp.reservationDetails}</Text>
+                      <Text style={styles.playerAvailableNote} numberOfLines={1}>🏟️ {formatMatchDateDisplay(opp.reservationDetails)}</Text>
                     ) : null}
                   </View>
                   <View style={[styles.playerRatingBox, { backgroundColor: theme.surfaceContainerHighest }]}>
-                    <Text style={styles.playerRating}>{opp.points ?? 0} PK</Text>
+                    <Text style={styles.playerRating}>{formatLocaleNumber(opp.points ?? 0)} {t('results.pointsShort')}</Text>
                   </View>
                 </Bouncable>
               </Animated.View>
             );
           }
 
-          if (searchTab === 'Maç') {
+          if (searchTab === 'match') {
             const match = item;
             return (
               <Animated.View entering={FadeInRight.delay(Math.min(idx, 6) * 50).springify()}>
@@ -290,34 +365,36 @@ export default function ResultsScreen() {
                   </View>
                   <View style={styles.playerInfo}>
                     <Text style={styles.playerName}>{match.arena}</Text>
-                    <Text style={styles.playerPos}>{match.dateTime} • {match.mode}</Text>
+                    <Text style={styles.playerPos}>{formatMatchDateDisplay(match.dateTime)} • {match.mode}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                       {match.hasReservation ? (
                         <View style={styles.reservedBadge}>
                           <MaterialIcons name="verified" size={11} color="#22c55e" />
-                          <Text style={styles.reservedBadgeText}>✓ Rezerve (Saha Hazır)</Text>
+                          <Text style={styles.reservedBadgeText}>{t('results.reservedBadge')}</Text>
                         </View>
                       ) : match.isPitchFlexible ? (
                         <View style={styles.flexiblePitchBadge}>
                           <MaterialIcons name="location-searching" size={11} color="#f59e0b" />
-                          <Text style={styles.flexiblePitchBadgeText}>📍 Saha Aranıyor</Text>
+                          <Text style={styles.flexiblePitchBadgeText}>{t('results.flexiblePitchBadge')}</Text>
                         </View>
                       ) : (
                         <View style={styles.noResBadge}>
                           <MaterialIcons name="hourglass-empty" size={11} color="#f59e0b" />
-                          <Text style={styles.noResBadgeText}>⚠️ Rezervasyon Yok</Text>
+                          <Text style={styles.noResBadgeText}>{t('results.noReservationBadge')}</Text>
                         </View>
                       )}
                       {match.isTimeFlexible && (
                         <View style={styles.flexibleTimeBadge}>
                           <MaterialIcons name="schedule" size={11} color="#38bdf8" />
-                          <Text style={styles.flexibleTimeBadgeText}>⏳ Saat Esnek</Text>
+                          <Text style={styles.flexibleTimeBadgeText}>{t('results.flexibleTimeBadge')}</Text>
                         </View>
                       )}
                     </View>
                   </View>
                   <View style={[styles.playerRatingBox, { backgroundColor: theme.surfaceContainerHighest }]}>
-                    <Text style={styles.playerRating}>{match.joinedPlayersCount}/{match.totalRequiredPlayers}</Text>
+                    <Text style={styles.playerRating}>
+                      {formatLocaleNumber(match.joinedPlayersCount ?? 0)}/{formatLocaleNumber(match.totalRequiredPlayers ?? 0)}
+                    </Text>
                     <MaterialIcons name="group" size={12} color={theme.textMuted} />
                   </View>
                 </Bouncable>

@@ -5,6 +5,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { translateLevel, translatePosition } from '@/i18n';
 import { Bouncable } from '@/components/Bouncable';
 import { useAuth } from '@/hooks/use-auth';
 import { useImagePicker } from '@/hooks/use-image-picker';
@@ -78,6 +80,7 @@ const isValidTurkishIban = (formattedIban: string): boolean => {
 export default function EditProfileScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const { user, saveUser } = useAuth();
   const { promptPicker } = useImagePicker();
@@ -85,6 +88,7 @@ export default function EditProfileScreen() {
 
   const [name, setName] = useState(user?.name || '');
   const [position, setPosition] = useState(user?.position || 'Orta Saha');
+  const [level, setLevel] = useState(user?.level || 'Eğlence');
   const [city, setCity] = useState(() => {
     const raw = (user?.city || 'İstanbul').trim();
     const norm = normalizeTr(raw);
@@ -93,7 +97,7 @@ export default function EditProfileScreen() {
   });
   const [cityModalVisible, setCityModalVisible] = useState(false);
   const [citySearch, setCitySearch] = useState('');
-  const [bio, setBio] = useState(user?.bio || 'Futbol tutkunu, takım oyuncusu.');
+  const [bio, setBio] = useState(user?.bio || t('auth.defaultBio'));
   const [avatar, setAvatar] = useState(user?.avatar || '');
   const [iban, setIban] = useState(formatTurkishIban(user?.iban || ''));
   const [ibanName, setIbanName] = useState(user?.ibanName || user?.name || '');
@@ -116,7 +120,7 @@ export default function EditProfileScreen() {
         setAvatar(uri);
       }
     } catch {
-      appAlert.alert('Hata', 'Fotoğraf seçilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('editProfile.pickPhotoError'));
     }
   };
 
@@ -129,24 +133,24 @@ export default function EditProfileScreen() {
     const trimmedBankName = bankName.trim();
 
     if (!trimmedName) {
-      appAlert.alert('İsim Gerekli', 'Lütfen ad ve soyadınızı girin.');
+      appAlert.alert(t('editProfile.nameRequiredTitle'), t('editProfile.nameRequiredMsg'));
       return;
     }
     const cleanIban = iban.trim();
     if (cleanIban) {
       if (!isValidTurkishIban(cleanIban)) {
         appAlert.alert(
-          'Geçersiz IBAN',
-          'IBAN "TR" ile başlamalı ve toplam 26 karakter (TR + 24 rakam) olmalıdır.\nÖrn: TR00 0000 0000 0000 0000 0000 00'
+          t('editProfile.invalidIbanTitle'),
+          t('editProfile.invalidIbanMsg')
         );
         return;
       }
       if (!trimmedBankName) {
-        appAlert.alert('Banka Seçimi Gerekli', 'Lütfen IBAN hesabınızın ait olduğu bankayı listeden seçin.');
+        appAlert.alert(t('editProfile.bankRequiredTitle'), t('editProfile.bankRequiredMsg'));
         return;
       }
       if (!trimmedIbanName) {
-        appAlert.alert('Hesap Sahibi Gerekli', 'Lütfen IBAN hesabının ait olduğu ad ve soyadı girin.');
+        appAlert.alert(t('editProfile.ibanHolderRequiredTitle'), t('editProfile.ibanHolderRequiredMsg'));
         return;
       }
     }
@@ -156,6 +160,7 @@ export default function EditProfileScreen() {
       await saveUser({
         name: trimmedName,
         position,
+        level,
         city: trimmedCity,
         bio: trimmedBio,
         avatar,
@@ -204,15 +209,15 @@ export default function EditProfileScreen() {
       setToast({
         id: Date.now().toString(),
         type: 'success',
-        title: 'BAŞARILI',
-        message: 'Profil bilgileriniz kaydedildi.',
+        title: t('editProfile.saveSuccessTitle'),
+        message: t('editProfile.saveSuccessMsg'),
       });
       timeoutRef.current = setTimeout(() => {
         safeBack(router, '/(tabs)/profile');
       }, 1000);
     } catch (e) {
       console.log('Profil kaydetme hatası:', e);
-      appAlert.alert('Hata', 'Profil güncellenirken bir sorun oluştu. Lütfen bağlantınızı kontrol edip tekrar deneyin.');
+      appAlert.alert(t('common.error'), t('editProfile.saveErrorMsg'));
     } finally {
       setSaving(false);
     }
@@ -224,10 +229,10 @@ export default function EditProfileScreen() {
       
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => safeBack(router, '/(tabs)/profile')} accessibilityLabel="Geri" accessibilityRole="button">
+        <TouchableOpacity style={styles.backBtn} onPress={() => safeBack(router, '/(tabs)/profile')} accessibilityLabel={t('editProfile.backA11y')} accessibilityRole="button">
           <MaterialIcons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profili Düzenle</Text>
+        <Text style={styles.headerTitle}>{t('editProfile.headerTitle')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -243,7 +248,7 @@ export default function EditProfileScreen() {
               source={{ uri: avatar || user?.avatar || 'https://lh3.googleusercontent.com/aida-public/AB6AXuDmL5Hz5EJOWErh6AR8u9TjkJdGlp59VyudXCdt-0qrvris37DncsucN9d3WVAIfgM0woMTEEk-pP8Q5RGlqgm2JhZvt-QpZW6zMs29QUq1PnXZDgQhkS0v8jkJHRHGJRg114RpCo09yyL_w7PmiICIU-dlZ4qsb21WWDvr2QDUXk82sNqxgNK--BOb1nRROMskro5IlO--TYYeuXDPeznabVwYIaZ1BOChS3YuHQ98iMHna5Lv975P8F01HCX7lhZDzEKnS1YIpUHG' }} 
               style={styles.avatar} 
             />
-            <TouchableOpacity style={styles.editAvatarBtn} onPress={handlePickAvatar} accessibilityLabel="Fotoğraf Seç" accessibilityRole="button">
+            <TouchableOpacity style={styles.editAvatarBtn} onPress={handlePickAvatar} accessibilityLabel={t('editProfile.pickPhotoA11y')} accessibilityRole="button">
               <MaterialIcons name="photo-camera" size={20} color={theme.onPrimary} />
             </TouchableOpacity>
           </View>
@@ -251,17 +256,17 @@ export default function EditProfileScreen() {
 
         {/* Form */}
         <View style={styles.formGroup}>
-          <Text style={styles.label}>KULLANICI ADI</Text>
+          <Text style={styles.label}>{t('editProfile.nameLabel')}</Text>
           <CustomInput
             icon="person"
             value={name}
             onChangeText={setName}
-            placeholder="Adınız Soyadınız"
+            placeholder={t('editProfile.namePlaceholder')}
           />
         </View>
 
         <View style={styles.formGroup}>
-          <Text style={styles.label}>MEVKİ</Text>
+          <Text style={styles.label}>{t('editProfile.positionLabel')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {['Kaleci', 'Defans', 'Orta Saha', 'Forvet'].map((pos) => {
               const isSelected = normalizeTr(position) === normalizeTr(pos);
@@ -285,7 +290,7 @@ export default function EditProfileScreen() {
                       color: isSelected ? theme.onPrimary : theme.text,
                     }}
                   >
-                    {pos}
+                    {translatePosition(pos)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -294,7 +299,40 @@ export default function EditProfileScreen() {
         </View>
 
         <View style={styles.formGroup}>
-          <Text style={styles.label}>ŞEHİR</Text>
+          <Text style={styles.label}>{t('editProfile.levelLabel')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {['Eğlence', 'Orta', 'Rekabetçi', 'Profesyonel'].map((lvl) => {
+              const isSelected = normalizeTr(level) === normalizeTr(lvl);
+              return (
+                <TouchableOpacity
+                  key={lvl}
+                  onPress={() => setLevel(lvl)}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                    backgroundColor: isSelected ? theme.primary : theme.surfaceContainerHigh,
+                    borderWidth: 1,
+                    borderColor: isSelected ? theme.primary : theme.border,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: Fonts.headlineBold,
+                      fontSize: 12,
+                      color: isSelected ? theme.onPrimary : theme.text,
+                    }}
+                  >
+                    {translateLevel(lvl)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>{t('editProfile.cityLabel')}</Text>
           <TouchableOpacity
             style={styles.selectorBtn}
             onPress={() => {
@@ -306,7 +344,7 @@ export default function EditProfileScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
               <MaterialIcons name="location-city" size={20} color={city ? theme.primary : theme.textMuted} />
               <Text style={[styles.selectorBtnText, !city && { color: theme.textMuted }]} numberOfLines={1}>
-                {city || 'Şehir Seçiniz (81 İl)...'}
+                {city || t('editProfile.citySelectPlaceholder')}
               </Text>
             </View>
             <MaterialIcons name="arrow-drop-down" size={24} color={theme.textMuted} />
@@ -343,12 +381,12 @@ export default function EditProfileScreen() {
         </View>
 
         <View style={styles.formGroup}>
-          <Text style={styles.label}>HAKKINDA (BIO)</Text>
+          <Text style={styles.label}>{t('editProfile.bioLabel')}</Text>
           <CustomInput
             icon="info-outline"
             value={bio}
             onChangeText={setBio}
-            placeholder="Kısa biyografi..."
+            placeholder={t('editProfile.bioPlaceholder')}
             multiline
           />
         </View>
@@ -358,15 +396,15 @@ export default function EditProfileScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <MaterialIcons name="account-balance" size={20} color={theme.primary} />
             <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.text }}>
-              KAPTAN IBAN BİLGİLERİ (OPSİYONEL)
+              {t('editProfile.ibanSectionTitle')}
             </Text>
           </View>
           <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.textMuted, lineHeight: 15 }}>
-            Maç kurduğunuzda oyuncuların FAST ile maç ücretini gönderebilmesi için IBAN bilgilerinizi kaydedebilirsiniz.
+            {t('editProfile.ibanSectionDesc')}
           </Text>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>BANKA ADI</Text>
+            <Text style={styles.label}>{t('editProfile.bankLabel')}</Text>
             <TouchableOpacity 
               style={styles.selectorBtn} 
               onPress={() => {
@@ -378,7 +416,7 @@ export default function EditProfileScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                 <MaterialIcons name="account-balance" size={20} color={bankName ? theme.primary : theme.textMuted} />
                 <Text style={[styles.selectorBtnText, !bankName && { color: theme.textMuted }]} numberOfLines={1}>
-                  {bankName || 'Banka Seçiniz...'}
+                  {bankName === 'Diğer' ? t('editProfile.bankOther') : (bankName || t('editProfile.bankPlaceholder'))}
                 </Text>
               </View>
               <MaterialIcons name="arrow-drop-down" size={24} color={theme.textMuted} />
@@ -386,28 +424,28 @@ export default function EditProfileScreen() {
           </View>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>HESAP SAHİBİ (AD SOYAD)</Text>
+            <Text style={styles.label}>{t('editProfile.ibanHolderLabel')}</Text>
             <CustomInput
               icon="badge"
               value={ibanName}
               onChangeText={setIbanName}
-              placeholder="Örn: Ahmet Yılmaz"
+              placeholder={t('editProfile.ibanHolderPlaceholder')}
             />
           </View>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>IBAN NUMARASI</Text>
+            <Text style={styles.label}>{t('editProfile.ibanNumberLabel')}</Text>
             <CustomInput
               icon="credit-card"
               value={iban}
-              onChangeText={(t) => setIban(formatTurkishIban(t))}
+              onChangeText={(val) => setIban(formatTurkishIban(val))}
               placeholder="TR00 0000 0000 0000 0000 0000 00"
               autoCapitalize="characters"
               maxLength={32}
             />
             {Boolean(iban.trim()) && !isValidTurkishIban(iban) && (
               <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.error, marginTop: 2 }}>
-                ⚠️ IBAN 26 hane olmalıdır ({iban.replace(/\s+/g, '').length}/26)
+                {t('editProfile.ibanLengthError', { count: iban.replace(/\s+/g, '').length })}
               </Text>
             )}
           </View>
@@ -417,7 +455,7 @@ export default function EditProfileScreen() {
 
       <View style={styles.footer}>
         <Bouncable style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
-          <Text style={styles.saveBtnText}>{saving ? 'KAYDEDİLİYOR...' : 'KAYDET'}</Text>
+          <Text style={styles.saveBtnText}>{saving ? t('editProfile.savingBtn') : t('editProfile.saveBtn')}</Text>
         </Bouncable>
       </View>
       </KeyboardAvoidingView>
@@ -435,7 +473,7 @@ export default function EditProfileScreen() {
             <View style={styles.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <MaterialIcons name="location-city" size={22} color={theme.primary} />
-                <Text style={styles.modalTitle}>ŞEHİR SEÇİNİZ (81 İL)</Text>
+                <Text style={styles.modalTitle}>{t('editProfile.cityModalTitle')}</Text>
               </View>
               <TouchableOpacity onPress={() => setCityModalVisible(false)} style={styles.closeBtn}>
                 <MaterialIcons name="close" size={22} color={theme.text} />
@@ -446,7 +484,7 @@ export default function EditProfileScreen() {
               <MaterialIcons name="search" size={20} color={theme.textMuted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Şehir ara..."
+                placeholder={t('editProfile.citySearchPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 value={citySearch}
                 onChangeText={setCitySearch}
@@ -459,9 +497,16 @@ export default function EditProfileScreen() {
             </View>
 
             <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false}>
-              {TURKISH_CITIES
-                .filter(c => normalizeTr(c).includes(normalizeTr(citySearch.trim())))
-                .map((c) => {
+              {(() => {
+                const filteredCities = TURKISH_CITIES.filter(c => normalizeTr(c).includes(normalizeTr(citySearch.trim())));
+                if (filteredCities.length === 0) {
+                  return (
+                    <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center', paddingVertical: 20 }}>
+                      {t('editProfile.cityNoMatch')}
+                    </Text>
+                  );
+                }
+                return filteredCities.map((c) => {
                   const isSelected = normalizeTr(city) === normalizeTr(c);
                   return (
                     <TouchableOpacity
@@ -485,7 +530,8 @@ export default function EditProfileScreen() {
                       )}
                     </TouchableOpacity>
                   );
-                })}
+                });
+              })()}
             </ScrollView>
           </View>
         </View>
@@ -504,7 +550,7 @@ export default function EditProfileScreen() {
             <View style={styles.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <MaterialIcons name="account-balance" size={22} color={theme.primary} />
-                <Text style={styles.modalTitle}>BANKA SEÇİNİZ</Text>
+                <Text style={styles.modalTitle}>{t('editProfile.bankModalTitle')}</Text>
               </View>
               <TouchableOpacity onPress={() => setBankModalVisible(false)} style={styles.closeBtn}>
                 <MaterialIcons name="close" size={22} color={theme.text} />
@@ -515,7 +561,7 @@ export default function EditProfileScreen() {
               <MaterialIcons name="search" size={20} color={theme.textMuted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Banka ara..."
+                placeholder={t('editProfile.bankSearchPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 value={bankSearch}
                 onChangeText={setBankSearch}
@@ -528,10 +574,22 @@ export default function EditProfileScreen() {
             </View>
 
             <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false}>
-              {TURKISH_BANKS
-                .filter(b => normalizeTr(b).includes(normalizeTr(bankSearch.trim())))
-                .map((bank) => {
+              {(() => {
+                const searchTerm = normalizeTr(bankSearch.trim());
+                const filteredBanks = TURKISH_BANKS.filter((b) => {
+                  const displayLabel = b === 'Diğer' ? t('editProfile.bankOther') : b;
+                  return normalizeTr(b).includes(searchTerm) || normalizeTr(displayLabel).includes(searchTerm);
+                });
+                if (filteredBanks.length === 0) {
+                  return (
+                    <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center', paddingVertical: 20 }}>
+                      {t('editProfile.bankNoMatch')}
+                    </Text>
+                  );
+                }
+                return filteredBanks.map((bank) => {
                   const isSelected = bankName === bank;
+                  const displayLabel = bank === 'Diğer' ? t('editProfile.bankOther') : bank;
                   return (
                     <TouchableOpacity
                       key={bank}
@@ -547,14 +605,15 @@ export default function EditProfileScreen() {
                         color={isSelected ? theme.primary : theme.textMuted} 
                       />
                       <Text style={[styles.bankItemText, isSelected && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                        {bank}
+                        {displayLabel}
                       </Text>
                       {isSelected && (
                         <MaterialIcons name="check" size={20} color={theme.primary} />
                       )}
                     </TouchableOpacity>
                   );
-                })}
+                });
+              })()}
             </ScrollView>
           </View>
         </View>

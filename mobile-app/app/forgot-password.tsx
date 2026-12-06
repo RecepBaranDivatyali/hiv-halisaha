@@ -5,17 +5,19 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
 import { useAuth } from '@/hooks/use-auth';
 import { Bouncable } from '@/components/Bouncable';
 import { CustomInput } from '@/components/CustomInput';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { authService, getTurkishAuthErrorMessage } from '@/services/authService';
+import { authService, getAuthErrorMessage } from '@/services/authService';
 import { appAlert } from '@/services/appAlert';
 import { safeBack } from '@/utils/navigation';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const styles = useStyles(theme);
   const [email, setEmail] = useState(user?.isLoggedIn && user?.email ? user.email : '');
@@ -39,11 +41,11 @@ export default function ForgotPasswordScreen() {
     const cleanEmail = email.trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!cleanEmail) {
-      setEmailError('E-posta adresi boş bırakılamaz.');
+      setEmailError(t('forgotPassword.emailRequired'));
       return;
     }
     if (!emailRegex.test(cleanEmail)) {
-      setEmailError('Lütfen geçerli bir e-posta adresi girin.');
+      setEmailError(t('forgotPassword.emailInvalid'));
       return;
     }
     setEmailError('');
@@ -53,9 +55,9 @@ export default function ForgotPasswordScreen() {
       setSentEmail(cleanEmail);
       setSubmitted(true);
     } catch (e: any) {
-      const errMsg = getTurkishAuthErrorMessage(e);
+      const errMsg = getAuthErrorMessage(e);
       setRequestError(errMsg);
-      appAlert.alert('Hata', errMsg);
+      appAlert.alert(t('common.error'), errMsg);
     } finally {
       setLoading(false);
     }
@@ -78,7 +80,7 @@ export default function ForgotPasswordScreen() {
             <TouchableOpacity 
               style={styles.backBtn} 
               onPress={handleGoBack} 
-              accessibilityLabel={user.isLoggedIn ? 'Geri Dön' : 'Girişe Dön'} 
+              accessibilityLabel={user.isLoggedIn ? t('forgotPassword.backA11y') : t('forgotPassword.backToLoginA11y')} 
               accessibilityRole="button"
             >
               <MaterialIcons name="arrow-back" size={24} color={theme.text} />
@@ -96,12 +98,12 @@ export default function ForgotPasswordScreen() {
 
             <Animated.View entering={FadeInDown.delay(200).springify()}>
               <Text style={styles.title}>
-                {submitted ? 'E-posta Gönderildi' : 'Şifremi Unuttum'}
+                {submitted ? t('forgotPassword.sentTitle') : t('forgotPassword.title')}
               </Text>
               <Text style={styles.subtitle}>
                 {submitted 
-                  ? `${sentEmail} adresine şifre sıfırlama bağlantısı gönderildi. Lütfen gelen kutunuzu ve spam klasörünüzü kontrol edin.`
-                  : 'Endişelenmeyin! E-posta adresinizi girin, size şifrenizi sıfırlamanız için bir bağlantı gönderelim.'}
+                  ? t('forgotPassword.sentSubtitle', { email: sentEmail })
+                  : t('forgotPassword.subtitle')}
               </Text>
             </Animated.View>
 
@@ -116,7 +118,7 @@ export default function ForgotPasswordScreen() {
               <Animated.View entering={FadeInDown.delay(300).springify()} style={styles.form}>
                 <CustomInput
                   icon="email"
-                  placeholder="E-posta Adresiniz"
+                  placeholder={t('forgotPassword.emailPlaceholder')}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -135,12 +137,12 @@ export default function ForgotPasswordScreen() {
                   onPress={handleSubmit} 
                   disabled={loading}
                   accessibilityRole="button"
-                  accessibilityLabel="Bağlantı Gönder"
+                  accessibilityLabel={t('forgotPassword.sendA11y')}
                 >
                   {loading && (
                     <ActivityIndicator size="small" color={theme.onPrimary} style={{ marginRight: 8 }} />
                   )}
-                  <Text style={styles.submitBtnText}>{loading ? 'GÖNDERİLİYOR...' : 'BAĞLANTI GÖNDER'}</Text>
+                  <Text style={styles.submitBtnText}>{loading ? t('forgotPassword.sendingBtn') : t('forgotPassword.sendBtn')}</Text>
                 </Bouncable>
               </Animated.View>
             ) : (
@@ -149,10 +151,10 @@ export default function ForgotPasswordScreen() {
                   style={styles.submitBtn} 
                   onPress={handleGoBack}
                   accessibilityRole="button"
-                  accessibilityLabel={user.isLoggedIn ? 'Ayarlara Dön' : 'Giriş Ekranına Dön'}
+                  accessibilityLabel={user.isLoggedIn ? t('forgotPassword.backToSettingsA11y') : t('forgotPassword.backToLoginA11y')}
                 >
                   <Text style={styles.submitBtnText}>
-                    {user.isLoggedIn ? 'AYARLARA DÖN' : 'GİRİŞ EKRANINA DÖN'}
+                    {user.isLoggedIn ? t('forgotPassword.backToSettings') : t('forgotPassword.backToLogin')}
                   </Text>
                 </Bouncable>
               </Animated.View>

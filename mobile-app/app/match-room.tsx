@@ -20,8 +20,44 @@ import { PITCH_DATABASE } from '@/config/pitches';
 import { parseTargetTimestamp, getMatchEndTimestamp, isMatchEnded } from '@/services/dateUtils';
 import { appAlert } from '@/services/appAlert';
 import { pickParam, safeBack } from '@/utils/navigation';
+import { useTranslation } from '@/context/LanguageContext';
+import {
+  formatMatchDateDisplay,
+  formatLocaleNumber,
+  translatePosition,
+  toLocaleUpper,
+  TranslationKey,
+} from '@/i18n';
 
 const normalizeTr = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
+
+const SLOT_ROLE_TRANSLATIONS: Record<string, TranslationKey> = {
+  'sol def': 'matchRoom.pos.leftDef',
+  'left def': 'matchRoom.pos.leftDef',
+  'left defender': 'matchRoom.pos.leftDef',
+  'sağ def': 'matchRoom.pos.rightDef',
+  'sag def': 'matchRoom.pos.rightDef',
+  'right def': 'matchRoom.pos.rightDef',
+  'right defender': 'matchRoom.pos.rightDef',
+  'sol forvet': 'matchRoom.pos.leftFwd',
+  'left fwd': 'matchRoom.pos.leftFwd',
+  'left forward': 'matchRoom.pos.leftFwd',
+  'sağ forvet': 'matchRoom.pos.rightFwd',
+  'sag forvet': 'matchRoom.pos.rightFwd',
+  'right fwd': 'matchRoom.pos.rightFwd',
+  'right forward': 'matchRoom.pos.rightFwd',
+  'forvet': 'position.fw',
+  'os_sol': 'position.lm',
+  'os_orta': 'position.cm',
+  'os_sag': 'position.rm',
+  'def_sol': 'matchRoom.pos.leftDef',
+  'def_stp': 'position.cb',
+  'def_sag': 'matchRoom.pos.rightDef',
+  'forvet_sol': 'matchRoom.pos.leftFwd',
+  'forvet_sag': 'matchRoom.pos.rightFwd',
+  'kaleci': 'position.gk',
+  'kaptan': 'common.captain',
+};
 
 interface PlayerPayment {
   slotKey: string;
@@ -36,18 +72,38 @@ interface PlayerPayment {
   isGk: boolean;
 }
 
-const JOIN_TERMS_LABELS = [
-  'Herkese Açık',
-  'İstekle Katılma',
-  'Davetle Katılma',
-  'Katılma Kapalı'
-];
+const JOIN_TERMS_KEYS = [
+  'matchRoom.joinTerms.open',
+  'matchRoom.joinTerms.request',
+  'matchRoom.joinTerms.invite',
+  'matchRoom.joinTerms.closed',
+] as const;
 
 export default function MatchRoomScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t, translateDynamic } = useTranslation();
   const styles = useStyles(theme);
+
+  const joinTermsLabels = React.useMemo(
+    () => JOIN_TERMS_KEYS.map((key) => t(key)),
+    [t]
+  );
+
+  const translateSlotRole = React.useCallback(
+    (role?: string | null): string => {
+      if (!role) return '';
+      const trimmed = role.trim();
+      if (!trimmed) return '';
+      const stripped = trimmed.replace(/^[AB]_/, '');
+      const normalized = normalizeTr(stripped);
+      const directKey = SLOT_ROLE_TRANSLATIONS[normalized];
+      if (directKey) return t(directKey);
+      return translatePosition(stripped);
+    },
+    [t]
+  );
   const params = useLocalSearchParams<{ matchId?: string | string[] }>();
   const matchIdParam = pickParam(params.matchId);
   const { matches, deleteMatch, reloadMatches } = useMatches();
@@ -77,7 +133,7 @@ export default function MatchRoomScreen() {
   const matchMode = activeMatch?.mode ?? '7v7';
   const matchDateTime = activeMatch?.dateTime ?? 'Bugün, 21:00';
   // Eğer saha veri tabanında bulunuyorsa sahanın gerçek şehri esastır (Örn: ODTÜ Halısaha her zaman Ankara'dır)
-  const matchCity = dbPitch?.city || activeMatch?.city || 'İstanbul';
+  const matchCity = dbPitch?.city || activeMatch?.city || t('common.defaultCity');
   const matchDistrict = dbPitch?.district || activeMatch?.district || '';
 
   const openVenueLocation = () => {
@@ -196,15 +252,21 @@ export default function MatchRoomScreen() {
         hasReservation: true,
         isPitchFlexible: false,
       });
+      const locationText = `${pitchDistrict ? pitchDistrict + ', ' : ''}${pitchCity}`;
       await dbService.sendMessage(`match_${activeMatchId}`, {
         senderId: 'system',
-        senderName: 'Sistem',
-        text: `🏟️ Maç sahası belirlendi: ${pitchName} (${pitchDistrict ? pitchDistrict + ', ' : ''}${pitchCity})`,
+        senderName: t('common.system'),
+        text: t('matchRoom.sys.pitchSelected', { pitchName, location: locationText }),
+        i18nKey: 'matchRoom.sys.pitchSelected',
+        i18nParams: { pitchName, location: locationText },
         type: 'system',
       });
-      appAlert.alert('Saha Belirlendi', `Maç sahası "${pitchName}" olarak belirlendi ve kadroya bildirildi.`);
+      appAlert.alert(
+        t('matchRoom.alert.pitchSelectedTitle'),
+        t('matchRoom.alert.pitchSelectedMsg', { pitchName })
+      );
     } catch {
-      appAlert.alert('Hata', 'Saha belirlenirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchRoom.alert.pitchSelectError'));
     }
   };
 
@@ -244,12 +306,20 @@ export default function MatchRoomScreen() {
       await dbService.updateTeamFormation(activeMatchId, activeTeam, newFormation);
       await dbService.sendMessage(`match_${activeMatchId}`, {
         senderId: currentUid || 'anon',
-        senderName: activeTeam === 'A' ? (activeMatch?.captainAName || 'A Kaptanı') : (activeMatch?.captainBName || 'B Kaptanı'),
-        text: `📋 [Diziliş]: ${activeTeam} Takımı formasyonunu ${newFormation} olarak güncelledi.`
+        senderName:
+          activeTeam === 'A'
+            ? (activeMatch?.captainAName || t('matchRoom.captainA'))
+            : (activeMatch?.captainBName || t('matchRoom.captainB')),
+        text: t('matchRoom.sys.formationUpdated', { team: activeTeam, formation: newFormation }),
+        i18nKey: 'matchRoom.sys.formationUpdated',
+        i18nParams: { team: activeTeam, formation: newFormation },
       });
-      appAlert.alert('Diziliş Güncellendi', `${activeTeam} Takımı formasyonu ${newFormation} olarak ayarlandı.`);
+      appAlert.alert(
+        t('matchRoom.alert.formationUpdatedTitle'),
+        t('matchRoom.alert.formationUpdatedMsg', { team: activeTeam, formation: newFormation })
+      );
     } catch {
-      appAlert.alert('Hata', 'Diziliş formasyonu güncellenemedi.');
+      appAlert.alert(t('common.error'), t('matchRoom.alert.formationUpdateError'));
     }
   };
 
@@ -489,7 +559,7 @@ export default function MatchRoomScreen() {
           slotKey: `BENCH_${teamPrefix}_${bp.uid}`,
           uid: bp.uid,
           name: bp.name,
-          role: bp.position || `${teamPrefix} Takımı Yedeği`,
+          role: bp.position || t('matchRoom.teamBenchRole', { team: teamPrefix }),
           avatar: bp.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
           paid: isPaid,
           paymentStatus,
@@ -503,7 +573,7 @@ export default function MatchRoomScreen() {
     appendBench(benchB, 'B');
 
     return list;
-  }, [activeMatch?.slots, benchA, benchB, isGkFree, isRotatingGk, perPlayerFee]);
+  }, [activeMatch?.slots, benchA, benchB, isGkFree, isRotatingGk, perPlayerFee, t]);
 
   const collectedPaidAmount = rosterPayments
     .filter((p) => p.paymentStatus === 'paid')
@@ -548,10 +618,10 @@ export default function MatchRoomScreen() {
     const isCurrentlyCaptainB = Boolean(activeMatch?.captainBId && activeMatch.captainBId === playerUid);
 
     appAlert.confirm(
-      isCurrentlyCaptainB ? 'B Kaptanlığını Kaldır' : 'B Takımı Kaptanı Ata',
+      isCurrentlyCaptainB ? t('matchRoom.alert.removeCaptainBTitle') : t('matchRoom.alert.assignCaptainBTitle'),
       isCurrentlyCaptainB
-        ? `${playerName} oyuncusunun B Takımı Kaptanlığı yetkisini kaldırmak istiyor musunuz?`
-        : `${playerName} oyuncusunu B Takımı Kaptanı (Rakip Kaptan) olarak yetkilendirmek istiyor musunuz?`,
+        ? t('matchRoom.alert.removeCaptainBMsg', { name: playerName })
+        : t('matchRoom.alert.assignCaptainBMsg', { name: playerName }),
       async () => {
         if (!activeMatchId) return;
         try {
@@ -559,26 +629,36 @@ export default function MatchRoomScreen() {
             await dbService.updateMatchCaptainB(activeMatchId, null, null);
             await dbService.sendMessage(`match_${activeMatchId}`, {
               senderId: user?.uid || 'anon',
-              senderName: 'Organizatör',
-              text: `ℹ️ [Kaptan Güncellemesi]: ${playerName} oyuncusunun B Takımı Kaptanlığı kaldırıldı.`
+              senderName: t('common.organizer'),
+              text: t('matchRoom.sys.captainBRemoved', { name: playerName }),
+              i18nKey: 'matchRoom.sys.captainBRemoved',
+              i18nParams: { name: playerName },
             });
-            appAlert.alert('Güncellendi', `${playerName} artık B Takımı Kaptanı değil.`);
+            appAlert.alert(
+              t('matchRoom.alert.updatedTitle'),
+              t('matchRoom.alert.captainBRemovedMsg', { name: playerName })
+            );
           } else {
             await dbService.updateMatchCaptainB(activeMatchId, playerUid, playerName);
             await dbService.sendMessage(`match_${activeMatchId}`, {
               senderId: user?.uid || 'anon',
-              senderName: 'Organizatör',
-              text: `⭐ [Kaptan Ataması]: ${playerName} B Takımı Kaptanı (Rakip Kaptan) olarak belirlendi!`
+              senderName: t('common.organizer'),
+              text: t('matchRoom.sys.captainBAssigned', { name: playerName }),
+              i18nKey: 'matchRoom.sys.captainBAssigned',
+              i18nParams: { name: playerName },
             });
-            appAlert.alert('Kaptan Atandı', `${playerName} B Takımı Kaptanı olarak belirlendi.`);
+            appAlert.alert(
+              t('matchRoom.alert.captainBAssignedTitle'),
+              t('matchRoom.alert.captainBAssignedMsg', { name: playerName })
+            );
           }
         } catch {
-          appAlert.alert('Hata', 'Kaptan yetkisi güncellenirken bir sorun oluştu.');
+          appAlert.alert(t('common.error'), t('matchRoom.alert.captainBError'));
         }
       },
       {
-        confirmText: isCurrentlyCaptainB ? 'Kaptanlığı Kaldır' : 'Kaptan Olarak Ata',
-        cancelText: 'Vazgeç',
+        confirmText: isCurrentlyCaptainB ? t('matchRoom.alert.removeCaptainBtn') : t('matchRoom.alert.assignCaptainBtn'),
+        cancelText: t('common.cancel'),
         destructive: isCurrentlyCaptainB,
       }
     );
@@ -592,7 +672,7 @@ export default function MatchRoomScreen() {
     if (!canManageThisPlayer) return;
 
     if (currentStatus === 'exempt') {
-      appAlert.alert('Muaf Oyuncu', 'Bu oyuncu kaleci olduğu için maç kuralları gereği ücret muafiyetine sahiptir.');
+      appAlert.alert(t('matchRoom.alert.exemptPlayerTitle'), t('matchRoom.alert.exemptPlayerMsg'));
       return;
     }
 
@@ -600,38 +680,40 @@ export default function MatchRoomScreen() {
 
     const buttons: any[] = [
       {
-        text: '✅ Ödendi Olarak Onayla',
+        text: t('matchRoom.alert.actionConfirmPaid'),
         onPress: async () => {
           try {
             await dbService.updateSlotPayment(activeMatchId, slotKey, true, 'paid');
             await dbService.sendMessage(`match_${activeMatchId}`, {
               senderId: user?.uid || 'anon',
-              senderName: isOrganizer ? 'Organizatör' : 'B Kaptanı',
-              text: `✅ [Ödeme Onayı]: ${playerName} oyuncusunun maç ücreti alındı ve "ÖDENDİ" olarak işaretlendi.`
+              senderName: isOrganizer ? t('common.organizer') : t('matchRoom.captainB'),
+              text: t('matchRoom.sys.paymentConfirmed', { name: playerName }),
+              i18nKey: 'matchRoom.sys.paymentConfirmed',
+              i18nParams: { name: playerName },
             });
           } catch {
-            appAlert.alert('Hata', 'Ödeme durumu güncellenemedi.');
+            appAlert.alert(t('common.error'), t('matchRoom.alert.paymentUpdateError'));
           }
         }
       },
       {
-        text: '💵 Sahada Nakit Olarak İşaretle',
+        text: t('matchRoom.alert.actionCashOnPitch'),
         onPress: async () => {
           try {
             await dbService.updateSlotPayment(activeMatchId, slotKey, false, 'cash_on_pitch', 'cash');
           } catch {
-            appAlert.alert('Hata', 'Ödeme durumu güncellenemedi.');
+            appAlert.alert(t('common.error'), t('matchRoom.alert.paymentUpdateError'));
           }
         }
       },
       {
-        text: '❌ Ödenmedi Yap',
+        text: t('matchRoom.alert.actionMarkUnpaid'),
         style: 'destructive',
         onPress: async () => {
           try {
             await dbService.updateSlotPayment(activeMatchId, slotKey, false, 'unpaid');
           } catch {
-            appAlert.alert('Hata', 'Ödeme durumu güncellenemedi.');
+            appAlert.alert(t('common.error'), t('matchRoom.alert.paymentUpdateError'));
           }
         }
       }
@@ -639,16 +721,16 @@ export default function MatchRoomScreen() {
 
     if (isOrganizer && isTargetInTeamB && playerUid && playerUid !== user?.uid) {
       buttons.unshift({
-        text: isSlotCaptainB ? '⭐ B Kaptanlığını Kaldır' : '⭐ B Takımı Kaptanı Yap',
+        text: isSlotCaptainB ? t('matchRoom.alert.actionRemoveCapB') : t('matchRoom.alert.actionMakeCapB'),
         onPress: () => handleAssignCaptainB(playerUid, playerName)
       });
     }
 
-    buttons.push({ text: 'Vazgeç', style: 'cancel' });
+    buttons.push({ text: t('common.cancel'), style: 'cancel' });
 
     appAlert.choose(
-      `Oyuncu Yönetimi: ${playerName}`,
-      `${isOrganizer ? 'Organizatör' : 'B Kaptanı'} olarak işlem seçin:`,
+      t('matchRoom.alert.playerMgmtTitle', { name: playerName }),
+      t('matchRoom.alert.playerMgmtSub', { role: isOrganizer ? t('common.organizer') : t('matchRoom.captainB') }),
       buttons
     );
   };
@@ -670,7 +752,7 @@ export default function MatchRoomScreen() {
 
   const handleSaveCaptainIban = async () => {
     if (!captainIbanInput.trim()) {
-      appAlert.alert('Eksik Bilgi', 'Lütfen geçerli bir IBAN girin.');
+      appAlert.alert(t('matchRoom.alert.missingInfoTitle'), t('matchRoom.alert.invalidIbanMsg'));
       return;
     }
     setSavingCaptainIban(true);
@@ -678,12 +760,12 @@ export default function MatchRoomScreen() {
       await dbService.updateMatchOrganizerIban(activeMatchId, {
         organizerIban: captainIbanInput.trim().toUpperCase(),
         organizerIbanName: captainIbanNameInput.trim(),
-        organizerBankName: captainBankNameInput.trim() || 'Banka Hesabı'
+        organizerBankName: captainBankNameInput.trim() || t('matchRoom.defaultBankName')
       });
       setCaptainIbanModalVisible(false);
-      appAlert.alert('IBAN Kaydedildi', 'Kaptan IBAN bilgileriniz güncellendi. Oyuncular artık bu IBAN\'ı görerek FAST ile maç ücretini gönderebilir.');
+      appAlert.alert(t('matchRoom.alert.ibanSavedTitle'), t('matchRoom.alert.ibanSavedMsg'));
     } catch {
-      appAlert.alert('Hata', 'IBAN bilgileri güncellenirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchRoom.alert.ibanSaveError'));
     } finally {
       setSavingCaptainIban(false);
     }
@@ -692,8 +774,26 @@ export default function MatchRoomScreen() {
   // Dual Chat State (General 14-player & Team 7-player)
   const [chatChannel, setChatChannel] = useState<'general' | 'team'>('general');
   const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState<{id: string; name: string; text: string; color: string; isSelf: boolean}[]>([]);
-  const [teamChatMessages, setTeamChatMessages] = useState<{id: string; name: string; text: string; color: string; isSelf: boolean}[]>([]);
+  const [chatMessages, setChatMessages] = useState<{
+    id: string;
+    senderId?: string;
+    name: string;
+    text: string;
+    i18nKey?: string;
+    i18nParams?: Record<string, string | number>;
+    color: string;
+    isSelf: boolean;
+  }[]>([]);
+  const [teamChatMessages, setTeamChatMessages] = useState<{
+    id: string;
+    senderId?: string;
+    name: string;
+    text: string;
+    i18nKey?: string;
+    i18nParams?: Record<string, string | number>;
+    color: string;
+    isSelf: boolean;
+  }[]>([]);
 
   // Firestore live general chat subscription
   React.useEffect(() => {
@@ -703,8 +803,11 @@ export default function MatchRoomScreen() {
       if (msgs) {
         setChatMessages(msgs.map(m => ({
           id: m.id || Math.random().toString(),
+          senderId: m.senderId,
           name: m.senderName,
           text: m.text,
+          i18nKey: m.i18nKey,
+          i18nParams: m.i18nParams,
           color: (effUid && m.senderId === effUid) ? theme.secondary : theme.primary,
           isSelf: Boolean(effUid && m.senderId === effUid)
         })));
@@ -726,8 +829,11 @@ export default function MatchRoomScreen() {
       if (msgs) {
         setTeamChatMessages(msgs.map(m => ({
           id: m.id || Math.random().toString(),
+          senderId: m.senderId,
           name: m.senderName,
           text: m.text,
+          i18nKey: m.i18nKey,
+          i18nParams: m.i18nParams,
           color: (effUid && m.senderId === effUid) ? theme.secondary : theme.primary,
           isSelf: Boolean(effUid && m.senderId === effUid)
         })));
@@ -749,7 +855,8 @@ export default function MatchRoomScreen() {
 
     const optimisticMsg = {
       id: `temp_${Date.now()}`,
-      name: user?.name || auth.currentUser?.displayName || 'Ben',
+      senderId: effUid,
+      name: user?.name || auth.currentUser?.displayName || t('matchRoom.me'),
       text: text,
       color: theme.secondary,
       isSelf: true
@@ -764,7 +871,7 @@ export default function MatchRoomScreen() {
     try {
       await dbService.sendMessage(targetRoomId, {
         senderId: effUid,
-        senderName: user?.name || auth.currentUser?.displayName || 'Ben',
+        senderName: user?.name || auth.currentUser?.displayName || t('matchRoom.me'),
         senderAvatar: user?.avatar || auth.currentUser?.photoURL || '',
         text: text
       });
@@ -776,7 +883,7 @@ export default function MatchRoomScreen() {
         setChatMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id));
       }
       setChatInput(text);
-      appAlert.alert('Hata', 'Mesaj gönderilemedi. Lütfen bağlantınızı kontrol edin.');
+      appAlert.alert(t('common.error'), t('matchRoom.alert.chatSendError'));
     }
   };
 
@@ -791,6 +898,7 @@ export default function MatchRoomScreen() {
   };
 
   const executeLeaveSlot = async (slotKey: string, slotLabel: string, penaltyPercent: number) => {
+    const displaySlotLabel = translateSlotRole(slotLabel) || slotLabel;
     const effUid = user?.uid || auth.currentUser?.uid;
     const targetMatchId = matchIdParam || fallbackMatch?.id;
     if (targetMatchId && targetMatchId !== 'demo-match') {
@@ -799,50 +907,61 @@ export default function MatchRoomScreen() {
         setUserSlot(null);
         if (leaveResult?.wasPaid) {
           appAlert.alert(
-            'Mevkiden Ayrıldınız (İade Bilgisi)',
-            `${slotLabel} mevkisinden ayrıldınız.\n\n⚠️ Bu maç için daha önce ödeme yapmıştınız. Lütfen maç organizatörü ile iletişime geçerek ücret iadenizi talep ediniz. İade gerekliliği maç içi sohbete de bildirilmiştir.`
+            t('matchRoom.alert.leftRefundTitle'),
+            t('matchRoom.alert.leftRefundMsg', { position: displaySlotLabel })
           );
         } else if (penaltyPercent > 0 && effUid) {
           const newScore = await dbService.updateUserReliability(effUid, penaltyPercent).catch(() => null);
           appAlert.alert(
-            'Mevkiden Ayrıldınız',
+            t('matchRoom.alert.leftPenaltyTitle'),
             newScore !== null
-              ? `${slotLabel} mevkisinden ayrıldınız.\n\n⚠️ Geç iptal nedeniyle Güvenilirlik Puanınız %${penaltyPercent} düşürüldü. (Yeni Puanınız: %${newScore})`
-              : `${slotLabel} mevkisinden ayrıldınız.`
+              ? t('matchRoom.alert.leftPenaltyWithScoreMsg', {
+                  position: displaySlotLabel,
+                  penalty: penaltyPercent,
+                  score: newScore,
+                })
+              : t('matchRoom.alert.leftMsg', { position: displaySlotLabel })
           );
         } else {
-          appAlert.alert('Ayrıldınız', `${slotLabel} mevkisinden ayrıldınız.`);
+          appAlert.alert(
+            t('matchRoom.alert.leftTitle'),
+            t('matchRoom.alert.leftMsg', { position: displaySlotLabel })
+          );
         }
       } catch {
         console.error('Slot ayrılma hatası');
-        appAlert.alert('Hata', 'Mevkiden ayrılırken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('matchRoom.alert.leaveSlotError'));
       }
     } else {
       setUserSlot(null);
-      appAlert.alert('Ayrıldınız', `${slotLabel} mevkisinden ayrıldınız.`);
+      appAlert.alert(
+        t('matchRoom.alert.leftTitle'),
+        t('matchRoom.alert.leftMsg', { position: displaySlotLabel })
+      );
     }
   };
 
   const handleSelectSlot = async (slotKey: string, slotLabel: string) => {
+    const displaySlotLabel = translateSlotRole(slotLabel) || slotLabel;
     if (slotActionInFlightRef.current) return;
     slotActionInFlightRef.current = true;
     try {
       const effUid = user?.uid || auth.currentUser?.uid;
       if (!effUid) {
-        appAlert.alert('Giriş Yapın', 'Kadroya katılmak veya işlem yapmak için lütfen önce giriş yapın.');
+        appAlert.alert(t('matchRoom.alert.loginRequiredTitle'), t('matchRoom.alert.loginRequiredJoinMsg'));
         return;
       }
 
       const targetMatchId = matchIdParam || fallbackMatch?.id;
       if (!targetMatchId || targetMatchId === 'demo-match') {
-        appAlert.alert('Demo Maç', 'Demo maçta kadro değişiklikleri sunucuya kaydedilmez.');
+        appAlert.alert(t('matchRoom.alert.demoMatchTitle'), t('matchRoom.alert.demoMatchMsg'));
         return;
       }
 
       // 1. If a bench player is currently selected for placement
       if (selectedBenchPlayer) {
         if (selectedBenchPlayer.team !== activeTeam) {
-          appAlert.alert('Hata', 'Seçilen yedek oyuncu farklı bir takıma ait.');
+          appAlert.alert(t('common.error'), t('matchRoom.alert.wrongTeamBenchMsg'));
           setSelectedBenchPlayer(null);
           return;
         }
@@ -850,7 +969,7 @@ export default function MatchRoomScreen() {
         // Check permission: can user place this bench player?
         const isMyOwnBenchPlayer = selectedBenchPlayer.player.uid === effUid;
         if (!canManageActiveTeam && !isMyOwnBenchPlayer) {
-          appAlert.alert('Yetki Yok', 'Bu yedek oyuncuyu sadece takım kaptanı veya organizatör sahaya yerleştirebilir.');
+          appAlert.alert(t('matchRoom.alert.noPermissionTitle'), t('matchRoom.alert.benchPlaceNoPermMsg'));
           return;
         }
 
@@ -858,18 +977,27 @@ export default function MatchRoomScreen() {
         if (existingOccupant && existingOccupant.uid) {
           // Swap occupant to bench, and put selected bench player here
           appAlert.confirm(
-            'Oyuncu Değişikliği',
-            `Sahadaki ${existingOccupant.name} yedek kulübesine alınacak ve yerine ${selectedBenchPlayer.player.name} sahaya geçecek. Onaylıyor musunuz?`,
+            t('matchRoom.alert.swapPlayerTitle'),
+            t('matchRoom.alert.swapPlayerMsg', {
+              occupant: existingOccupant.name,
+              benchPlayer: selectedBenchPlayer.player.name,
+            }),
             async () => {
               try {
                 await dbService.assignBenchPlayerToSlot(targetMatchId, activeTeam, selectedBenchPlayer.player.uid, slotKey);
-                appAlert.alert('Değişiklik Yapıldı', `${selectedBenchPlayer.player.name} sahaya alındı, ${existingOccupant.name} yedek kulübesine çekildi.`);
+                appAlert.alert(
+                  t('matchRoom.alert.swapDoneTitle'),
+                  t('matchRoom.alert.swapDoneMsg', {
+                    benchPlayer: selectedBenchPlayer.player.name,
+                    occupant: existingOccupant.name,
+                  })
+                );
                 setSelectedBenchPlayer(null);
               } catch {
-                appAlert.alert('Hata', 'Oyuncu değişikliği yapılırken bir sorun oluştu.');
+                appAlert.alert(t('common.error'), t('matchRoom.alert.swapErrorMsg'));
               }
             },
-            { confirmText: 'Değişikliği Yap', cancelText: 'Vazgeç' }
+            { confirmText: t('matchRoom.alert.confirmSwapBtn'), cancelText: t('common.cancel') }
           );
           return;
         }
@@ -877,10 +1005,16 @@ export default function MatchRoomScreen() {
         // Slot is empty -> Assign bench player directly
         try {
           await dbService.assignBenchPlayerToSlot(targetMatchId, activeTeam, selectedBenchPlayer.player.uid, slotKey);
-          appAlert.alert('Sahaya Yerleştirildi', `${selectedBenchPlayer.player.name} ${slotLabel} mevkisine yerleştirildi.`);
+          appAlert.alert(
+            t('matchRoom.alert.placedOnPitchTitle'),
+            t('matchRoom.alert.placedOnPitchMsg', {
+              name: selectedBenchPlayer.player.name,
+              position: displaySlotLabel,
+            })
+          );
           setSelectedBenchPlayer(null);
         } catch {
-          appAlert.alert('Hata', 'Yedek oyuncu sahaya yerleştirilirken bir sorun oluştu.');
+          appAlert.alert(t('common.error'), t('matchRoom.alert.placeBenchErrorMsg'));
         }
         return;
       }
@@ -910,32 +1044,35 @@ export default function MatchRoomScreen() {
         // Slot is occupied by someone else
         if (canManageActiveTeam) {
           const options: any[] = [
-            { text: 'Vazgeç', style: 'cancel' },
+            { text: t('common.cancel'), style: 'cancel' },
             {
-              text: '👤 Profili Görüntüle',
+              text: t('matchRoom.alert.viewProfileBtn'),
               onPress: () => {
                 setSelectedPlayerForProfile({
                   uid: existingOccupant.uid,
                   name: existingOccupant.name,
                   avatar: existingOccupant.avatar,
-                  position: slotLabel,
+                  position: displaySlotLabel,
                 });
                 setPlayerProfileModalVisible(true);
               }
             },
             {
-              text: '🔄 Yedek Kulübesine Çek',
+              text: t('matchRoom.alert.moveToBenchAction'),
               onPress: async () => {
                 try {
                   await dbService.moveSlotToBench(targetMatchId, activeTeam, slotKey);
-                  appAlert.alert('Yedek Kulübesine Alındı', `${existingOccupant.name} yedek kulübesine çekildi.`);
+                  appAlert.alert(
+                    t('matchRoom.alert.movedToBenchTitle'),
+                    t('matchRoom.alert.movedToBenchMsg', { name: existingOccupant.name })
+                  );
                 } catch {
-                  appAlert.alert('Hata', 'Oyuncu kulübeye çekilirken bir sorun oluştu.');
+                  appAlert.alert(t('common.error'), t('matchRoom.alert.moveToBenchError'));
                 }
               }
             },
             {
-              text: '💵 Ödeme Durumunu Değiştir',
+              text: t('matchRoom.alert.changePayStatusAction'),
               onPress: () => {
                 handleCaptainTogglePayment(slotKey, existingOccupant.name, existingOccupant.paymentStatus || 'unpaid', existingOccupant.uid);
               }
@@ -945,12 +1082,16 @@ export default function MatchRoomScreen() {
           if (isOrganizer && activeTeam === 'B' && existingOccupant.uid !== effUid) {
             const isSlotCapB = Boolean(activeMatch?.captainBId && activeMatch.captainBId === existingOccupant.uid);
             options.splice(2, 0, {
-              text: isSlotCapB ? '⭐ B Kaptanlığını Kaldır' : '⭐ B Takımı Kaptanı Yap',
+              text: isSlotCapB ? t('matchRoom.alert.actionRemoveCapB') : t('matchRoom.alert.actionMakeCapB'),
               onPress: () => handleAssignCaptainB(existingOccupant.uid, existingOccupant.name)
             });
           }
 
-          appAlert.choose(`Oyuncu Yönetimi: ${existingOccupant.name}`, `${activeTeam} Takımı yöneticisi olarak işlem seçin:`, options);
+          appAlert.choose(
+            t('matchRoom.alert.playerMgmtTitle', { name: existingOccupant.name }),
+            t('matchRoom.alert.teamMgrSub', { team: activeTeam }),
+            options
+          );
           return;
         }
 
@@ -959,7 +1100,7 @@ export default function MatchRoomScreen() {
           uid: existingOccupant.uid,
           name: existingOccupant.name,
           avatar: existingOccupant.avatar,
-          position: slotLabel,
+          position: displaySlotLabel,
         });
         setPlayerProfileModalVisible(true);
         return;
@@ -983,9 +1124,12 @@ export default function MatchRoomScreen() {
         try {
           await dbService.assignBenchPlayerToSlot(targetMatchId, activeTeam, effUid, slotKey);
           setUserSlot(slotKey);
-          appAlert.alert('Kadroya Girildi', `${slotLabel} mevkisine yerleştiniz.`);
+          appAlert.alert(
+            t('matchRoom.alert.enteredSquadTitle'),
+            t('matchRoom.alert.enteredSquadMsg', { position: displaySlotLabel })
+          );
         } catch {
-          appAlert.alert('Hata', 'Mevkiye yerleşirken bir sorun oluştu.');
+          appAlert.alert(t('common.error'), t('matchRoom.alert.enterSlotError'));
         }
         return;
       }
@@ -995,15 +1139,18 @@ export default function MatchRoomScreen() {
         try {
           await dbService.joinMatchSlot(targetMatchId, slotKey, {
             uid: effUid,
-            name: user?.name || auth.currentUser?.displayName || 'Oyuncu',
+            name: user?.name || auth.currentUser?.displayName || t('common.player'),
             avatar: user?.avatar || auth.currentUser?.photoURL || '',
             position: slotLabel,
             joinedAt: Date.now()
           });
           setUserSlot(slotKey);
-          appAlert.alert('Mevki Değiştirildi', `${slotLabel} mevkiine geçtiniz.`);
+          appAlert.alert(
+            t('matchRoom.alert.posChangedTitle'),
+            t('matchRoom.alert.posChangedMsg', { position: displaySlotLabel })
+          );
         } catch {
-          appAlert.alert('Hata', 'Mevki değiştirilirken bir sorun oluştu.');
+          appAlert.alert(t('common.error'), t('matchRoom.alert.posChangeError'));
         }
         return;
       }
@@ -1018,37 +1165,39 @@ export default function MatchRoomScreen() {
       // 3: Katılma Kapalı
       if (targetTeamTerms === 3 && !canManageTargetTeam) {
         appAlert.alert(
-          'Katılma Kapalı',
-          `${activeTeam} Takımı için yeni oyuncu katılımı takım kaptanı tarafından kapatılmıştır.`
+          t('matchRoom.alert.joinClosedTitle'),
+          t('matchRoom.alert.joinClosedTeamMsg', { team: activeTeam })
         );
         return;
       }
 
       // 1: İstekle Katılma
       if (targetTeamTerms === 1 && !canManageTargetTeam) {
-        const requesterName = user?.name || auth.currentUser?.displayName || 'Oyuncu';
+        const requesterName = user?.name || auth.currentUser?.displayName || t('common.player');
         appAlert.alert(
-          'İstek Gönderildi',
-          `${activeTeam} Takımı "İstekle Katılma" modundadır. Katılım talebiniz takım kaptanına iletildi. Kaptan sizi kadroya yerleştirebilir.`
+          t('matchRoom.alert.requestSentTitle'),
+          t('matchRoom.alert.joinRequestSentMsg', { team: activeTeam })
         );
         dbService.sendMessage(`match_${targetMatchId}`, {
           senderId: effUid,
           senderName: requesterName,
-          text: `🙋‍♂️ [Katılım İsteği]: ${requesterName}, ${activeTeam} Takımı ${slotLabel} mevkisine katılmak için istek gönderdi.`
+          text: t('matchRoom.sys.joinRequest', { name: requesterName, team: activeTeam, position: displaySlotLabel }),
+          i18nKey: 'matchRoom.sys.joinRequest',
+          i18nParams: { name: requesterName, team: activeTeam, position: displaySlotLabel },
         }).catch(console.error);
         return;
       }
 
       // 2: Davetle Katılma
       if (targetTeamTerms === 2 && !canManageTargetTeam) {
-        const inviteMsg = `${activeTeam} Takımına sadece kaptan tarafından davet edilen oyuncular katılabilir. Kaptan tarafından davet edildiniz mi?`;
+        const inviteMsg = t('matchRoom.alert.inviteOnlyMsg', { team: activeTeam });
         const proceed = await new Promise<boolean>((resolve) => {
           appAlert.alert(
-            'Davetle Katılma',
+            t('matchRoom.alert.inviteOnlyTitle'),
             inviteMsg,
             [
-              { text: 'Hayır, Vazgeç', style: 'cancel', onPress: () => resolve(false) },
-              { text: 'Evet, Davetliyim (Katıl)', onPress: () => resolve(true) }
+              { text: t('matchRoom.alert.noCancelBtn'), style: 'cancel', onPress: () => resolve(false) },
+              { text: t('matchRoom.alert.yesInvitedJoinBtn'), onPress: () => resolve(true) }
             ]
           );
         });
@@ -1059,7 +1208,7 @@ export default function MatchRoomScreen() {
       try {
         await dbService.joinMatchSlot(targetMatchId, slotKey, {
           uid: effUid,
-          name: user?.name || auth.currentUser?.displayName || 'Oyuncu',
+          name: user?.name || auth.currentUser?.displayName || t('common.player'),
           avatar: user?.avatar || auth.currentUser?.photoURL || '',
           position: slotLabel,
           joinedAt: Date.now()
@@ -1071,23 +1220,29 @@ export default function MatchRoomScreen() {
 
         // After successful join, prompt for payment (unless exempt GK)
         if (isExemptGk) {
-          appAlert.alert('Kaleci Olarak Katıldınız', `${activeTeam} Takımı Kalecisi olarak kadroya girdiniz. Bu maçta kaleciler ücretten muaftır!`);
+          appAlert.alert(
+            t('matchRoom.alert.joinedGkTitle'),
+            t('matchRoom.alert.joinedGkMsg', { team: activeTeam })
+          );
         } else if (perPlayerFee > 0) {
           setTimeout(() => {
             appAlert.alert(
-              'Kadroya Katıldın',
-              `Maç ücretin: ₺${perPlayerFee}. Şimdi ödeme yapmak ister misin?`,
+              t('matchRoom.alert.joinedPayTitle'),
+              t('matchRoom.alert.joinedPayMsg', { fee: formatLocaleNumber(perPlayerFee) }),
               [
-                { text: 'Sonra', style: 'cancel' },
-                { text: 'Ödeme Yap', onPress: () => setDirectPayVisible(true) },
+                { text: t('matchRoom.alert.laterBtn'), style: 'cancel' },
+                { text: t('matchRoom.alert.payNowBtn'), onPress: () => setDirectPayVisible(true) },
               ]
             );
           }, 500);
         } else {
-          appAlert.alert('Takıma Katıldınız', `${activeTeam} Takımı ${slotLabel} mevkisine yerleştiniz.`);
+          appAlert.alert(
+            t('matchRoom.alert.joinedTeamTitle'),
+            t('matchRoom.alert.joinedTeamMsg', { team: activeTeam, position: displaySlotLabel })
+          );
         }
       } catch {
-        appAlert.alert('Hata', 'Takıma katılırken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('matchRoom.alert.joinTeamError'));
       }
     } finally {
       slotActionInFlightRef.current = false;
@@ -1100,6 +1255,7 @@ export default function MatchRoomScreen() {
     try {
       if (!teamSwitchData) return;
       const { targetSlotKey, targetSlotLabel, targetTeam } = teamSwitchData;
+      const displayTargetSlotLabel = translateSlotRole(targetSlotLabel) || targetSlotLabel;
       const effUid = user?.uid || auth.currentUser?.uid;
       const targetMatchId = matchIdParam || fallbackMatch?.id;
       if (!effUid || !targetMatchId) return;
@@ -1112,18 +1268,34 @@ export default function MatchRoomScreen() {
         : joinTerms;
 
       if (targetTeamTerms === 3 && !canManageTargetTeam) {
-        appAlert.alert('Katılma Kapalı', `${targetTeam} Takımı için katılım kaptan tarafından kapatılmıştır.`);
+        appAlert.alert(
+          t('matchRoom.alert.joinClosedTitle'),
+          t('matchRoom.alert.switchClosedMsg', { team: targetTeam })
+        );
         setTeamSwitchData(null);
         return;
       }
 
       if (targetTeamTerms === 1 && !canManageTargetTeam) {
-        const requesterName = user?.name || auth.currentUser?.displayName || 'Oyuncu';
-        appAlert.alert('İstek Gönderildi', `${targetTeam} Takımı (${targetSlotLabel}) mevkisine geçiş isteğiniz kaptana iletildi.`);
+        const requesterName = user?.name || auth.currentUser?.displayName || t('common.player');
+        appAlert.alert(
+          t('matchRoom.alert.requestSentTitle'),
+          t('matchRoom.alert.switchRequestMsg', { team: targetTeam, position: displayTargetSlotLabel })
+        );
         dbService.sendMessage(`match_${targetMatchId}`, {
           senderId: effUid,
           senderName: requesterName,
-          text: `🙋‍♂️ [Takım Değişikliği İsteği]: ${requesterName}, ${targetTeam} Takımı ${targetSlotLabel} mevkisine geçmek istiyor.`
+          text: t('matchRoom.sys.teamSwitchRequest', {
+            name: requesterName,
+            team: targetTeam,
+            position: displayTargetSlotLabel,
+          }),
+          i18nKey: 'matchRoom.sys.teamSwitchRequest',
+          i18nParams: {
+            name: requesterName,
+            team: targetTeam,
+            position: displayTargetSlotLabel,
+          },
         }).catch(console.error);
         setTeamSwitchData(null);
         return;
@@ -1132,17 +1304,20 @@ export default function MatchRoomScreen() {
       try {
         await dbService.joinMatchSlot(targetMatchId, targetSlotKey, {
           uid: effUid,
-          name: user?.name || auth.currentUser?.displayName || 'Oyuncu',
+          name: user?.name || auth.currentUser?.displayName || t('common.player'),
           avatar: user?.avatar || auth.currentUser?.photoURL || '',
           position: targetSlotLabel,
           joinedAt: Date.now()
         });
         setUserSlot(targetSlotKey);
         setActiveTeam(targetTeam);
-        appAlert.alert('Takım Değiştirildi', `${targetTeam} Takımı ${targetSlotLabel} mevkisine geçtiniz.`);
+        appAlert.alert(
+          t('matchRoom.alert.switchedTeamTitle'),
+          t('matchRoom.alert.switchedTeamMsg', { team: targetTeam, position: displayTargetSlotLabel })
+        );
       } catch (err) {
         console.error('Takım değiştirme hatası:', err);
-        appAlert.alert('Hata', 'Takım değiştirilirken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('matchRoom.alert.switchTeamError'));
       } finally {
         setTeamSwitchData(null);
       }
@@ -1158,11 +1333,14 @@ export default function MatchRoomScreen() {
     try {
       const effUid = user?.uid || auth.currentUser?.uid;
       if (!effUid) {
-        appAlert.alert('Giriş Yapın', 'Yedek kulübesine katılmak için lütfen önce giriş yapın.');
+        appAlert.alert(t('matchRoom.alert.loginRequiredTitle'), t('matchRoom.alert.loginBenchMsg'));
         return;
       }
       if (myTeam && myTeam !== activeTeam) {
-        appAlert.alert('Farklı Takımdasınız', `Siz ${myTeam} Takımındasınız. ${activeTeam} Takımına geçemezsiniz.`);
+        appAlert.alert(
+          t('matchRoom.alert.differentTeamTitle'),
+          t('matchRoom.alert.differentTeamMsg', { myTeam, activeTeam })
+        );
         return;
       }
       const targetMatchId = matchIdParam || fallbackMatch?.id;
@@ -1174,35 +1352,37 @@ export default function MatchRoomScreen() {
 
       if (targetTeamTerms === 3 && !canManageActiveTeam) {
         appAlert.alert(
-          'Katılma Kapalı',
-          `${activeTeam} Takımı için yedek kulübesine katılım kapatılmıştır.`
+          t('matchRoom.alert.joinClosedTitle'),
+          t('matchRoom.alert.benchClosedMsg', { team: activeTeam })
         );
         return;
       }
 
       if (targetTeamTerms === 1 && !canManageActiveTeam) {
-        const requesterName = user?.name || auth.currentUser?.displayName || 'Oyuncu';
+        const requesterName = user?.name || auth.currentUser?.displayName || t('common.player');
         appAlert.alert(
-          'İstek Gönderildi',
-          `${activeTeam} Takımı kulübesine katılım isteğiniz kaptana iletildi.`
+          t('matchRoom.alert.requestSentTitle'),
+          t('matchRoom.alert.benchRequestSentMsg', { team: activeTeam })
         );
         dbService.sendMessage(`match_${targetMatchId}`, {
           senderId: effUid,
           senderName: requesterName,
-          text: `🙋‍♂️ [Yedek İsteği]: ${requesterName}, ${activeTeam} Takımı kulübesine katılmak istiyor.`
+          text: t('matchRoom.sys.benchRequest', { name: requesterName, team: activeTeam }),
+          i18nKey: 'matchRoom.sys.benchRequest',
+          i18nParams: { name: requesterName, team: activeTeam },
         }).catch(console.error);
         return;
       }
 
       if (targetTeamTerms === 2 && !canManageActiveTeam) {
-        const benchInviteMsg = `${activeTeam} Takımı kulübesine sadece davet edilen oyuncular katılabilir. Kaptan tarafından davet edildiniz mi?`;
+        const benchInviteMsg = t('matchRoom.alert.benchInviteOnlyMsg', { team: activeTeam });
         const proceed = await new Promise<boolean>((resolve) => {
           appAlert.alert(
-            'Davetle Katılma',
+            t('matchRoom.alert.inviteOnlyTitle'),
             benchInviteMsg,
             [
-              { text: 'Hayır, Vazgeç', style: 'cancel', onPress: () => resolve(false) },
-              { text: 'Evet, Davetliyim', onPress: () => resolve(true) }
+              { text: t('matchRoom.alert.noCancelBtn'), style: 'cancel', onPress: () => resolve(false) },
+              { text: t('matchRoom.alert.yesInvitedBtn'), onPress: () => resolve(true) }
             ]
           );
         });
@@ -1212,13 +1392,16 @@ export default function MatchRoomScreen() {
       try {
         await dbService.joinTeamBench(targetMatchId, activeTeam, {
           uid: effUid,
-          name: user?.name || auth.currentUser?.displayName || 'Oyuncu',
+          name: user?.name || auth.currentUser?.displayName || t('common.player'),
           avatar: user?.avatar || auth.currentUser?.photoURL || '',
           joinedAt: Date.now()
         });
-        appAlert.alert('Yedek Kulübesindesiniz', `${activeTeam} Takımı yedek kulübesine katıldınız. Kaptan veya siz sahadaki boş bir mevkiye geçebilirsiniz.`);
+        appAlert.alert(
+          t('matchRoom.alert.joinedBenchTitle'),
+          t('matchRoom.alert.joinedBenchMsg', { team: activeTeam })
+        );
       } catch {
-        appAlert.alert('Hata', 'Yedek kulübesine katılırken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('matchRoom.alert.joinBenchError'));
       }
     } finally {
       slotActionInFlightRef.current = false;
@@ -1235,64 +1418,86 @@ export default function MatchRoomScreen() {
     if (!targetMatchId || targetMatchId === 'demo-match') return;
 
     appAlert.confirm(
-      playerUid === effUid ? 'Yedek Kulübesinden Ayrıl' : 'Oyuncuyu Çıkar',
+      playerUid === effUid ? t('matchRoom.alert.leaveBenchTitle') : t('matchRoom.alert.removeBenchPlayerTitle'),
       playerUid === effUid
-        ? `${activeTeam} Takımı yedek kulübesinden ayrılmak istiyor musunuz?`
-        : `${playerName} oyuncusunu ${activeTeam} Takımı yedek kulübesinden çıkarmak istiyor musunuz?`,
+        ? t('matchRoom.alert.leaveBenchSelfMsg', { team: activeTeam })
+        : t('matchRoom.alert.removeBenchOtherMsg', { name: playerName, team: activeTeam }),
       async () => {
         try {
           await dbService.leaveMatchSquad(targetMatchId, playerUid);
           if (selectedBenchPlayer?.player.uid === playerUid) {
             setSelectedBenchPlayer(null);
           }
-          appAlert.alert('Ayrıldı', `${playerName} yedek kulübesinden ayrıldı.`);
+          appAlert.alert(
+            t('matchRoom.alert.leftBenchTitle'),
+            t('matchRoom.alert.leftBenchMsg', { name: playerName })
+          );
         } catch {
-          appAlert.alert('Hata', 'İşlem yapılırken bir sorun oluştu.');
+          appAlert.alert(t('common.error'), t('matchRoom.alert.genericOpError'));
         }
       },
-      { confirmText: 'Ayrıl / Çıkar', cancelText: 'Vazgeç', destructive: true }
+      { confirmText: t('matchRoom.alert.leaveOrRemoveBtn'), cancelText: t('common.cancel'), destructive: true }
     );
   };
 
   const handleConfirmTeamTerms = async (team: 'A' | 'B') => {
     const targetMatchId = matchIdParam || fallbackMatch?.id;
     const termsValue = team === 'A' ? teamAJoinTerms : teamBJoinTerms;
-    const termsName = JOIN_TERMS_LABELS[termsValue] || 'Herkese Açık';
+    const termsName = joinTermsLabels[termsValue] || joinTermsLabels[0];
 
     if (targetMatchId && targetMatchId !== 'demo-match') {
       try {
         await dbService.updateTeamJoinTerms(targetMatchId, team, termsValue);
         await dbService.sendMessage(`match_${targetMatchId}`, {
           senderId: currentUid || 'anon',
-          senderName: team === 'A' ? (activeMatch?.captainAName || activeMatch?.organizer || 'A Kaptanı') : (activeMatch?.captainBName || 'B Kaptanı'),
-          text: `🔒 [Katılım Şartı]: ${team} Takımı katılım şartı "${termsName}" olarak güncellendi.`
+          senderName:
+            team === 'A'
+              ? (activeMatch?.captainAName || activeMatch?.organizer || t('matchRoom.captainA'))
+              : (activeMatch?.captainBName || t('matchRoom.captainB')),
+          text: t('matchRoom.sys.teamTermsUpdated', { team, terms: termsName }),
+          i18nKey: 'matchRoom.sys.teamTermsUpdated',
+          i18nParams: { team, terms: termsName },
         });
-        appAlert.alert('Şartlar Kaydedildi', `${team} Takımı katılım şartı "${termsName}" olarak güncellendi.`);
+        appAlert.alert(
+          t('matchRoom.alert.termsSavedTitle'),
+          t('matchRoom.alert.teamTermsSavedMsg', { team, terms: termsName })
+        );
       } catch {
-        appAlert.alert('Hata', 'Katılım şartları güncellenirken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('matchRoom.alert.termsSaveError'));
       }
     } else {
-      appAlert.alert('Şartlar Onaylandı', `${team} Takımı katılım şartı kaydedildi.`);
+      appAlert.alert(
+        t('matchRoom.alert.termsApprovedTitle'),
+        t('matchRoom.alert.teamTermsApprovedMsg', { team })
+      );
     }
   };
 
   const handleConfirmTerms = async () => {
     const targetMatchId = matchIdParam || fallbackMatch?.id;
-    const termsName = JOIN_TERMS_LABELS[joinTerms] || 'Herkese Açık';
+    const termsName = joinTermsLabels[joinTerms] || joinTermsLabels[0];
     if (targetMatchId && targetMatchId !== 'demo-match') {
       try {
         await dbService.updateMatchTerms(targetMatchId, joinTerms);
         await dbService.sendMessage(`match_${targetMatchId}`, {
           senderId: currentUid || 'anon',
-          senderName: activeMatch?.organizer || 'Organizatör',
-          text: `🔒 [Katılım Şartı]: Maç katılım şartı "${termsName}" olarak güncellendi.`
+          senderName: activeMatch?.organizer || t('common.organizer'),
+          text: t('matchRoom.sys.matchTermsUpdated', { terms: termsName }),
+          i18nKey: 'matchRoom.sys.matchTermsUpdated',
+          i18nParams: { terms: termsName },
         });
-        appAlert.alert('Şartlar Kaydedildi', `Maç katılım kuralları "${termsName}" olarak güncellendi.`);
+        appAlert.alert(
+          t('matchRoom.alert.termsSavedTitle'),
+          t('matchRoom.alert.matchTermsSavedMsg', { terms: termsName })
+        );
       } catch {
-        appAlert.alert('Hata', 'Katılım şartları güncellenirken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('matchRoom.alert.termsSaveError'));
       }
     } else {
-      appAlert.alert('Şartlar Onaylandı', 'Maç katılım şartları kaydedildi.');
+      appAlert.alert(
+        t('matchRoom.alert.termsApprovedTitle'),
+        t('matchRoom.alert.matchTermsApprovedMsg')
+      );
     }
   };
 
@@ -1301,7 +1506,7 @@ export default function MatchRoomScreen() {
     const parsedA = parseInt(scoreTeamA.trim(), 10);
     const parsedB = parseInt(scoreTeamB.trim(), 10);
     if (isNaN(parsedA) || isNaN(parsedB) || parsedA < 0 || parsedB < 0) {
-      appAlert.alert('Geçersiz Skor', 'Lütfen her iki takım için 0 veya daha büyük tam sayı skor girin.');
+      appAlert.alert(t('matchRoom.alert.invalidScoreTitle'), t('matchRoom.alert.invalidScoreMsg'));
       return;
     }
     setSubmittingScore(true);
@@ -1312,11 +1517,11 @@ export default function MatchRoomScreen() {
       }
       setScoreModalVisible(false);
       appAlert.alert(
-        'Maç Tamamlandı',
-        `Maç skoru ${finalScore} olarak sisteme işlendi. Şimdi maçtaki oyuncuları puanlayabilirsiniz.`,
+        t('matchRoom.alert.matchCompletedTitle'),
+        t('matchRoom.alert.matchCompletedMsg', { score: finalScore }),
         [
           {
-            text: 'Oyuncuları Puanla',
+            text: t('matchRoom.alert.ratePlayersBtn'),
             onPress: () => router.push({
               pathname: '/rate-match',
               params: {
@@ -1326,12 +1531,12 @@ export default function MatchRoomScreen() {
               }
             })
           },
-          { text: 'Tamam', onPress: () => safeBack(router, '/(tabs)/matches') }
+          { text: t('common.ok'), onPress: () => safeBack(router, '/(tabs)/matches') }
         ]
       );
     } catch {
       console.error('Maç tamamlama hatası');
-      appAlert.alert('Hata', 'Skor kaydedilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchRoom.alert.scoreSaveError'));
     } finally {
       setSubmittingScore(false);
     }
@@ -1344,41 +1549,55 @@ export default function MatchRoomScreen() {
       if (isTwoCaptainsMode) {
         if (activeTeam === 'A') {
           teamText = teamAMissing > 0
-            ? `🛡️ A Takımı için ${teamAMissing} oyuncu aranıyor!`
-            : '🛡️ A Takımı kadrosu dolmak üzere!';
+            ? t('matchRoom.share.teamANeeds', { count: teamAMissing })
+            : t('matchRoom.share.teamAFullSoon');
         } else {
           if (!hasCaptainB) {
-            teamText = `⚔️ B Takımı için Rakip Kaptan ve ${teamBMissing} oyuncu aranıyor!`;
+            teamText = t('matchRoom.share.teamBNeedsCaptain', { count: teamBMissing });
           } else {
             teamText = teamBMissing > 0
-              ? `⚔️ B Takımı (${activeMatch?.captainBName || 'Rakip'}) için ${teamBMissing} oyuncu aranıyor!`
-              : '⚔️ B Takımı kadrosu dolmak üzere!';
+              ? t('matchRoom.share.teamBNeeds', {
+                  captain: activeMatch?.captainBName || t('matchRoom.share.opponentFallback'),
+                  count: teamBMissing,
+                })
+              : t('matchRoom.share.teamBFullSoon');
           }
         }
       } else {
         const remainingCount = Math.max(0, totalPlayersCount - rosterPayments.length);
-        teamText = remainingCount > 0 ? `${remainingCount} oyuncu aranıyor!` : 'Kadro dolmak üzere!';
+        teamText = remainingCount > 0
+          ? t('matchRoom.share.generalNeeds', { count: remainingCount })
+          : t('matchRoom.share.generalFullSoon');
       }
 
-      const shareMessage = `⚽ H.İ.V. Halısaha Maç Daveti!\n\n🏟️ Saha: ${matchArena} (${matchCity})\n📅 Tarih: ${matchDateTime}\n👥 Format: ${matchMode} (${teamText})\n💰 Ücret: ₺${perPlayerFee} / Kişi\n\nKadroya katılıp mevkini seçmek için hemen maça katıl!`;
+      const shareMessage = t('matchRoom.share.message', {
+        arena: matchArena,
+        city: matchCity,
+        date: formatMatchDateDisplay(matchDateTime),
+        mode: matchMode,
+        teamText,
+        fee: formatLocaleNumber(perPlayerFee),
+      });
+
+      const shareTitle = `${matchArena} ${t('matchRoom.shareTitleSuffix')}`;
 
       if (Platform.OS === 'web') {
         if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
           try {
-            await navigator.share({ title: `${matchArena} Halısaha Maçı`, text: shareMessage });
+            await navigator.share({ title: shareTitle, text: shareMessage });
             return;
           } catch (err: any) {
             if (err?.name === 'AbortError') return;
           }
         }
         await Clipboard.setStringAsync(shareMessage);
-        appAlert.alert('Kopyalandı', 'Maç davet metni panoya kopyalandı.');
+        appAlert.alert(t('matchRoom.alert.shareCopiedTitle'), t('matchRoom.alert.shareCopiedMsg'));
         return;
       }
 
       await Share.share({
         message: shareMessage,
-        title: `${matchArena} Halısaha Maçı`,
+        title: shareTitle,
       });
     } catch (error) {
       console.log('Paylaşım hatası:', error);
@@ -1388,7 +1607,7 @@ export default function MatchRoomScreen() {
   // Organizer: Cancel / Delete Match
   const handleCancelMatch = () => {
     if (!isOrganizer) {
-      appAlert.alert('Yetki Yok', 'Yalnızca maç organizatörü maçı iptal edebilir.');
+      appAlert.alert(t('matchRoom.alert.noPermissionTitle'), t('matchRoom.alert.onlyOrganizerCancelMsg'));
       return;
     }
     setCancelMatchModalVisible(true);
@@ -1399,16 +1618,18 @@ export default function MatchRoomScreen() {
     try {
       await deleteMatch(activeMatchId);
       await dbService.sendMessage(`match_${activeMatchId}`, {
-        text: '❌ Maç organizatör tarafından iptal edildi.',
+        text: t('matchRoom.sys.matchCancelled'),
+        i18nKey: 'matchRoom.sys.matchCancelled',
         senderId: 'system',
-        senderName: 'Sistem'
+        senderName: t('common.system'),
+        type: 'system',
       }).catch(() => {});
       await reloadMatches();
-      appAlert.alert('İptal Edildi', 'Maçınız başarıyla iptal edildi.');
+      appAlert.alert(t('matchRoom.alert.matchCancelledTitle'), t('matchRoom.alert.matchCancelledMsg'));
       router.replace('/(tabs)/matches');
     } catch (err) {
       console.error('Maç iptal edilirken hata:', err);
-      appAlert.alert('Hata', 'Maç iptal edilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchRoom.alert.matchCancelError'));
     }
   };
 
@@ -1461,23 +1682,23 @@ export default function MatchRoomScreen() {
     const isPending = occupant?.paymentStatus === 'pending_approval';
     const isCash = occupant?.paymentStatus === 'cash_on_pitch';
 
-    let badgeText = 'ÖDENMEDİ';
+    let badgeText = t('matchRoom.badgeUnpaid');
     let badgeColor = theme.error;
     let badgeIcon: any = 'cancel';
     if (isSlotExempt) {
-      badgeText = 'MUAF';
+      badgeText = t('matchRoom.badgeExempt');
       badgeColor = theme.secondary;
       badgeIcon = 'sports-handball';
     } else if (isPaid) {
-      badgeText = 'ÖDENDİ';
+      badgeText = t('matchRoom.badgePaid');
       badgeColor = theme.primary;
       badgeIcon = 'check-circle';
     } else if (isPending) {
-      badgeText = 'BEKLİYOR';
+      badgeText = t('matchRoom.badgePendingShort');
       badgeColor = '#ffb703';
       badgeIcon = 'hourglass-top';
     } else if (isCash) {
-      badgeText = 'NAKİT';
+      badgeText = t('matchRoom.badgeCash');
       badgeColor = '#6e9bff';
       badgeIcon = 'payments';
     }
@@ -1558,12 +1779,12 @@ export default function MatchRoomScreen() {
           ]} 
           numberOfLines={1}
         >
-          {isOccupied ? (isSurplus ? `⚡ ${occupant?.name}` : occupant?.name) : roleName}
+          {isOccupied ? (isSurplus ? `⚡ ${occupant?.name}` : occupant?.name) : translateSlotRole(roleName)}
         </Text>
         {/* Kale Dönmeli Badge: Kaleci slotundaki kişi gerçek kaleci değil */}
         {isGk && isRotatingGk && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 1 }}>
-            <Text style={{ fontSize: 8, color: '#f59e0b', fontWeight: 'bold', letterSpacing: 0.2 }}>🔄 Dönüşümlü</Text>
+            <Text style={{ fontSize: 8, color: '#f59e0b', fontWeight: 'bold', letterSpacing: 0.2 }}>{t('matchRoom.rotatingGkBadge')}</Text>
           </View>
         )}
         {(isOccupied || isMySlot) && (
@@ -1572,7 +1793,7 @@ export default function MatchRoomScreen() {
             onPress={() => {
               const occName = isMySlot ? user?.name : occupant?.name;
               if (isOrganizer || (isCaptainB && resolvedSlotKey.startsWith('B_'))) {
-                handleCaptainTogglePayment(resolvedSlotKey, occName || 'Oyuncu', occupant?.paymentStatus || (isPaid ? 'paid' : 'unpaid'), occUid);
+                handleCaptainTogglePayment(resolvedSlotKey, occName || t('common.player'), occupant?.paymentStatus || (isPaid ? 'paid' : 'unpaid'), occUid);
               } else if (isMySlot && !isPaid && !isSlotExempt) {
                 setDirectPayVisible(true);
               }
@@ -1598,7 +1819,7 @@ export default function MatchRoomScreen() {
           matchId={activeMatchId}
           isGoalkeeper={Boolean(userSlot?.includes('KALECI'))}
           isGkFree={isGkFree && !isRotatingGk}
-          organizerName={activeMatch?.organizer || 'Kaptan'}
+          organizerName={activeMatch?.organizer || t('common.captain')}
           organizerIban={activeMatch?.organizerIban}
           organizerIbanName={activeMatch?.organizerIbanName}
           organizerBankName={activeMatch?.organizerBankName}
@@ -1620,7 +1841,7 @@ export default function MatchRoomScreen() {
               <View style={styles.captainIbanHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <MaterialIcons name="account-balance" size={20} color={theme.primary} />
-                  <Text style={styles.captainIbanTitle}>KAPTAN IBAN BİLGİLERİ</Text>
+                  <Text style={styles.captainIbanTitle}>{t('matchRoom.ibanModalTitle')}</Text>
                 </View>
                 <TouchableOpacity onPress={() => setCaptainIbanModalVisible(false)} style={styles.closeBtn}>
                   <MaterialIcons name="close" size={20} color={theme.text} />
@@ -1629,38 +1850,38 @@ export default function MatchRoomScreen() {
 
               <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
                 <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted, lineHeight: 16 }}>
-                  Oyuncuların maç ücretini FAST ile gönderebilmesi için kendi banka ve IBAN bilgilerinizi girin.
+                  {t('matchRoom.ibanModalDesc')}
                 </Text>
 
                 <View style={styles.miniInputGroup}>
-                  <Text style={styles.miniInputLabel}>BANKA ADI</Text>
+                  <Text style={styles.miniInputLabel}>{t('matchRoom.bankNameLabel')}</Text>
                   <TextInput
                     style={styles.captainIbanInput}
                     value={captainBankNameInput}
                     onChangeText={setCaptainBankNameInput}
-                    placeholder="Örn: Ziraat Bankası, Garanti BBVA"
+                    placeholder={t('matchRoom.bankNamePlaceholder')}
                     placeholderTextColor="#adaaaa"
                   />
                 </View>
 
                 <View style={styles.miniInputGroup}>
-                  <Text style={styles.miniInputLabel}>HESAP SAHİBİ (AD SOYAD)</Text>
+                  <Text style={styles.miniInputLabel}>{t('matchRoom.accountHolderLabel')}</Text>
                   <TextInput
                     style={styles.captainIbanInput}
                     value={captainIbanNameInput}
                     onChangeText={setCaptainIbanNameInput}
-                    placeholder="Örn: Ahmet Yılmaz"
+                    placeholder={t('matchRoom.accountHolderPlaceholder')}
                     placeholderTextColor="#adaaaa"
                   />
                 </View>
 
                 <View style={styles.miniInputGroup}>
-                  <Text style={styles.miniInputLabel}>IBAN NUMARASI</Text>
+                  <Text style={styles.miniInputLabel}>{t('matchRoom.ibanNumberLabel')}</Text>
                   <TextInput
                     style={styles.captainIbanInput}
                     value={captainIbanInput}
                     onChangeText={(t) => setCaptainIbanInput(t.toUpperCase())}
-                    placeholder="TR00 0000 0000 0000 0000 0000 00"
+                    placeholder={t('matchRoom.ibanNumberPlaceholder')}
                     placeholderTextColor="#adaaaa"
                     autoCapitalize="characters"
                   />
@@ -1672,7 +1893,7 @@ export default function MatchRoomScreen() {
                   disabled={savingCaptainIban}
                 >
                   <Text style={styles.saveIbanBtnText}>
-                    {savingCaptainIban ? 'KAYDEDİLİYOR...' : 'IBAN BİLGİLERİNİ KAYDET'}
+                    {savingCaptainIban ? t('matchRoom.savingUpper') : t('matchRoom.saveIbanBtn')}
                   </Text>
                 </TouchableOpacity>
               </ScrollView>
@@ -1692,10 +1913,10 @@ export default function MatchRoomScreen() {
           visible={storyModalVisible}
           matchTitle={`${matchArena} (${matchMode})`}
           score={activeMatch?.score || `${scoreTeamA} - ${scoreTeamB}`}
-          mvpName={rosterPayments[0]?.name || activeMatch?.organizer || 'MAÇIN ADAMI'}
+          mvpName={rosterPayments[0]?.name || activeMatch?.organizer || t('matchRoom.mvpFallback')}
           mvpAvatar={rosterPayments[0]?.avatar}
           venue={matchArena}
-          date={matchDateTime}
+          date={formatMatchDateDisplay(matchDateTime)}
           onClose={() => setStoryModalVisible(false)}
         />
 
@@ -1717,7 +1938,7 @@ export default function MatchRoomScreen() {
               <View style={styles.formationModalHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <MaterialIcons name="grid-on" size={20} color={activeTeam === 'A' ? theme.primary : theme.secondary} />
-                  <Text style={styles.formationModalTitle}>{activeTeam} TAKIMI DİZİLİŞİNİ SEÇ</Text>
+                  <Text style={styles.formationModalTitle}>{t('matchRoom.formationModalTitle', { team: activeTeam })}</Text>
                 </View>
                 <TouchableOpacity onPress={() => setFormationModalVisible(false)} style={styles.closeBtn}>
                   <MaterialIcons name="close" size={18} color={theme.text} />
@@ -1726,10 +1947,10 @@ export default function MatchRoomScreen() {
 
               <View style={styles.formationList}>
                 {[
-                  { id: '2-3-1', title: '2 - 3 - 1 (Klasik & Dengeli)', desc: '1 Forvet • 3 Orta Saha (Sol OS, Merkez OS, Sağ OS) • 2 Defans • 1 Kaleci' },
-                  { id: '3-2-1', title: '3 - 2 - 1 (Savunma & Kontra)', desc: '1 Forvet • 2 Orta Saha (Sol OS, Sağ OS) • 3 Defans (Sol Def, Stoper, Sağ Def) • 1 Kaleci' },
-                  { id: '2-2-2', title: '2 - 2 - 2 (Ofansif & Çift Forvet)', desc: '2 Forvet (Sol, Sağ) • 2 Orta Saha (Sol OS, Sağ OS) • 2 Defans • 1 Kaleci' },
-                  { id: '3-1-2', title: '3 - 1 - 2 (Baskı & Çift Forvet)', desc: '2 Forvet (Sol, Sağ) • 1 Merkez OS • 3 Defans (Sol Def, Stoper, Sağ Def) • 1 Kaleci' },
+                  { id: '2-3-1', title: t('matchRoom.formation231Title'), desc: t('matchRoom.formation231Desc') },
+                  { id: '3-2-1', title: t('matchRoom.formation321Title'), desc: t('matchRoom.formation321Desc') },
+                  { id: '2-2-2', title: t('matchRoom.formation222Title'), desc: t('matchRoom.formation222Desc') },
+                  { id: '3-1-2', title: t('matchRoom.formation312Title'), desc: t('matchRoom.formation312Desc') },
                 ].map((f) => {
                   const isSelected = currentTeamFormation === f.id;
                   const activeColor = activeTeam === 'A' ? theme.primary : theme.secondary;
@@ -1759,13 +1980,13 @@ export default function MatchRoomScreen() {
             <TouchableOpacity 
               style={styles.iconBtnHover} 
               onPress={() => safeBack(router, '/(tabs)/matches')} 
-              accessibilityLabel="Geri" 
+              accessibilityLabel={t('matchRoom.backA11y')} 
               accessibilityRole="button"
             >
               <MaterialIcons name="arrow-back" size={24} color={theme.primary} />
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={styles.brandTitle}>MAÇ ODASI</Text>
+              <Text style={styles.brandTitle}>{t('matchRoom.title')}</Text>
               <Text style={styles.headerSubtitle} numberOfLines={1}>
                 {matchArena}
               </Text>
@@ -1776,22 +1997,22 @@ export default function MatchRoomScreen() {
               <TouchableOpacity 
                 style={{ backgroundColor: `${theme.primary}26`, borderWidth: 1, borderColor: theme.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }} 
                 onPress={() => setScoreModalVisible(true)} 
-                accessibilityLabel="Maçı Bitir ve Skor Gir" 
+                accessibilityLabel={t('matchRoom.finishA11y')} 
                 accessibilityRole="button"
                 activeOpacity={0.8}
               >
                 <MaterialIcons name="sports-score" size={16} color={theme.primary} />
-                <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>BİTİR</Text>
+                <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>{t('matchRoom.finishBtn')}</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.iconBtnHover} onPress={handleShareMatch} accessibilityLabel="Kadro Paylaş" accessibilityRole="button">
+            <TouchableOpacity style={styles.iconBtnHover} onPress={handleShareMatch} accessibilityLabel={t('matchRoom.shareA11y')} accessibilityRole="button">
               <MaterialIcons name="share" size={20} color={theme.primary} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.iconBtnHover} onPress={openVenueLocation} accessibilityLabel="Konum" accessibilityRole="button">
+            <TouchableOpacity style={styles.iconBtnHover} onPress={openVenueLocation} accessibilityLabel={t('matchRoom.locationA11y')} accessibilityRole="button">
               <MaterialIcons name="location-on" size={20} color={theme.primary} />
             </TouchableOpacity>
             {isOrganizer && (
-              <TouchableOpacity style={styles.iconBtnHover} onPress={handleCancelMatch} accessibilityLabel="Maçı İptal Et" accessibilityRole="button">
+              <TouchableOpacity style={styles.iconBtnHover} onPress={handleCancelMatch} accessibilityLabel={t('matchRoom.cancelMatchA11y')} accessibilityRole="button">
                 <MaterialIcons name="delete-outline" size={20} color={theme.error} />
               </TouchableOpacity>
             )}
@@ -1828,7 +2049,7 @@ export default function MatchRoomScreen() {
             >
               <MaterialIcons name="grade" size={20} color={theme.secondary} />
               <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.secondary, letterSpacing: 0.5 }}>
-                ⭐ MAÇ SONA ERDİ — OYUNCULARI DEĞERLENDİR
+                {t('matchRoom.matchEndedRateBanner')}
               </Text>
             </TouchableOpacity>
           )}
@@ -1849,12 +2070,12 @@ export default function MatchRoomScreen() {
               }}
               onPress={() => setScoreModalVisible(true)}
               activeOpacity={0.85}
-              accessibilityLabel="Maçı Bitir ve Skor Gir"
+              accessibilityLabel={t('matchRoom.finishA11y')}
               accessibilityRole="button"
             >
               <MaterialIcons name="sports-score" size={22} color={theme.primary} />
               <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.primary, letterSpacing: 0.5 }}>
-                MAÇI BİTİR VE SKOR GİR
+                {t('matchRoom.finishMatchBanner')}
               </Text>
             </TouchableOpacity>
           )}
@@ -1883,13 +2104,13 @@ export default function MatchRoomScreen() {
                   {activeMatch?.hasReservation ? (
                     <View style={styles.venueResBadge}>
                       <MaterialIcons name="verified" size={11} color="#22c55e" />
-                      <Text style={styles.venueResBadgeText}>Sahası Hazır</Text>
+                      <Text style={styles.venueResBadgeText}>{t('matchRoom.pitchReady')}</Text>
                     </View>
                   ) : activeMatch?.isPitchFlexible ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <View style={styles.venueFlexBadge}>
                         <MaterialIcons name="location-searching" size={11} color="#f59e0b" />
-                        <Text style={styles.venueFlexBadgeText}>Saha Aranıyor</Text>
+                        <Text style={styles.venueFlexBadgeText}>{t('matchRoom.searchingPitch')}</Text>
                       </View>
                       {isOrganizer && (
                         <TouchableOpacity
@@ -1898,7 +2119,7 @@ export default function MatchRoomScreen() {
                           activeOpacity={0.85}
                         >
                           <MaterialIcons name="edit-location-alt" size={12} color="#000000" />
-                          <Text style={styles.setPitchActionBtnText}>Sahayı Belirle</Text>
+                          <Text style={styles.setPitchActionBtnText}>{t('matchRoom.setPitchBtn')}</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -1911,7 +2132,7 @@ export default function MatchRoomScreen() {
                 activeOpacity={0.8}
               >
                 <MaterialIcons name="directions" size={15} color={theme.onPrimary || theme.background} />
-                <Text style={styles.venueMapBtnText}>Harita</Text>
+                <Text style={styles.venueMapBtnText}>{t('matchRoom.mapBtn')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -1920,7 +2141,7 @@ export default function MatchRoomScreen() {
             <View style={styles.venueMetaRow}>
               <View style={styles.venueMetaItem}>
                 <MaterialIcons name="event" size={13} color={theme.primary} />
-                <Text style={styles.venueMetaText}>{matchDateTime}</Text>
+                <Text style={styles.venueMetaText}>{formatMatchDateDisplay(matchDateTime)}</Text>
               </View>
               <View style={styles.venueMetaItem}>
                 <MaterialIcons name="groups" size={13} color={theme.secondary} />
@@ -1928,7 +2149,7 @@ export default function MatchRoomScreen() {
               </View>
               <View style={styles.venueMetaItem}>
                 <MaterialIcons name="payments" size={13} color={theme.warning || '#f59e0b'} />
-                <Text style={styles.venueMetaText}>₺{perPlayerFee} / kişi</Text>
+                <Text style={styles.venueMetaText}>₺{formatLocaleNumber(perPlayerFee)} / {t('matchRoom.perPersonShort')}</Text>
               </View>
             </View>
           </TouchableOpacity>
@@ -1939,7 +2160,7 @@ export default function MatchRoomScreen() {
             district={matchDistrict}
             arena={matchArena}
             dateTime={matchDateTime}
-            isOpenField={!matchArena.toLowerCase().includes('kapalı')} 
+            isOpenField={!matchArena.toLocaleLowerCase('tr-TR').includes('kapalı') && !matchArena.toLowerCase().includes('indoor')} 
           />
           
           {/* Haftalık Düzenli Abonelik Ayarları - Sadece abonelik maçı ise */}
@@ -1949,12 +2170,12 @@ export default function MatchRoomScreen() {
                 <View style={styles.subSettingsLeft}>
                   <MaterialIcons name="update" size={20} color={theme.primary} />
                   <View>
-                    <Text style={styles.subSettingsTitle}>HAFTALIK DÜZENLİ ABONELİK</Text>
-                    <Text style={styles.subSettingsSub}>{matchDateTime} • Otomatik Yenilenir</Text>
+                    <Text style={styles.subSettingsTitle}>{t('matchRoom.weeklySubTitle')}</Text>
+                    <Text style={styles.subSettingsSub}>{formatMatchDateDisplay(matchDateTime)} • {t('matchRoom.autoRenews')}</Text>
                   </View>
                 </View>
                 <View style={styles.activeSubBadge}>
-                  <Text style={styles.activeSubBadgeText}>AKTİF</Text>
+                  <Text style={styles.activeSubBadgeText}>{t('matchRoom.activeBadge')}</Text>
                 </View>
               </View>
 
@@ -1968,29 +2189,29 @@ export default function MatchRoomScreen() {
                     }}
                   >
                     <MaterialIcons name="access-time" size={14} color={theme.primary} />
-                    <Text style={styles.subActionText}>Saati Güncelle</Text>
+                    <Text style={styles.subActionText}>{t('matchRoom.updateTimeBtn')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity 
                     style={[styles.subActionBtn, { borderColor: `${theme.error}66` }]} 
                     onPress={() => appAlert.confirm(
-                      'Abonelik İptali',
-                      'Haftalık aboneliğinizi iptal etmek istediğinize emin misiniz?',
+                      t('matchRoom.subCancelTitle'),
+                      t('matchRoom.subCancelConfirm'),
                       async () => {
                         try {
                           if (activeMatchId) {
                             await dbService.updateMatch(activeMatchId, { isSubscription: false });
                           }
-                          appAlert.alert('İptal Edildi', 'Haftalık aboneliğiniz durduruldu.');
+                          appAlert.alert(t('matchRoom.subStoppedTitle'), t('matchRoom.subStoppedMsg'));
                         } catch {
-                          appAlert.alert('Hata', 'Abonelik iptal edilirken bir sorun oluştu.');
+                          appAlert.alert(t('common.error'), t('matchRoom.subCancelError'));
                         }
                       },
-                      { confirmText: 'Aboneliği Durdur', cancelText: 'Vazgeç', destructive: true }
+                      { confirmText: t('matchRoom.subCancelConfirmBtn'), cancelText: t('common.cancel'), destructive: true }
                     )}
                   >
                     <MaterialIcons name="cancel" size={14} color={theme.error} />
-                    <Text style={[styles.subActionText, { color: theme.error }]}>Aboneliği Durdur</Text>
+                    <Text style={[styles.subActionText, { color: theme.error }]}>{t('matchRoom.stopSubBtn')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -2002,11 +2223,11 @@ export default function MatchRoomScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.sectionHeaderLeft}>
               <View style={[styles.sectionHeaderBar, { backgroundColor: theme.primary }]} />
-              <Text style={styles.sectionTitle}>SAHA DİZİLİMİ ({matchMode.toUpperCase()})</Text>
+              <Text style={styles.sectionTitle}>{t('matchRoom.fieldLineupTitle', { mode: toLocaleUpper(matchMode) })}</Text>
             </View>
             <TouchableOpacity style={styles.settingsBtn} onPress={() => setPitchReviewVisible(true)}>
               <MaterialIcons name="star" size={14} color={theme.primary} />
-              <Text style={styles.settingsBtnText}>TESİS PUANI ({pitchRating.toFixed(1)})</Text>
+              <Text style={styles.settingsBtnText}>{t('matchRoom.venueRatingBtn', { rating: pitchRating.toFixed(1) })}</Text>
             </TouchableOpacity>
           </View>
 
@@ -2020,10 +2241,10 @@ export default function MatchRoomScreen() {
               <MaterialIcons name="shield" size={18} color={activeTeam === 'A' ? theme.primary : theme.textMuted} />
               <View style={{ alignItems: 'center' }}>
                 <Text style={[styles.teamTabText, activeTeam === 'A' && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                  {isTwoCaptainsMode ? '🛡️ A TAKIMI (BİZ)' : 'A TAKIMI'}
+                  {isTwoCaptainsMode ? t('matchRoom.teamAUs') : t('matchRoom.teamA')}
                 </Text>
                 <Text style={{ fontFamily: Fonts.label, fontSize: 9, color: activeTeam === 'A' ? theme.primary : theme.textMuted }}>
-                  {isTwoCaptainsMode ? `👑 ${activeMatch?.organizer || 'ORGANİZATÖR'}` : '👑 ORGANİZATÖR'}
+                  {isTwoCaptainsMode ? `👑 ${activeMatch?.organizer || t('matchRoom.organizerUpper')}` : `👑 ${t('matchRoom.organizerUpper')}`}
                 </Text>
               </View>
               <View style={[styles.teamCountBadge, activeTeam === 'A' && { backgroundColor: `${theme.primary}33` }]}>
@@ -2039,10 +2260,10 @@ export default function MatchRoomScreen() {
               <MaterialIcons name="shield" size={18} color={activeTeam === 'B' ? theme.secondary : theme.textMuted} />
               <View style={{ alignItems: 'center' }}>
                 <Text style={[styles.teamTabText, activeTeam === 'B' && { color: theme.secondary, fontFamily: Fonts.headlineBold }]}>
-                  {isTwoCaptainsMode ? '⚔️ B TAKIMI (RAKİP)' : 'B TAKIMI'}
+                  {isTwoCaptainsMode ? t('matchRoom.teamBOpponent') : t('matchRoom.teamB')}
                 </Text>
                 <Text style={{ fontFamily: Fonts.label, fontSize: 9, color: activeTeam === 'B' ? theme.secondary : theme.textMuted }}>
-                  {activeMatch?.captainBName ? `⭐ ${activeMatch.captainBName}` : (isTwoCaptainsMode ? '⭐ RAKİP KAPTAN' : 'KARMA KADRO')}
+                  {activeMatch?.captainBName ? `⭐ ${activeMatch.captainBName}` : (isTwoCaptainsMode ? `⭐ ${t('matchRoom.rivalCaptainUpper')}` : t('matchRoom.mixedSquadUpper'))}
                 </Text>
               </View>
               <View style={[styles.teamCountBadge, activeTeam === 'B' && { backgroundColor: `${theme.secondary}33` }]}>
@@ -2055,7 +2276,7 @@ export default function MatchRoomScreen() {
           <View style={styles.formationBar}>
             <View style={styles.formationBarLeft}>
               <MaterialIcons name="grid-on" size={16} color={activeTeam === 'A' ? theme.primary : theme.secondary} />
-              <Text style={styles.formationBarLabel}>DİZİLİŞ:</Text>
+              <Text style={styles.formationBarLabel}>{t('matchRoom.formationLabel')}</Text>
               <View style={[styles.formationPill, { backgroundColor: activeTeam === 'A' ? `${theme.primary}22` : `${theme.secondary}22` }]}>
                 <Text style={[styles.formationPillText, { color: activeTeam === 'A' ? theme.primary : theme.secondary }]}>
                   {currentTeamFormation}
@@ -2071,11 +2292,11 @@ export default function MatchRoomScreen() {
               >
                 <MaterialIcons name="tune" size={14} color={activeTeam === 'A' ? theme.primary : theme.secondary} />
                 <Text style={[styles.changeFormationBtnText, { color: activeTeam === 'A' ? theme.primary : theme.secondary }]}>
-                  Dizilişi Değiştir
+                  {t('matchRoom.changeFormationBtn')}
                 </Text>
               </TouchableOpacity>
             ) : (
-              <Text style={styles.formationBarSubHint}>Kaptan tarafından belirlenir</Text>
+              <Text style={styles.formationBarSubHint}>{t('matchRoom.setByCaptainHint')}</Text>
             )}
           </View>
 
@@ -2087,13 +2308,13 @@ export default function MatchRoomScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.captainBBannerTitle}>
                     {activeMatch?.captainBName 
-                      ? `B TAKIMI KAPTANI: ${activeMatch.captainBName}` 
-                      : (isTwoCaptainsMode ? 'B TAKIMI KAPTANI ATANMADI' : 'KARMA TAKIM (ORGANİZATÖR YÖNETİMİNDE)')}
+                      ? t('matchRoom.captainBAssignedBanner', { name: activeMatch.captainBName })
+                      : (isTwoCaptainsMode ? t('matchRoom.captainBUnassignedBanner') : t('matchRoom.mixedTeamBanner'))}
                   </Text>
                   <Text style={styles.captainBBannerSub}>
                     {activeMatch?.captainBName 
-                      ? (isCaptainB ? '⭐ Siz B Takımı Kaptanısınız. Kendi takımınızın ödemelerini teyit edebilirsiniz.' : 'B Takımının koordinasyonundan sorumludur.')
-                      : (isTwoCaptainsMode ? 'Organizatör olarak sahadaki bir B Takımı oyuncusuna dokunarak kaptan atayabilirsiniz.' : 'Organizatör 14 kişiyi tek elden yönetir.')}
+                      ? (isCaptainB ? t('matchRoom.captainBYouDesc') : t('matchRoom.captainBOtherDesc'))
+                      : (isTwoCaptainsMode ? t('matchRoom.captainBAssignHint') : t('matchRoom.mixedTeamDesc'))}
                   </Text>
                 </View>
               </View>
@@ -2102,7 +2323,7 @@ export default function MatchRoomScreen() {
                   style={styles.removeCaptainBtn}
                   onPress={() => handleAssignCaptainB(activeMatch.captainBId!, activeMatch.captainBName!)}
                 >
-                  <Text style={styles.removeCaptainBtnText}>Değiştir</Text>
+                  <Text style={styles.removeCaptainBtnText}>{t('matchRoom.changeBtn')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -2122,23 +2343,23 @@ export default function MatchRoomScreen() {
                 <Text style={styles.shareRosterTitle}>
                   {isTwoCaptainsMode
                     ? (activeTeamMissing === 0
-                        ? (activeTeam === 'A' ? '🛡️ A TAKIMI KADROSU DOLDU' : '⚔️ B TAKIMI KADROSU DOLDU')
+                        ? (activeTeam === 'A' ? t('matchRoom.teamAFullTitle') : t('matchRoom.teamBFullTitle'))
                         : (activeTeam === 'A'
-                            ? `📢 A TAKIMI: ${activeTeamMissing} OYUNCU EKSİK • KADROYA ÇAĞIR`
+                            ? t('matchRoom.teamAMissingTitle', { count: activeTeamMissing })
                             : (!hasCaptainB 
-                                ? `⚔️ B TAKIMI: RAKİP KAPTAN & ${activeTeamMissing} OYUNCU ARANIYOR`
-                                : `⚔️ B TAKIMI (RAKİP): ${activeTeamMissing} OYUNCU EKSİK • RAKİP BUL`)))
+                                ? t('matchRoom.teamBNeedCaptainTitle', { count: activeTeamMissing })
+                                : t('matchRoom.teamBMissingTitle', { count: activeTeamMissing }))))
                     : (rosterPayments.length >= totalPlayersCount
-                        ? '🏆 KADRO TAMAMLANDI (DOLDU)'
-                        : `📢 ${totalPlayersCount - rosterPayments.length} OYUNCU EKSİK • ARKADAŞLARINI ÇAĞIR`)}
+                        ? t('matchRoom.rosterCompleteTitle')
+                        : t('matchRoom.rosterMissingTitle', { count: totalPlayersCount - rosterPayments.length }))}
                 </Text>
                 <Text style={styles.shareRosterSub}>
-                  WhatsApp&apos;ta kadro davetini tek tıkla paylaşın
+                  {t('matchRoom.shareWhatsAppSub')}
                 </Text>
               </View>
             </View>
             <View style={styles.shareRosterBtnBadge}>
-              <Text style={styles.shareRosterBtnBadgeText}>PAYLAŞ</Text>
+              <Text style={styles.shareRosterBtnBadgeText}>{t('matchRoom.shareBtn')}</Text>
             </View>
           </TouchableOpacity>
 
@@ -2152,10 +2373,10 @@ export default function MatchRoomScreen() {
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.placementTitle} numberOfLines={1}>
-                    👉 {selectedBenchPlayer.player.name} Seçildi
+                    {t('matchRoom.playerSelectedTitle', { name: selectedBenchPlayer.player.name })}
                   </Text>
                   <Text style={styles.placementSub}>
-                    Sahada boş bir mevkiye (+) dokunarak yerleştirin veya oyuncu değiştirin
+                    {t('matchRoom.placementGuideSub')}
                   </Text>
                 </View>
               </View>
@@ -2163,7 +2384,7 @@ export default function MatchRoomScreen() {
                 style={styles.placementCancelBtn} 
                 onPress={() => setSelectedBenchPlayer(null)}
               >
-                <Text style={styles.placementCancelBtnText}>İptal</Text>
+                <Text style={styles.placementCancelBtnText}>{t('matchRoom.cancelShort')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -2206,13 +2427,18 @@ export default function MatchRoomScreen() {
                   <View style={[styles.hiddenTacticIconCircle, { borderColor: activeTeam === 'A' ? theme.primary : theme.secondary }]}>
                     <MaterialIcons name="security" size={42} color={activeTeam === 'A' ? theme.primary : theme.secondary} />
                   </View>
-                  <Text style={styles.hiddenTacticTitle}>🔒 TAKTİK VE KADRO GİZLİ</Text>
+                  <Text style={styles.hiddenTacticTitle}>{t('matchRoom.hiddenTacticTitle')}</Text>
                   <Text style={styles.hiddenTacticSub}>
-                    {activeTeam === 'A' ? 'A Takımı Kaptanı' : 'B Takımı Kaptanı'} maç saatine kadar kadrosunu ve dizilimini rakip takımdan gizledi.
+                    {t('matchRoom.hiddenTacticSub', {
+                      captain: activeTeam === 'A' ? t('matchRoom.teamACaptainLabel') : t('matchRoom.teamBCaptainLabel'),
+                    })}
                   </Text>
                   <View style={[styles.hiddenTacticCountBadge, { backgroundColor: activeTeam === 'A' ? `${theme.primary}26` : `${theme.secondary}26` }]}>
                     <Text style={[styles.hiddenTacticCountText, { color: activeTeam === 'A' ? theme.primary : theme.secondary }]}>
-                      {activeTeam === 'A' ? `${teamACount}/${modePlayersPerTeam} OYUNCU KATILDI` : `${teamBCount}/${modePlayersPerTeam} OYUNCU KATILDI`}
+                      {t('matchRoom.joinedCountUpper', {
+                        count: activeTeam === 'A' ? teamACount : teamBCount,
+                        total: modePlayersPerTeam,
+                      })}
                     </Text>
                   </View>
                 </View>
@@ -2346,13 +2572,15 @@ export default function MatchRoomScreen() {
                   />
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.text }}>
                     {userSlot 
-                      ? `${activeMatch?.slots?.[userSlot]?.position || userSlot.replace(/^[AB]_/, '')} Mevkisindesiniz`
-                      : 'Organizatör Yönetim Paneli'}
+                      ? t('matchRoom.atPosition', {
+                          position: translateSlotRole(activeMatch?.slots?.[userSlot]?.position || userSlot.replace(/^[AB]_/, '')),
+                        })
+                      : t('matchRoom.organizerPanelTitle')}
                   </Text>
                 </View>
                 {userSlot && (
                   <View style={{ backgroundColor: `${theme.primary}20`, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 10, color: theme.primary }}>KADRODASINIZ</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 10, color: theme.primary }}>{t('matchRoom.inSquadBadge')}</Text>
                   </View>
                 )}
               </View>
@@ -2389,7 +2617,7 @@ export default function MatchRoomScreen() {
                   >
                     <MaterialIcons name="logout" size={16} color="#ef4444" />
                     <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: "#ef4444" }}>
-                      Mevkiden / Maçtan Ayrıl
+                      {t('matchRoom.leaveSlotOrMatchBtn')}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -2414,7 +2642,7 @@ export default function MatchRoomScreen() {
                   >
                     <MaterialIcons name="delete-forever" size={17} color="#ef4444" />
                     <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: "#ef4444" }}>
-                      Maçı İptal Et (Yayından Kaldır)
+                      {t('matchRoom.cancelMatchFullBtn')}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -2435,20 +2663,20 @@ export default function MatchRoomScreen() {
                   <View style={styles.benchHeaderLeft}>
                     <MaterialIcons name="event-seat" size={18} color={teamColor} />
                     <Text style={[styles.benchTitle, { color: teamColor }]}>
-                      {activeTeam} TAKIMI YEDEK KULÜBESİ ({currentBench.length})
+                      {t('matchRoom.teamBenchTitle', { team: activeTeam, count: currentBench.length })}
                     </Text>
                   </View>
                   <Text style={styles.benchSubHint}>
                     {canManageActiveTeam 
-                      ? 'Dokunarak sahaya yerleştirebilir veya oyundaki oyuncuyu kulübeye alabilirsiniz'
-                      : 'Kadroya katılanlar ve yedekler burada listelenir'}
+                      ? t('matchRoom.benchManagerHint')
+                      : t('matchRoom.benchViewerHint')}
                   </Text>
                 </View>
 
                 {/* Bench Players List */}
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.benchList}>
                   {currentBench.length === 0 ? (
-                    <Text style={styles.emptyBenchText}>Bu takımın yedek kulübesinde bekleyen oyuncu yok.</Text>
+                    <Text style={styles.emptyBenchText}>{t('matchRoom.emptyBench')}</Text>
                   ) : (
                     currentBench.map((bp) => {
                       const { orderNumber, isSurplus } = getPlayerSquadStatus(bp.uid);
@@ -2468,7 +2696,7 @@ export default function MatchRoomScreen() {
                           {/* Surplus badge on top if 8th+ player */}
                           {isSurplus ? (
                             <View style={styles.benchSurplusBadge}>
-                              <Text style={styles.benchSurplusBadgeText}>⚡ {orderNumber}. KİŞİ (YEDEK)</Text>
+                              <Text style={styles.benchSurplusBadgeText}>{t('matchRoom.surplusOrderBadge', { order: orderNumber })}</Text>
                             </View>
                           ) : (
                             <View style={[styles.benchOrderBadge, { backgroundColor: teamColor }]}>
@@ -2483,7 +2711,7 @@ export default function MatchRoomScreen() {
                                 uid: bp.uid,
                                 name: bp.name,
                                 avatar: bp.avatar,
-                                position: bp.position || 'Yedek',
+                                position: translateSlotRole(bp.position) || t('position.sub'),
                               });
                               setPlayerProfileModalVisible(true);
                             }}
@@ -2496,12 +2724,12 @@ export default function MatchRoomScreen() {
                           </TouchableOpacity>
 
                           <Text style={styles.benchCardName} numberOfLines={1}>
-                            {bp.name} {isSelf ? '(Siz)' : ''}
+                            {bp.name} {isSelf ? t('matchRoom.youSuffix') : ''}
                           </Text>
 
                           {isSurplus && (
                             <Text style={styles.benchCardSurplusNotice}>
-                              Sonradan Katıldı
+                              {t('matchRoom.joinedLater')}
                             </Text>
                           )}
 
@@ -2522,7 +2750,7 @@ export default function MatchRoomScreen() {
                               activeOpacity={0.8}
                             >
                               <Text style={[styles.benchCardBtnText, isSelected ? { color: activeTeam === 'A' ? theme.onPrimary : theme.onSecondary } : { color: teamColor }]}>
-                                {isSelected ? '✓ SEÇİLDİ' : 'SAHAYA AL'}
+                                {isSelected ? t('matchRoom.selectedBadge') : t('matchRoom.putOnPitchBtn')}
                               </Text>
                             </TouchableOpacity>
                           )}
@@ -2550,7 +2778,7 @@ export default function MatchRoomScreen() {
                       <View style={styles.benchTeamLockedNotice}>
                         <MaterialIcons name="lock" size={16} color={theme.textMuted} />
                         <Text style={styles.benchTeamLockedNoticeText}>
-                          Siz {myTeam} Takımındasınız. Rakip takımın yedek kulübesine katılamazsınız.
+                          {t('matchRoom.benchLockedNotice', { team: myTeam })}
                         </Text>
                       </View>
                     );
@@ -2566,7 +2794,7 @@ export default function MatchRoomScreen() {
                         }}
                       >
                         <MaterialIcons name="logout" size={15} color={theme.error} />
-                        <Text style={styles.leaveBenchBtnText}>Yedek Kulübesinden Ayrıl</Text>
+                        <Text style={styles.leaveBenchBtnText}>{t('matchRoom.leaveBenchBtn')}</Text>
                       </TouchableOpacity>
                     );
                   }
@@ -2579,7 +2807,7 @@ export default function MatchRoomScreen() {
                       >
                         <MaterialIcons name="group-add" size={16} color={activeTeam === 'A' ? theme.onPrimary : theme.onSecondary} />
                         <Text style={[styles.joinBenchBtnText, { color: activeTeam === 'A' ? theme.onPrimary : theme.onSecondary }]}>
-                          + {activeTeam} TAKIMI YEDEK KULÜBESİNE KATIL
+                          {t('matchRoom.joinBenchBtn', { team: activeTeam })}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -2596,14 +2824,14 @@ export default function MatchRoomScreen() {
             <View style={styles.termsBox}>
               {isTwoCaptainsMode ? (
                 <>
-                  <Text style={styles.termsBoxTitle}>MAÇA KATILMA ŞARTLARI (TAKIM BAZLI)</Text>
+                  <Text style={styles.termsBoxTitle}>{t('matchRoom.joinTermsTeamTitle')}</Text>
                   
                   {/* A Takımı Şartları — Organizatör/Captain A yönetir */}
                   {canManageTeamA && (
                     <>
-                      <Text style={[styles.paymentLabel, { marginBottom: 8 }]}>🛡️ A TAKIMI (BİZ) — KATILIM ŞARTI</Text>
+                      <Text style={[styles.paymentLabel, { marginBottom: 8 }]}>{t('matchRoom.teamAJoinTermsLabel')}</Text>
                       <View style={styles.termsList}>
-                        {JOIN_TERMS_LABELS.map((term, idx) => (
+                        {joinTermsLabels.map((term, idx) => (
                           <TouchableOpacity key={idx} style={styles.termRow} onPress={() => setTeamAJoinTerms(idx)}>
                             <View style={[styles.radioOutline, teamAJoinTerms === idx && styles.radioActive]}>
                               {teamAJoinTerms === idx && <View style={styles.radioInner} />}
@@ -2613,7 +2841,7 @@ export default function MatchRoomScreen() {
                         ))}
                       </View>
                       <TouchableOpacity style={styles.confirmBtn} onPress={() => handleConfirmTeamTerms('A')}>
-                        <Text style={styles.confirmBtnText}>A TAKIMI ŞARTINI KAYDET</Text>
+                        <Text style={styles.confirmBtnText}>{t('matchRoom.saveTeamATerms')}</Text>
                       </TouchableOpacity>
                     </>
                   )}
@@ -2621,9 +2849,9 @@ export default function MatchRoomScreen() {
                   {/* B Takımı Şartları — Captain B yönetir (veya Organizatör kaptan atanmadan önce) */}
                   {canManageTeamB && (
                     <>
-                      <Text style={[styles.paymentLabel, { marginTop: canManageTeamA ? 20 : 0, marginBottom: 8 }]}>⚔️ B TAKIMI (RAKİP) — KATILIM ŞARTI</Text>
+                      <Text style={[styles.paymentLabel, { marginTop: canManageTeamA ? 20 : 0, marginBottom: 8 }]}>{t('matchRoom.teamBJoinTermsLabel')}</Text>
                       <View style={styles.termsList}>
-                        {JOIN_TERMS_LABELS.map((term, idx) => (
+                        {joinTermsLabels.map((term, idx) => (
                           <TouchableOpacity key={idx} style={styles.termRow} onPress={() => setTeamBJoinTerms(idx)}>
                             <View style={[styles.radioOutline, teamBJoinTerms === idx && { borderColor: theme.secondary }]}>
                               {teamBJoinTerms === idx && <View style={[styles.radioInner, { backgroundColor: theme.secondary }]} />}
@@ -2633,16 +2861,16 @@ export default function MatchRoomScreen() {
                         ))}
                       </View>
                       <TouchableOpacity style={[styles.confirmBtn, { borderColor: `${theme.secondary}4D` }]} onPress={() => handleConfirmTeamTerms('B')}>
-                        <Text style={[styles.confirmBtnText, { color: theme.secondary }]}>B TAKIMI ŞARTINI KAYDET</Text>
+                        <Text style={[styles.confirmBtnText, { color: theme.secondary }]}>{t('matchRoom.saveTeamBTerms')}</Text>
                       </TouchableOpacity>
                     </>
                   )}
                 </>
               ) : (
                 <>
-                  <Text style={styles.termsBoxTitle}>MAÇA KATILMA ŞARTLARI (KAPTAN YÖNETİMİ)</Text>
+                  <Text style={styles.termsBoxTitle}>{t('matchRoom.joinTermsSingleTitle')}</Text>
                   <View style={styles.termsList}>
-                    {JOIN_TERMS_LABELS.map((term, idx) => (
+                    {joinTermsLabels.map((term, idx) => (
                       <TouchableOpacity key={idx} style={styles.termRow} onPress={() => setJoinTerms(idx)}>
                         <View style={[styles.radioOutline, joinTerms === idx && styles.radioActive]}>
                           {joinTerms === idx && <View style={styles.radioInner} />}
@@ -2652,7 +2880,7 @@ export default function MatchRoomScreen() {
                     ))}
                   </View>
                   <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirmTerms}>
-                    <Text style={styles.confirmBtnText}>ŞARTLARI KAYDET</Text>
+                    <Text style={styles.confirmBtnText}>{t('matchRoom.saveTermsBtn')}</Text>
                   </TouchableOpacity>
                 </>
               )}
@@ -2670,8 +2898,13 @@ export default function MatchRoomScreen() {
             <View style={[styles.sectionHeaderLeft, { flex: 1, marginRight: 8 }]}>
               <MaterialIcons name="account-balance-wallet" size={20} color={theme.primary} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.sectionTitle} numberOfLines={1}>HALI SAHA ÜCRETİ & KASA TAKİBİ</Text>
-                <Text style={styles.paymentSubTitle} numberOfLines={1}>Kişi Başı: ₺{perPlayerFee} • Toplam: ₺{totalMatchFee}</Text>
+                <Text style={styles.sectionTitle} numberOfLines={1}>{t('matchRoom.paymentSectionTitle')}</Text>
+                <Text style={styles.paymentSubTitle} numberOfLines={1}>
+                  {t('matchRoom.paymentSectionSub', {
+                    perPlayer: formatLocaleNumber(perPlayerFee),
+                    total: formatLocaleNumber(totalMatchFee),
+                  })}
+                </Text>
               </View>
             </View>
             <MaterialIcons name={showPaymentDetails ? "expand-less" : "expand-more"} size={24} color={theme.primary} />
@@ -2684,11 +2917,11 @@ export default function MatchRoomScreen() {
                 <View style={styles.gkFreeLeft}>
                   <MaterialIcons name="sports-handball" size={18} color={theme.primary} />
                   <View>
-                    <Text style={styles.gkFreeCompactTitle}>Kalecilerden Ücret Alınmasın</Text>
+                    <Text style={styles.gkFreeCompactTitle}>{t('matchRoom.gkFreeTitle')}</Text>
                     <Text style={styles.gkFreeCompactSub}>
                       {isGkFree 
-                        ? `Muaf • ₺${perPlayerFee}/kişi (${activePayersCount} saha oyuncusu)` 
-                        : `Herkes Eşit • ₺${perPlayerFee}/kişi (14 oyuncu)`}
+                        ? t('matchRoom.gkFreeSubExempt', { fee: formatLocaleNumber(perPlayerFee), count: activePayersCount })
+                        : t('matchRoom.gkFreeSubEqual', { fee: formatLocaleNumber(perPlayerFee), count: totalPlayersCount })}
                     </Text>
                   </View>
                 </View>
@@ -2700,12 +2933,17 @@ export default function MatchRoomScreen() {
                       if (activeMatchId) {
                         try {
                           await dbService.updateMatchGkFree(activeMatchId, val);
+                          const nextFee = val
+                            ? formatLocaleNumber(Math.round(totalMatchFee / Math.max(1, totalPlayersCount - 2)))
+                            : formatLocaleNumber(Math.round(totalMatchFee / totalPlayersCount));
                           await dbService.sendMessage(`match_${activeMatchId}`, {
                             senderId: user?.uid || 'anon',
-                            senderName: 'Organizatör',
+                            senderName: t('common.organizer'),
                             text: val 
-                              ? `🧤 [Kaleci Ayarı]: Organizatör bu maçta kalecileri ücretten muaf tuttu. Yeni kişi başı ücret: ₺${Math.round(totalMatchFee / Math.max(1, totalPlayersCount - 2))}`
-                              : `🧤 [Kaleci Ayarı]: Kaleci ücret muafiyeti kaldırıldı. Ücret tüm kadroya eşit bölündü (₺${Math.round(totalMatchFee / totalPlayersCount)}/kişi).`
+                              ? t('matchRoom.sys.gkFreeEnabled', { fee: nextFee })
+                              : t('matchRoom.sys.gkFreeDisabled', { fee: nextFee }),
+                            i18nKey: val ? 'matchRoom.sys.gkFreeEnabled' : 'matchRoom.sys.gkFreeDisabled',
+                            i18nParams: { fee: nextFee },
                           });
                         } catch {
                           console.error('Kaleci muafiyet güncelleme hatası');
@@ -2718,7 +2956,7 @@ export default function MatchRoomScreen() {
                 ) : (
                   <View style={[styles.miniGkBadge, { backgroundColor: isGkFree ? `${theme.primary}26` : theme.surfaceContainerHighest }]}>
                     <Text style={[styles.miniGkBadgeText, { color: isGkFree ? theme.primary : theme.textMuted }]}>
-                      {isGkFree ? 'ÜCRETSİZ' : 'STANDART'}
+                      {isGkFree ? t('matchRoom.freeBadge') : t('matchRoom.standardBadge')}
                     </Text>
                   </View>
                 )}
@@ -2729,11 +2967,11 @@ export default function MatchRoomScreen() {
                 <View style={styles.gkFreeLeft}>
                   <Text style={{ fontSize: 16 }}>🔄</Text>
                   <View>
-                    <Text style={styles.gkFreeCompactTitle}>Kale Dönmeli</Text>
+                    <Text style={styles.gkFreeCompactTitle}>{t('matchRoom.rotatingGkTitle')}</Text>
                     <Text style={styles.gkFreeCompactSub}>
                       {isRotatingGk
-                        ? `Herkes Ücret Öder • Dönüşümlü kaleci var`
-                        : `Kapalı • Kaleci sabit`}
+                        ? t('matchRoom.rotatingGkSubOn')
+                        : t('matchRoom.rotatingGkSubOff')}
                     </Text>
                   </View>
                 </View>
@@ -2743,17 +2981,20 @@ export default function MatchRoomScreen() {
                     onValueChange={async (val) => {
                       if (val) {
                         appAlert.confirm(
-                          'Kale Dönmeli',
-                          'Kale dönmeli açılırsa kaleci slotundaki kişi de dahil herkes ücret öder. Onaylıyor musun?',
+                          t('matchRoom.rotatingGkTitle'),
+                          t('matchRoom.rotatingGkConfirmMsg'),
                           async () => {
                             setIsRotatingGk(true);
                             if (activeMatchId) {
                               try {
                                 await dbService.updateMatchRotatingGk(activeMatchId, true);
+                                const equalFee = formatLocaleNumber(Math.round(totalMatchFee / totalPlayersCount));
                                 await dbService.sendMessage(`match_${activeMatchId}`, {
                                   senderId: user?.uid || 'anon',
-                                  senderName: 'Organizatör',
-                                  text: `🔄 [Kale Dönmeli]: Kaleci sabit değil, herkes dönüşümlü kaleye giriyor. Kaleci slotundaki oyuncu da dahil herkes ₺${Math.round(totalMatchFee / totalPlayersCount)} ücret öder.`,
+                                  senderName: t('common.organizer'),
+                                  text: t('matchRoom.sys.rotatingGkEnabled', { fee: equalFee }),
+                                  i18nKey: 'matchRoom.sys.rotatingGkEnabled',
+                                  i18nParams: { fee: equalFee },
                                   type: 'system',
                                 });
                               } catch {
@@ -2762,7 +3003,7 @@ export default function MatchRoomScreen() {
                               }
                             }
                           },
-                          { confirmText: 'Evet, Aç', cancelText: 'İptal' }
+                          { confirmText: t('matchRoom.yesEnableBtn'), cancelText: t('matchRoom.cancelShort') }
                         );
                       } else {
                         setIsRotatingGk(false);
@@ -2771,8 +3012,9 @@ export default function MatchRoomScreen() {
                             await dbService.updateMatchRotatingGk(activeMatchId, false);
                             await dbService.sendMessage(`match_${activeMatchId}`, {
                               senderId: user?.uid || 'anon',
-                              senderName: 'Organizatör',
-                              text: `🧤 [Kale Dönmeli]: Kale dönmeli iptal edildi. Kaleci sabit olarak belirlendi.`,
+                              senderName: t('common.organizer'),
+                              text: t('matchRoom.sys.rotatingGkDisabled'),
+                              i18nKey: 'matchRoom.sys.rotatingGkDisabled',
                               type: 'system',
                             });
                           } catch {
@@ -2788,20 +3030,20 @@ export default function MatchRoomScreen() {
                 ) : (
                   <View style={[styles.miniGkBadge, { backgroundColor: isRotatingGk ? '#f59e0b26' : theme.surfaceContainerHighest }]}>
                     <Text style={[styles.miniGkBadgeText, { color: isRotatingGk ? '#f59e0b' : theme.textMuted }]}>
-                      {isRotatingGk ? 'DÖNÜŞÜMLÜ' : 'SABİT'}
+                      {isRotatingGk ? t('matchRoom.rotatingBadge') : t('matchRoom.fixedBadge')}
                     </Text>
                   </View>
                 )}
               </View>
 
               {/* 1. KAPTAN IBAN BİLGİSİ & KOPYALAMA KARTI */}
-              <Text style={[styles.paymentLabel, { marginTop: 14 }]}>1. KAPTAN IBAN & FAST BİLGİSİ</Text>
+              <Text style={[styles.paymentLabel, { marginTop: 14 }]}>{t('matchRoom.ibanSectionTitle')}</Text>
               <View style={styles.ibanCardWrap}>
                 <View style={styles.ibanCardHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <MaterialIcons name="account-balance" size={18} color={theme.primary} />
                     <Text style={styles.ibanBankTitle}>
-                      {activeMatch?.organizerBankName || 'BANKA HESABI / FAST'}
+                      {activeMatch?.organizerBankName || t('matchRoom.defaultBankTitle')}
                     </Text>
                   </View>
                   {isOrganizer ? (
@@ -2810,7 +3052,7 @@ export default function MatchRoomScreen() {
                       onPress={() => setCaptainIbanModalVisible(true)}
                     >
                       <MaterialIcons name="edit" size={12} color={theme.primary} />
-                      <Text style={styles.editIbanPillText}>IBAN Düzenle</Text>
+                      <Text style={styles.editIbanPillText}>{t('matchRoom.editIbanBtn')}</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -2818,7 +3060,7 @@ export default function MatchRoomScreen() {
                 {activeMatch?.organizerIban ? (
                   <View style={styles.ibanCardBody}>
                     <Text style={styles.ibanHolderName}>
-                      Alıcı: <Text style={{ color: theme.text, fontFamily: Fonts.headlineBold }}>{activeMatch?.organizerIbanName || activeMatch?.organizer || 'Kaptan'}</Text>
+                      {t('matchRoom.recipientLabel')} <Text style={{ color: theme.text, fontFamily: Fonts.headlineBold }}>{activeMatch?.organizerIbanName || activeMatch?.organizer || t('common.captain')}</Text>
                     </Text>
                     <View style={styles.ibanCopyRow}>
                       <Text style={styles.ibanNumberText} numberOfLines={1} ellipsizeMode="middle">
@@ -2828,15 +3070,15 @@ export default function MatchRoomScreen() {
                         style={styles.copyIbanBtn} 
                         onPress={async () => {
                           await Clipboard.setStringAsync(activeMatch.organizerIban!);
-                          appAlert.alert('Kopyalandı', 'Kaptan IBAN panoya kopyalandı. Banka uygulamanızdan FAST ile gönderebilirsiniz.');
+                          appAlert.alert(t('matchRoom.ibanCopiedTitle'), t('matchRoom.ibanCopiedMsg'));
                         }}
                       >
                         <MaterialIcons name="content-copy" size={14} color={theme.onPrimary} />
-                        <Text style={styles.copyIbanBtnText}>Kopyala</Text>
+                        <Text style={styles.copyIbanBtnText}>{t('matchRoom.copyBtn')}</Text>
                       </TouchableOpacity>
                     </View>
                     <Text style={styles.ibanFastHint}>
-                      💡 Açıklamaya adınızı yazıp gönderdikten sonra aşağıdan kaptana bildirim yapabilirsiniz.
+                      {t('matchRoom.ibanFastHint')}
                     </Text>
                   </View>
                 ) : (
@@ -2844,8 +3086,8 @@ export default function MatchRoomScreen() {
                     <MaterialIcons name="info-outline" size={18} color={theme.textMuted} />
                     <Text style={styles.noIbanText}>
                       {isOrganizer 
-                        ? 'Henüz IBAN eklemediniz. Oyuncuların FAST ile ödeme yapabilmesi için IBAN bilgilerinizi ekleyin.' 
-                        : 'Kaptan henüz IBAN bilgisi eklemedi. Ödemenizi sahada nakit olarak elden teslim edebilirsiniz.'}
+                        ? t('matchRoom.noIbanOrganizer')
+                        : t('matchRoom.noIbanPlayer')}
                     </Text>
                     {isOrganizer && (
                       <TouchableOpacity 
@@ -2853,7 +3095,7 @@ export default function MatchRoomScreen() {
                         onPress={() => setCaptainIbanModalVisible(true)}
                       >
                         <MaterialIcons name="add" size={14} color={theme.onPrimary} />
-                        <Text style={styles.addIbanBtnText}>IBAN EKLE</Text>
+                        <Text style={styles.addIbanBtnText}>{t('matchRoom.addIbanBtn')}</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -2863,35 +3105,35 @@ export default function MatchRoomScreen() {
               {/* 2. KASA & MUHASEBE DURUMU (ACCOUNTING BAR) — sadece organizatör & kaptanlar */}
               {(isOrganizer || isCaptainB) && (
                 <>
-                  <Text style={[styles.paymentLabel, { marginTop: 18 }]}>2. KASA & MUHASEBE TAKİBİ</Text>
+                  <Text style={[styles.paymentLabel, { marginTop: 18 }]}>{t('matchRoom.accountingSectionTitle')}</Text>
                   <View style={styles.accountingCard}>
                     <View style={styles.accountingStatsRow}>
                       <View style={styles.accountingCol}>
                         <View style={styles.accColLabelContainer}>
-                          <Text style={[styles.accColLabel, { color: theme.primary }]} numberOfLines={1}>ÖDENDİ</Text>
+                          <Text style={[styles.accColLabel, { color: theme.primary }]} numberOfLines={1}>{t('matchRoom.statusPaidUpper')}</Text>
                         </View>
-                        <Text style={[styles.accColVal, { color: theme.primary }]}>₺{collectedPaidAmount}</Text>
+                        <Text style={[styles.accColVal, { color: theme.primary }]}>₺{formatLocaleNumber(collectedPaidAmount)}</Text>
                       </View>
                       <View style={styles.accountingDivider} />
                       <View style={styles.accountingCol}>
                         <View style={styles.accColLabelContainer}>
-                          <Text style={[styles.accColLabel, { color: '#6e9bff' }]} numberOfLines={1}>NAKİT</Text>
+                          <Text style={[styles.accColLabel, { color: '#6e9bff' }]} numberOfLines={1}>{t('matchRoom.statusCashUpper')}</Text>
                         </View>
-                        <Text style={[styles.accColVal, { color: '#6e9bff' }]}>₺{collectedCashAmount}</Text>
+                        <Text style={[styles.accColVal, { color: '#6e9bff' }]}>₺{formatLocaleNumber(collectedCashAmount)}</Text>
                       </View>
                       <View style={styles.accountingDivider} />
                       <View style={styles.accountingCol}>
                         <View style={styles.accColLabelContainer}>
-                          <Text style={[styles.accColLabel, { color: '#ffb703' }]} numberOfLines={1}>BEKLEYEN</Text>
+                          <Text style={[styles.accColLabel, { color: '#ffb703' }]} numberOfLines={1}>{t('matchRoom.statusPendingUpper')}</Text>
                         </View>
-                        <Text style={[styles.accColVal, { color: '#ffb703' }]}>₺{pendingApprovalAmount}</Text>
+                        <Text style={[styles.accColVal, { color: '#ffb703' }]}>₺{formatLocaleNumber(pendingApprovalAmount)}</Text>
                       </View>
                       <View style={styles.accountingDivider} />
                       <View style={styles.accountingCol}>
                         <View style={styles.accColLabelContainer}>
-                          <Text style={[styles.accColLabel, { color: theme.error }]} numberOfLines={1}>KALAN</Text>
+                          <Text style={[styles.accColLabel, { color: theme.error }]} numberOfLines={1}>{t('matchRoom.statusRemainingUpper')}</Text>
                         </View>
-                        <Text style={[styles.accColVal, { color: theme.error }]}>₺{unpaidAmount}</Text>
+                        <Text style={[styles.accColVal, { color: theme.error }]}>₺{formatLocaleNumber(unpaidAmount)}</Text>
                       </View>
                     </View>
 
@@ -2904,10 +3146,15 @@ export default function MatchRoomScreen() {
                     </View>
                     <View style={styles.progressSubInfo}>
                       <Text style={styles.progressSubText}>
-                        Toplam: ₺{totalMatchFee} • Kişi Başı: ₺{perPlayerFee}
+                        {t('matchRoom.accountingTotalSub', {
+                          total: formatLocaleNumber(totalMatchFee),
+                          perPlayer: formatLocaleNumber(perPlayerFee),
+                        })}
                       </Text>
                       <Text style={[styles.progressSubText, { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                        %{totalMatchFee > 0 ? Math.min(100, Math.round(((collectedPaidAmount + collectedCashAmount) / totalMatchFee) * 100)) : 0} Güvencede
+                        {t('matchRoom.securedPercent', {
+                          percent: totalMatchFee > 0 ? Math.min(100, Math.round(((collectedPaidAmount + collectedCashAmount) / totalMatchFee) * 100)) : 0,
+                        })}
                       </Text>
                     </View>
 
@@ -2915,18 +3162,26 @@ export default function MatchRoomScreen() {
                     {isTwoCaptainsMode && (
                       <View style={styles.teamAccountingRow}>
                         <View style={styles.teamAccBox}>
-                          <Text style={styles.teamAccTitle}>A TAKIMI (ORGANİZATÖR)</Text>
-                          <Text style={[styles.teamAccFee, { color: theme.primary }]}>₺{teamAPaid} / ₺{teamATotal}</Text>
+                          <Text style={styles.teamAccTitle}>{t('matchRoom.teamAAccountingTitle')}</Text>
+                          <Text style={[styles.teamAccFee, { color: theme.primary }]}>₺{formatLocaleNumber(teamAPaid)} / ₺{formatLocaleNumber(teamATotal)}</Text>
                           <Text style={styles.teamAccStatus}>
-                            %{teamATotal > 0 ? Math.min(100, Math.round((teamAPaid / teamATotal) * 100)) : 0} Toplandı
+                            {t('matchRoom.collectedPercent', {
+                              percent: teamATotal > 0 ? Math.min(100, Math.round((teamAPaid / teamATotal) * 100)) : 0,
+                            })}
                           </Text>
                         </View>
                         <View style={styles.teamAccDivider} />
                         <View style={styles.teamAccBox}>
-                          <Text style={styles.teamAccTitle}>B TAKIMI {activeMatch?.captainBName ? `(${activeMatch.captainBName})` : ''}</Text>
-                          <Text style={[styles.teamAccFee, { color: theme.secondary }]}>₺{teamBPaid} / ₺{teamBTotal}</Text>
+                          <Text style={styles.teamAccTitle}>
+                            {t('matchRoom.teamBAccountingTitle', {
+                              captain: activeMatch?.captainBName ? `(${activeMatch.captainBName})` : '',
+                            }).trim()}
+                          </Text>
+                          <Text style={[styles.teamAccFee, { color: theme.secondary }]}>₺{formatLocaleNumber(teamBPaid)} / ₺{formatLocaleNumber(teamBTotal)}</Text>
                           <Text style={styles.teamAccStatus}>
-                            %{teamBTotal > 0 ? Math.min(100, Math.round((teamBPaid / teamBTotal) * 100)) : 0} Toplandı
+                            {t('matchRoom.collectedPercent', {
+                              percent: teamBTotal > 0 ? Math.min(100, Math.round((teamBPaid / teamBTotal) * 100)) : 0,
+                            })}
                           </Text>
                         </View>
                       </View>
@@ -2937,10 +3192,10 @@ export default function MatchRoomScreen() {
                       <View style={styles.captainBActionCard}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           <MaterialIcons name="military-tech" size={20} color={theme.secondary} />
-                          <Text style={styles.captainBActionTitle}>⭐ B TAKIMI KAPTANI YÖNETİMİ</Text>
+                          <Text style={styles.captainBActionTitle}>{t('matchRoom.captainBManageTitle')}</Text>
                         </View>
                         <Text style={styles.captainBActionDesc}>
-                          Takımınızın toplam payı ₺{teamBTotal}&apos;dir. Kendi takımınızın ödemelerini aşağıdaki çizelgeden kontrol edebilir ve Organizatör ile paylaşabilirsiniz.
+                          {t('matchRoom.captainBManageDesc', { amount: formatLocaleNumber(teamBTotal) })}
                         </Text>
                       </View>
                     )}
@@ -2958,8 +3213,8 @@ export default function MatchRoomScreen() {
                     <View style={styles.myPayNoticeCard}>
                       <MaterialIcons name="sports-handball" size={20} color={theme.secondary} />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.myPayNoticeTitle, { color: theme.secondary }]}>KALECİ ÜCRET MUAFİYETİ</Text>
-                        <Text style={styles.myPayNoticeSub}>Bu maçta kalecilerden ücret talep edilmemektedir.</Text>
+                        <Text style={[styles.myPayNoticeTitle, { color: theme.secondary }]}>{t('matchRoom.myPayGkExemptTitle')}</Text>
+                        <Text style={styles.myPayNoticeSub}>{t('matchRoom.myPayGkExemptSub')}</Text>
                       </View>
                     </View>
                   );
@@ -2969,8 +3224,8 @@ export default function MatchRoomScreen() {
                     <View style={[styles.myPayNoticeCard, { borderColor: theme.primary }]}>
                       <MaterialIcons name="check-circle" size={20} color={theme.primary} />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.myPayNoticeTitle, { color: theme.primary }]}>PAYINIZ ÖDENDİ (₺{myP.amount})</Text>
-                        <Text style={styles.myPayNoticeSub}>Kaptan ödemenizi teyit etti, teşekkürler!</Text>
+                        <Text style={[styles.myPayNoticeTitle, { color: theme.primary }]}>{t('matchRoom.myPayPaidTitle', { amount: formatLocaleNumber(myP.amount) })}</Text>
+                        <Text style={styles.myPayNoticeSub}>{t('matchRoom.myPayPaidSub')}</Text>
                       </View>
                     </View>
                   );
@@ -2980,11 +3235,11 @@ export default function MatchRoomScreen() {
                     <View style={[styles.myPayNoticeCard, { borderColor: '#ffb703' }]}>
                       <MaterialIcons name="hourglass-top" size={20} color="#ffb703" />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.myPayNoticeTitle, { color: '#ffb703' }]}>KAPTAN ONAYI BEKLENİYOR</Text>
-                        <Text style={styles.myPayNoticeSub}>FAST bildirimi yapıldı. Kaptan hesabını kontrol edip onaylayacaktır.</Text>
+                        <Text style={[styles.myPayNoticeTitle, { color: '#ffb703' }]}>{t('matchRoom.myPayPendingTitle')}</Text>
+                        <Text style={styles.myPayNoticeSub}>{t('matchRoom.myPayPendingSub')}</Text>
                       </View>
                       <TouchableOpacity style={styles.myPayNoticeAction} onPress={() => setDirectPayVisible(true)}>
-                        <Text style={styles.myPayNoticeActionText}>Değiştir</Text>
+                        <Text style={styles.myPayNoticeActionText}>{t('matchRoom.changeBtn')}</Text>
                       </TouchableOpacity>
                     </View>
                   );
@@ -2994,11 +3249,11 @@ export default function MatchRoomScreen() {
                     <View style={[styles.myPayNoticeCard, { borderColor: '#6e9bff' }]}>
                       <MaterialIcons name="payments" size={20} color="#6e9bff" />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.myPayNoticeTitle, { color: '#6e9bff' }]}>SAHADA NAKİT ÖDENECEK (₺{myP.amount})</Text>
-                        <Text style={styles.myPayNoticeSub}>Maç saatinde kaptana elden teslim edeceksiniz.</Text>
+                        <Text style={[styles.myPayNoticeTitle, { color: '#6e9bff' }]}>{t('matchRoom.myPayCashTitle', { amount: formatLocaleNumber(myP.amount) })}</Text>
+                        <Text style={styles.myPayNoticeSub}>{t('matchRoom.myPayCashSub')}</Text>
                       </View>
                       <TouchableOpacity style={styles.myPayNoticeAction} onPress={() => setDirectPayVisible(true)}>
-                        <Text style={styles.myPayNoticeActionText}>Değiştir</Text>
+                        <Text style={styles.myPayNoticeActionText}>{t('matchRoom.changeBtn')}</Text>
                       </TouchableOpacity>
                     </View>
                   );
@@ -3007,12 +3262,12 @@ export default function MatchRoomScreen() {
                   <View style={[styles.myPayNoticeCard, { borderColor: theme.error }]}>
                     <MaterialIcons name="announcement" size={22} color={theme.error} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.myPayNoticeTitle, { color: theme.error }]}>MAÇ PAYINIZ: ₺{perPlayerFee}</Text>
-                      <Text style={styles.myPayNoticeSub}>IBAN (FAST) ile gönderin ya da sahada nakit seçeneğini bildirin.</Text>
+                      <Text style={[styles.myPayNoticeTitle, { color: theme.error }]}>{t('matchRoom.myPayUnpaidTitle', { amount: formatLocaleNumber(perPlayerFee) })}</Text>
+                      <Text style={styles.myPayNoticeSub}>{t('matchRoom.myPayUnpaidSub')}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 6 }}>
                       <TouchableOpacity style={styles.payNowBtn} onPress={() => setDirectPayVisible(true)}>
-                        <Text style={styles.payNowBtnText}>IBAN / NAKİT</Text>
+                        <Text style={styles.payNowBtnText}>{t('matchRoom.ibanCashBtn')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -3021,9 +3276,9 @@ export default function MatchRoomScreen() {
 
               {/* 3. TÜM OYUNCULARIN ÖDEME LİSTESİ & KAPTAN YÖNETİMİ */}
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 8 }}>
-                <Text style={styles.paymentLabel}>3. KADRO ÖDEME ÇİZELGESİ</Text>
+                <Text style={styles.paymentLabel}>{t('matchRoom.rosterPayListTitle')}</Text>
                 {isOrganizer && (
-                  <Text style={styles.captainHintText}>💡 Durumu değiştirmek için dokunun</Text>
+                  <Text style={styles.captainHintText}>{t('matchRoom.tapToChangeHint')}</Text>
                 )}
               </View>
 
@@ -3031,7 +3286,7 @@ export default function MatchRoomScreen() {
                 {rosterPayments.length === 0 ? (
                   <View style={{ paddingVertical: 14, alignItems: 'center' }}>
                     <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted }}>
-                      Kadroda henüz oyuncu bulunmuyor.
+                      {t('matchRoom.noPlayersInRoster')}
                     </Text>
                   </View>
                 ) : (
@@ -3042,32 +3297,32 @@ export default function MatchRoomScreen() {
 
                     let badgeBg = `${theme.error}22`;
                     let badgeBorder = theme.error;
-                    let badgeText = 'ÖDENMEDİ';
+                    let badgeText = t('matchRoom.badgeUnpaid');
                     let badgeIcon: any = 'cancel';
                     let badgeTextColor = theme.error;
 
                     if (player.paymentStatus === 'exempt') {
                       badgeBg = `${theme.secondary}22`;
                       badgeBorder = theme.secondary;
-                      badgeText = 'MUAF';
+                      badgeText = t('matchRoom.badgeExempt');
                       badgeIcon = 'sports-handball';
                       badgeTextColor = theme.secondary;
                     } else if (player.paymentStatus === 'paid') {
                       badgeBg = `${theme.primary}22`;
                       badgeBorder = theme.primary;
-                      badgeText = 'ÖDENDİ';
+                      badgeText = t('matchRoom.badgePaid');
                       badgeIcon = 'check-circle';
                       badgeTextColor = theme.primary;
                     } else if (player.paymentStatus === 'pending_approval') {
                       badgeBg = '#ffb70326';
                       badgeBorder = '#ffb703';
-                      badgeText = 'ONAY BEKLİYOR';
+                      badgeText = t('matchRoom.badgePending');
                       badgeIcon = 'hourglass-top';
                       badgeTextColor = '#ffb703';
                     } else if (player.paymentStatus === 'cash_on_pitch') {
                       badgeBg = '#6e9bff26';
                       badgeBorder = '#6e9bff';
-                      badgeText = 'SAHADA NAKİT';
+                      badgeText = t('matchRoom.badgeCashOnPitch');
                       badgeIcon = 'payments';
                       badgeTextColor = '#6e9bff';
                     }
@@ -3091,24 +3346,24 @@ export default function MatchRoomScreen() {
                         <View style={styles.playerPayInfo}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <Text style={styles.playerPayName} numberOfLines={1}>
-                              {player.name} {isMe ? '(Siz)' : ''}
+                              {player.name} {isMe ? t('matchRoom.youSuffix') : ''}
                             </Text>
                             {isPlayerOrg && (
                               <View style={styles.organizerBadge}>
-                                <Text style={styles.organizerBadgeText}>👑 ORGANİZATÖR</Text>
+                                <Text style={styles.organizerBadgeText}>{t('matchRoom.organizerBadge')}</Text>
                               </View>
                             )}
                             {isPlayerCapB && (
                               <View style={styles.captainBBadge}>
-                                <Text style={styles.captainBBadgeText}>⭐ B KAPTANI</Text>
+                                <Text style={styles.captainBBadgeText}>{t('matchRoom.captainBBadge')}</Text>
                               </View>
                             )}
                           </View>
                           <View style={styles.playerPaySubRow}>
-                            <Text style={styles.playerPayRole}>{player.role}</Text>
+                            <Text style={styles.playerPayRole}>{translateSlotRole(player.role)}</Text>
                             <Text style={{ fontFamily: Fonts.label, fontSize: 10, color: theme.textMuted }}>•</Text>
                             <Text style={[styles.playerPayAmountText, player.paymentStatus === 'exempt' && { color: theme.secondary }]}>
-                              {player.paymentStatus === 'exempt' ? '0 ₺' : `₺${player.amount}`}
+                              {player.paymentStatus === 'exempt' ? t('matchRoom.freeCurrency') : `₺${formatLocaleNumber(player.amount)}`}
                             </Text>
                           </View>
                         </View>
@@ -3134,7 +3389,7 @@ export default function MatchRoomScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.sectionHeaderLeft}>
               <View style={[styles.sectionHeaderBar, { backgroundColor: theme.secondary }]} />
-              <Text style={styles.sectionTitle}>MEVCUT OYUNCULAR</Text>
+              <Text style={styles.sectionTitle}>{t('matchRoom.currentPlayersTitle')}</Text>
             </View>
           </View>
           
@@ -3142,7 +3397,7 @@ export default function MatchRoomScreen() {
             {rosterPayments.length === 0 ? (
               <View style={{ paddingVertical: 16, alignItems: 'center' }}>
                 <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
-                  Henüz kadroya katılan oyuncu yok. Sahadaki boş bir mevkiye tıklayarak ilk siz katılın!
+                  {t('matchRoom.noPlayersYetDesc')}
                 </Text>
               </View>
             ) : (
@@ -3156,19 +3411,19 @@ export default function MatchRoomScreen() {
                       <Image source={{ uri: player.avatar || user?.avatar }} style={styles.playerAvatar} />
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <Text style={styles.playerName} numberOfLines={1}>{player.name} {isCurrent ? '(Siz)' : ''}</Text>
+                          <Text style={styles.playerName} numberOfLines={1}>{player.name} {isCurrent ? t('matchRoom.youSuffix') : ''}</Text>
                           {isPlayerOrg && (
                             <View style={styles.organizerBadge}>
-                              <Text style={styles.organizerBadgeText}>👑 ORGANİZATÖR</Text>
+                              <Text style={styles.organizerBadgeText}>{t('matchRoom.organizerBadge')}</Text>
                             </View>
                           )}
                           {isPlayerCapB && (
                             <View style={styles.captainBBadge}>
-                              <Text style={styles.captainBBadgeText}>⭐ B KAPTANI</Text>
+                              <Text style={styles.captainBBadgeText}>{t('matchRoom.captainBBadge')}</Text>
                             </View>
                           )}
                         </View>
-                        <Text style={styles.playerRole}>{player.role}</Text>
+                        <Text style={styles.playerRole}>{translateSlotRole(player.role)}</Text>
                       </View>
                     </View>
                     {isCurrent ? (
@@ -3193,7 +3448,7 @@ export default function MatchRoomScreen() {
             )}
             
             <View style={styles.playerCountFooter}>
-              <Text style={styles.playerCountText}>{rosterPayments.length} / {totalPlayersCount} OYUNCU KATILDI</Text>
+              <Text style={styles.playerCountText}>{t('matchRoom.playersJoinedFooter', { count: rosterPayments.length, total: totalPlayersCount })}</Text>
             </View>
           </View>
         </View>
@@ -3209,7 +3464,7 @@ export default function MatchRoomScreen() {
             >
               <MaterialIcons name="shield" size={16} color={chatChannel === 'team' ? theme.secondary : theme.textMuted} />
               <Text style={[styles.chatTabText, chatChannel === 'team' && { color: theme.secondary, fontFamily: Fonts.headlineBold }]}>
-                {myTeam ? `${myTeam} TAKIMI (${modePlayersPerTeam} KİŞİ)` : 'TAKIM SOHBETİ'}
+                {myTeam ? t('matchRoom.teamChatTab', { team: myTeam, count: modePlayersPerTeam }) : t('matchRoom.teamChatTabDefault')}
               </Text>
             </TouchableOpacity>
 
@@ -3220,7 +3475,7 @@ export default function MatchRoomScreen() {
             >
               <MaterialIcons name="public" size={16} color={chatChannel === 'general' ? theme.primary : theme.textMuted} />
               <Text style={[styles.chatTabText, chatChannel === 'general' && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                GENEL SOHBET ({totalPlayersCount} KİŞİ)
+                {t('matchRoom.generalChatTab', { count: totalPlayersCount })}
               </Text>
             </TouchableOpacity>
           </View>
@@ -3234,10 +3489,10 @@ export default function MatchRoomScreen() {
             />
             <Text style={styles.chatChannelHintText}>
               {chatChannel === 'general' 
-                ? '🌐 Bu odadaki mesajları her iki takımın tüm oyuncuları görebilir.' 
+                ? t('matchRoom.generalChatHint')
                 : (myTeam 
-                    ? `🛡️ Gizli Taktik Odası: Sadece ${myTeam} Takımı oyuncuları görür. Karşı takım göremez!` 
-                    : '🔒 Takım taktik odası için yukarıdaki sahadan bir mevki seçmelisiniz.')}
+                    ? t('matchRoom.teamChatHint', { team: myTeam })
+                    : t('matchRoom.teamChatLockedHint'))}
             </Text>
           </View>
 
@@ -3245,9 +3500,9 @@ export default function MatchRoomScreen() {
             {chatChannel === 'team' && !myTeam ? (
               <View style={styles.teamChatLockedBox}>
                 <MaterialIcons name="lock" size={32} color={theme.textMuted} />
-                <Text style={styles.teamChatLockedTitle}>Takım Taktik Odası Kilitli</Text>
+                <Text style={styles.teamChatLockedTitle}>{t('matchRoom.teamChatLockedTitle')}</Text>
                 <Text style={styles.teamChatLockedSub}>
-                  Karşı takımdan gizli özel taktik sohbeti kullanabilmek için yukarıdaki sahadan A veya B takımında bir mevki seçin.
+                  {t('matchRoom.teamChatLockedDesc')}
                 </Text>
               </View>
             ) : (
@@ -3257,16 +3512,20 @@ export default function MatchRoomScreen() {
                     <View style={{ paddingVertical: 24, alignItems: 'center' }}>
                       <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted }}>
                         {chatChannel === 'team' 
-                          ? `🛡️ ${myTeam} Takımı taktik odasında henüz mesaj yok. İlk taktik mesajını yazın!` 
-                          : 'Henüz mesaj yok. İlk mesajı siz yazın!'}
+                          ? t('matchRoom.teamChatEmpty', { team: myTeam })
+                          : t('matchRoom.generalChatEmpty')}
                       </Text>
                     </View>
                   ) : (
                     (chatChannel === 'team' ? teamChatMessages : chatMessages).map((msg) => (
                       <View key={msg.id} style={[msg.isSelf ? styles.chatMsgSelf : styles.chatMsgOther, { marginBottom: 12 }]}>
-                        <Text style={[styles.chatName, { color: msg.color, textAlign: msg.isSelf ? 'right' : 'left' }]}>{msg.name}</Text>
+                        <Text style={[styles.chatName, { color: msg.color, textAlign: msg.isSelf ? 'right' : 'left' }]}>
+                          {msg.senderId === 'system' ? t('common.system') : msg.name}
+                        </Text>
                         <View style={msg.isSelf ? styles.chatBubbleSelf : styles.chatBubbleOther}>
-                          <Text style={styles.chatText}>{msg.text}</Text>
+                          <Text style={styles.chatText}>
+                            {msg.i18nKey ? translateDynamic(msg.i18nKey, msg.i18nParams, msg.text) : msg.text}
+                          </Text>
                         </View>
                       </View>
                     ))
@@ -3276,7 +3535,7 @@ export default function MatchRoomScreen() {
                 <View style={styles.chatInputWrap}>
                   <TextInput 
                     style={styles.chatInput}
-                    placeholder={chatChannel === 'team' ? `${myTeam} Takımına özel taktik mesajı yazın...` : "Maç odasına genel mesaj yazın..."}
+                    placeholder={chatChannel === 'team' ? t('matchRoom.teamChatPlaceholder', { team: myTeam }) : t('matchRoom.generalChatPlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     value={chatInput}
                     onChangeText={setChatInput}
@@ -3312,15 +3571,15 @@ export default function MatchRoomScreen() {
               <View style={styles.scoreModalContent}>
                 <View style={styles.scoreModalHeader}>
                   <MaterialIcons name="sports-score" size={28} color={theme.primary} />
-                  <Text style={styles.scoreModalTitle}>MAÇ SKORUNU BİLDİR</Text>
+                  <Text style={styles.scoreModalTitle}>{t('matchRoom.scoreModalTitle')}</Text>
                   <Text style={styles.scoreModalSub}>
-                    Maç bittiğinde resmi sonucu girerek maçı tamamlayın.
+                    {t('matchRoom.scoreModalSub')}
                   </Text>
                 </View>
 
                 <View style={styles.scoreInputsRow}>
                   <View style={styles.scoreTeamCol}>
-                    <Text style={[styles.scoreTeamName, { color: theme.primary }]}>A TAKIMI</Text>
+                    <Text style={[styles.scoreTeamName, { color: theme.primary }]}>{t('matchRoom.teamAUpper')}</Text>
                     <TextInput
                       style={styles.scoreInput}
                       keyboardType="number-pad"
@@ -3334,7 +3593,7 @@ export default function MatchRoomScreen() {
                   <Text style={styles.scoreColon}>-</Text>
 
                   <View style={styles.scoreTeamCol}>
-                    <Text style={[styles.scoreTeamName, { color: theme.secondary }]}>B TAKIMI</Text>
+                    <Text style={[styles.scoreTeamName, { color: theme.secondary }]}>{t('matchRoom.teamBUpper')}</Text>
                     <TextInput
                       style={styles.scoreInput}
                       keyboardType="number-pad"
@@ -3352,7 +3611,7 @@ export default function MatchRoomScreen() {
                     onPress={() => setScoreModalVisible(false)}
                     disabled={submittingScore}
                   >
-                    <Text style={styles.scoreCancelText}>Vazgeç</Text>
+                    <Text style={styles.scoreCancelText}>{t('common.cancel')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -3361,7 +3620,7 @@ export default function MatchRoomScreen() {
                     disabled={submittingScore}
                   >
                     <Text style={styles.scoreSubmitText}>
-                      {submittingScore ? 'Kaydediliyor...' : 'Maçı Bitir ve Kaydet'}
+                      {submittingScore ? t('matchRoom.savingText') : t('matchRoom.finishAndSaveBtn')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -3384,7 +3643,7 @@ export default function MatchRoomScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <MaterialIcons name="sports-soccer" size={24} color={theme.primary} />
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 16, color: theme.text }}>
-                    MEVKİ İŞLEMLERİ
+                    {t('matchRoom.slotActionTitle')}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setSlotActionModalVisible(false)} style={styles.closeBtn}>
@@ -3393,7 +3652,10 @@ export default function MatchRoomScreen() {
               </View>
 
               <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, marginBottom: 20, textAlign: 'center' }}>
-                {activeTeam} Takımı <Text style={{ fontFamily: Fonts.headlineBold, color: theme.text }}>{slotActionData?.slotLabel}</Text> mevkisindesiniz. Ne yapmak istersiniz?
+                {t('matchRoom.slotActionPrompt', {
+                  team: activeTeam,
+                  position: translateSlotRole(slotActionData?.slotLabel),
+                })}
               </Text>
 
               <View style={{ width: '100%', gap: 10 }}>
@@ -3407,16 +3669,16 @@ export default function MatchRoomScreen() {
                       try {
                         await dbService.moveSlotToBench(targetMatchId, activeTeam, slotActionData.slotKey);
                         setUserSlot(null);
-                        appAlert.alert('Yedek Kulübesine Geçtiniz', 'Sahadan çıkıp yedek kulübesine geçtiniz.');
+                        appAlert.alert(t('matchRoom.alert.movedToBenchTitle'), t('matchRoom.alert.movedToBenchSelfMsg'));
                       } catch {
-                        appAlert.alert('Hata', 'Yedek kulübesine geçilirken bir sorun oluştu.');
+                        appAlert.alert(t('common.error'), t('matchRoom.alert.movedToBenchSelfError'));
                       }
                     }
                   }}
                 >
                   <MaterialIcons name="swap-vert" size={20} color={theme.secondary} />
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.secondary }}>
-                    Yedek Kulübesine Geç
+                    {t('matchRoom.moveToBenchBtn')}
                   </Text>
                 </TouchableOpacity>
 
@@ -3430,7 +3692,7 @@ export default function MatchRoomScreen() {
                 >
                   <MaterialIcons name="logout" size={20} color="#ef4444" />
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: "#ef4444" }}>
-                    Kadrodan Ayrıl
+                    {t('matchRoom.leaveSquadBtn')}
                   </Text>
                 </TouchableOpacity>
 
@@ -3439,7 +3701,7 @@ export default function MatchRoomScreen() {
                   onPress={() => setSlotActionModalVisible(false)}
                 >
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.textMuted }}>
-                    Vazgeç
+                    {t('common.cancel')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -3462,11 +3724,11 @@ export default function MatchRoomScreen() {
               </View>
 
               <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 17, color: theme.text, textAlign: 'center', marginBottom: 6 }}>
-                MAÇI İPTAL ET
+                {t('matchRoom.cancelMatchModalTitle')}
               </Text>
 
               <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center', marginBottom: 20, lineHeight: 19 }}>
-                Bu maçı yayından kaldırmak ve iptal etmek istediğinize emin misiniz? Katılımcılara bildirim gönderilecek ve maç listeden silinecektir.
+                {t('matchRoom.cancelMatchModalDesc')}
               </Text>
 
               <View style={{ width: '100%', gap: 10 }}>
@@ -3475,7 +3737,7 @@ export default function MatchRoomScreen() {
                   onPress={executeDeleteMatch}
                 >
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 14, color: '#fff' }}>
-                    Evet, Maçı İptal Et
+                    {t('matchRoom.confirmCancelMatchBtn')}
                   </Text>
                 </TouchableOpacity>
 
@@ -3484,7 +3746,7 @@ export default function MatchRoomScreen() {
                   onPress={() => setCancelMatchModalVisible(false)}
                 >
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.textMuted }}>
-                    Vazgeç
+                    {t('common.cancel')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -3507,11 +3769,15 @@ export default function MatchRoomScreen() {
               </View>
 
               <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 16, color: theme.text, textAlign: 'center', marginBottom: 6 }}>
-                TAKIM DEĞİŞTİR
+                {t('matchRoom.teamSwitchTitle')}
               </Text>
 
               <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center', marginBottom: 20 }}>
-                Şu anda <Text style={{ fontFamily: Fonts.headlineBold, color: theme.text }}>{myTeam} Takımındasınız</Text>. {teamSwitchData?.targetTeam} Takımı <Text style={{ fontFamily: Fonts.headlineBold, color: theme.text }}>{teamSwitchData?.targetSlotLabel}</Text> mevkisine geçmek istiyor musunuz?
+                {t('matchRoom.teamSwitchPrompt', {
+                  currentTeam: myTeam,
+                  targetTeam: teamSwitchData?.targetTeam,
+                  position: translateSlotRole(teamSwitchData?.targetSlotLabel),
+                })}
               </Text>
 
               <View style={{ width: '100%', gap: 10 }}>
@@ -3520,7 +3786,7 @@ export default function MatchRoomScreen() {
                   onPress={handleConfirmTeamSwitch}
                 >
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 14, color: theme.onPrimary }}>
-                    Evet, Takım Değiştir ve Geç
+                    {t('matchRoom.confirmTeamSwitchBtn')}
                   </Text>
                 </TouchableOpacity>
 
@@ -3532,7 +3798,7 @@ export default function MatchRoomScreen() {
                   }}
                 >
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.textMuted }}>
-                    Vazgeç
+                    {t('common.cancel')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -3565,7 +3831,7 @@ export default function MatchRoomScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <MaterialIcons name="stadium" size={24} color={theme.primary} />
                     <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 16, color: theme.text }}>
-                      SAHAYI BELİRLE
+                      {t('matchRoom.pitchPickerTitle')}
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => setPitchPickerVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -3574,14 +3840,14 @@ export default function MatchRoomScreen() {
                 </View>
 
                 <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted, marginBottom: 14 }}>
-                  Maçın oynanacağı tesisi seçin veya aşağıya özel saha adı yazın.
+                  {t('matchRoom.pitchPickerDesc')}
                 </Text>
 
                 {/* Tesis Arama */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.surfaceContainerHighest, borderRadius: 12, paddingHorizontal: 12, height: 42, marginBottom: 12 }}>
                   <MaterialIcons name="search" size={18} color={theme.textMuted} style={{ marginRight: 8 }} />
                   <TextInput
-                    placeholder="Tesis veya ilçe ara..."
+                    placeholder={t('matchRoom.pitchSearchPlaceholder')}
                     placeholderTextColor={theme.textMuted}
                     value={pitchPickerSearch}
                     onChangeText={setPitchPickerSearch}
@@ -3622,11 +3888,11 @@ export default function MatchRoomScreen() {
                 {/* Özel Saha Adı Girişi */}
                 <View style={{ width: '100%', borderTopWidth: 1, borderTopColor: theme.borderSubtle, paddingTop: 12 }}>
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.textMuted, marginBottom: 6, letterSpacing: 0.5 }}>
-                    VEYA ÖZEL SAHA ADI GİRİN:
+                    {t('matchRoom.customPitchLabel')}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <TextInput
-                      placeholder="Örn: Yıldız Halısaha..."
+                      placeholder={t('matchRoom.customPitchPlaceholder')}
                       placeholderTextColor={theme.textMuted}
                       value={customPitchText}
                       onChangeText={setCustomPitchText}
@@ -3636,13 +3902,13 @@ export default function MatchRoomScreen() {
                       style={{ backgroundColor: theme.primary, borderRadius: 10, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center' }}
                       onPress={() => {
                         if (!customPitchText.trim()) {
-                          appAlert.alert('Uyarı', 'Lütfen geçerli bir saha adı giriniz.');
+                          appAlert.alert(t('common.warning'), t('matchRoom.alert.invalidCustomPitchMsg'));
                           return;
                         }
                         handleConfirmPitchSelection(customPitchText.trim(), activeMatch?.city || 'İstanbul', activeMatch?.district || '');
                       }}
                     >
-                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.onPrimary }}>KAYDET</Text>
+                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.onPrimary }}>{t('matchRoom.saveUpper')}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -3665,15 +3931,15 @@ export default function MatchRoomScreen() {
           >
             <View style={styles.scoreModalOverlay}>
               <View style={styles.scoreModalContent}>
-                <Text style={[styles.scoreModalTitle, { marginBottom: 8 }]}>ABONELİK SAATİNİ GÜNCELLE</Text>
+                <Text style={[styles.scoreModalTitle, { marginBottom: 8 }]}>{t('matchRoom.subTimeModalTitle')}</Text>
                 <Text style={[styles.scoreModalSub, { marginBottom: 14 }]}>
-                  Yeni maç gün ve saatini yazın (örn. Her Çarşamba, 22:00):
+                  {t('matchRoom.subTimeModalDesc')}
                 </Text>
                 <TextInput
                   style={[styles.captainIbanInput, { width: '100%', marginBottom: 16 }]}
                   value={subTimeInput}
                   onChangeText={setSubTimeInput}
-                  placeholder="Örn: Cumartesi, 21:00"
+                  placeholder={t('matchRoom.subTimePlaceholder')}
                   placeholderTextColor={theme.textMuted}
                   maxLength={60}
                 />
@@ -3683,7 +3949,7 @@ export default function MatchRoomScreen() {
                     onPress={() => setSubTimeModalVisible(false)}
                     disabled={savingSubTime}
                   >
-                    <Text style={styles.scoreCancelText}>Vazgeç</Text>
+                    <Text style={styles.scoreCancelText}>{t('common.cancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.scoreSubmitBtn, savingSubTime && { opacity: 0.6 }]}
@@ -3691,7 +3957,7 @@ export default function MatchRoomScreen() {
                     onPress={async () => {
                       const trimmed = subTimeInput.trim();
                       if (!trimmed) {
-                        appAlert.alert('Eksik Bilgi', 'Lütfen geçerli bir gün/saat bilgisi girin.');
+                        appAlert.alert(t('matchRoom.alert.missingInfoTitle'), t('matchRoom.alert.invalidSubTimeMsg'));
                         return;
                       }
                       if (!activeMatchId || activeMatchId === 'demo-match') {
@@ -3703,19 +3969,21 @@ export default function MatchRoomScreen() {
                         await dbService.updateMatch(activeMatchId, { dateTime: trimmed });
                         await dbService.sendMessage(`match_${activeMatchId}`, {
                           senderId: currentUid || 'anon',
-                          senderName: 'Organizatör',
-                          text: `⏰ [Abonelik Güncellemesi]: Maç günü/saati "${trimmed}" olarak güncellendi.`
+                          senderName: t('common.organizer'),
+                          text: t('matchRoom.sys.subTimeUpdated', { dateTime: trimmed }),
+                          i18nKey: 'matchRoom.sys.subTimeUpdated',
+                          i18nParams: { dateTime: trimmed },
                         }).catch(() => {});
                         setSubTimeModalVisible(false);
-                        appAlert.alert('Başarılı', `Abonelik saati "${trimmed}" olarak güncellendi.`);
+                        appAlert.alert(t('common.success'), t('matchRoom.alert.subTimeUpdatedMsg', { dateTime: trimmed }));
                       } catch {
-                        appAlert.alert('Hata', 'Abonelik saati güncellenemedi.');
+                        appAlert.alert(t('common.error'), t('matchRoom.alert.subTimeUpdateError'));
                       } finally {
                         setSavingSubTime(false);
                       }
                     }}
                   >
-                    <Text style={styles.scoreSubmitText}>{savingSubTime ? 'Kaydediliyor...' : 'Kaydet'}</Text>
+                    <Text style={styles.scoreSubmitText}>{savingSubTime ? t('matchRoom.savingText') : t('common.save')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>

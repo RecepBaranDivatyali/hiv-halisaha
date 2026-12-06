@@ -14,19 +14,22 @@ import { Skeleton } from '@/components/Skeleton';
 import { useTheme } from '@/context/ThemeContext';
 import { isMatchPast, parseTargetTimestamp } from '@/services/dateUtils';
 import { AppGuideModal } from '@/components/AppGuideModal';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, translateMatchStatus, formatLocaleNumber, toLocaleUpper } from '@/i18n';
 
 export default function MatchesScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { matches, pastMatches, loading, reloadMatches } = useMatches();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
 
   const isUserMatch = useCallback((m: any) => {
     return isUserInMatchItem(m, user?.uid, user?.name);
   }, [user]);
 
-  const [activeTab, setActiveTab] = useState<'AKTİF MAÇLAR' | 'GEÇMİŞ MAÇLARIM'>('AKTİF MAÇLAR');
+  const [activeTab, setActiveTab] = useState<'active' | 'past'>('active');
   const [activeFilter, setActiveFilter] = useState<'all' | 'mine'>('all');
 
   const actualActiveMatches = matches
@@ -101,17 +104,17 @@ export default function MatchesScreen() {
           style={styles.iconBtnHover} 
           onPress={() => setMenuVisible(true)} 
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          accessibilityLabel="Menü" 
+          accessibilityLabel={t('matches.a11y.menu')} 
           accessibilityRole="button"
         >
           <MaterialIcons name="menu" size={24} color={theme.primary} />
         </TouchableOpacity>
-        <Text style={styles.brandTitle}>H.İ.V.</Text>
+        <Text style={styles.brandTitle}>{t('app.shortName')}</Text>
         <TouchableOpacity 
           style={styles.iconBtnHover} 
           onPress={() => setNotifModalVisible(true)} 
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          accessibilityLabel="Bildirimler" 
+          accessibilityLabel={t('matches.a11y.notifications')} 
           accessibilityRole="button"
         >
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
@@ -126,8 +129,8 @@ export default function MatchesScreen() {
         {/* Screen Header & Filters */}
         <View style={styles.screenHeaderBox}>
           <View style={styles.screenHeaderTop}>
-            <Text style={styles.pageTitle}>MAÇLAR</Text>
-            <TouchableOpacity style={styles.filterBtn} onPress={onRefresh} accessibilityLabel="Yenile" accessibilityRole="button">
+            <Text style={styles.pageTitle}>{t('matches.title')}</Text>
+            <TouchableOpacity style={styles.filterBtn} onPress={onRefresh} accessibilityLabel={t('matches.a11y.refresh')} accessibilityRole="button">
               <MaterialIcons name="refresh" size={22} color={theme.primary} />
             </TouchableOpacity>
           </View>
@@ -135,25 +138,25 @@ export default function MatchesScreen() {
           {/* Segmented Control */}
           <View style={styles.segmentContainer}>
             <TouchableOpacity 
-              style={[styles.segmentBtn, activeTab === 'AKTİF MAÇLAR' && styles.segmentBtnActive]}
-              onPress={() => setActiveTab('AKTİF MAÇLAR')}
+              style={[styles.segmentBtn, activeTab === 'active' && styles.segmentBtnActive]}
+              onPress={() => setActiveTab('active')}
               accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'AKTİF MAÇLAR' }}
+              accessibilityState={{ selected: activeTab === 'active' }}
             >
-              <Text style={[styles.segmentText, activeTab === 'AKTİF MAÇLAR' && styles.segmentTextActive]}>AKTİF MAÇLAR</Text>
+              <Text style={[styles.segmentText, activeTab === 'active' && styles.segmentTextActive]}>{t('matches.tab.active')}</Text>
             </TouchableOpacity>
             <TouchableOpacity 
-              style={[styles.segmentBtn, activeTab === 'GEÇMİŞ MAÇLARIM' && styles.segmentBtnActive]}
-              onPress={() => setActiveTab('GEÇMİŞ MAÇLARIM')}
+              style={[styles.segmentBtn, activeTab === 'past' && styles.segmentBtnActive]}
+              onPress={() => setActiveTab('past')}
               accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'GEÇMİŞ MAÇLARIM' }}
+              accessibilityState={{ selected: activeTab === 'past' }}
             >
-              <Text style={[styles.segmentText, activeTab === 'GEÇMİŞ MAÇLARIM' && styles.segmentTextActive]}>GEÇMİŞ MAÇLARIM</Text>
+              <Text style={[styles.segmentText, activeTab === 'past' && styles.segmentTextActive]}>{t('matches.tab.past')}</Text>
             </TouchableOpacity>
           </View>
 
           {/* Aktif Maçlar Alt Filtre Butonları */}
-          {activeTab === 'AKTİF MAÇLAR' && (
+          {activeTab === 'active' && (
             <View style={styles.filterChipRow}>
               <TouchableOpacity 
                 style={[styles.filterChip, activeFilter === 'all' && styles.filterChipActive]}
@@ -161,7 +164,11 @@ export default function MatchesScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.filterChipText, activeFilter === 'all' && styles.filterChipTextActive]}>
-                  Tümü ({matches.filter(m => !isMatchPast(m.dateTime) && m.status !== 'completed' && m.status !== 'cancelled').length})
+                  {t('matches.filterAll', {
+                    count: formatLocaleNumber(
+                      matches.filter(m => !isMatchPast(m.dateTime) && m.status !== 'completed' && m.status !== 'cancelled').length
+                    ),
+                  })}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity 
@@ -170,7 +177,11 @@ export default function MatchesScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.filterChipText, activeFilter === 'mine' && styles.filterChipTextActive]}>
-                  Dahil Olduklarım ({matches.filter(m => !isMatchPast(m.dateTime) && m.status !== 'completed' && m.status !== 'cancelled' && isUserMatch(m)).length})
+                  {t('matches.filterMine', {
+                    count: formatLocaleNumber(
+                      matches.filter(m => !isMatchPast(m.dateTime) && m.status !== 'completed' && m.status !== 'cancelled' && isUserMatch(m)).length
+                    ),
+                  })}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -178,7 +189,7 @@ export default function MatchesScreen() {
         </View>
 
         {/* Active Matches */}
-        {activeTab === 'AKTİF MAÇLAR' && (
+        {activeTab === 'active' && (
           <View style={styles.matchesList}>
             {loading ? (
               [1, 2, 3].map((item) => (
@@ -197,21 +208,21 @@ export default function MatchesScreen() {
               <View style={{ alignItems: 'center', paddingVertical: 60, gap: 16 }}>
                 <MaterialIcons name="sports-soccer" size={64} color={theme.surfaceContainerHighest} />
                 <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 18, color: theme.textMuted, textAlign: 'center' }}>
-                  {activeFilter === 'mine' ? 'Dahil olduğun aktif maç yok' : 'Henüz aktif maç yok'}
+                  {activeFilter === 'mine' ? t('matches.emptyMineTitle') : t('matches.emptyAllTitle')}
                 </Text>
                 <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center', maxWidth: 300, lineHeight: 19 }}>
                   {hasEverPlayedOrCreated 
                     ? (activeFilter === 'mine' 
-                        ? 'Şu anda dahil olduğun planlanmış bir maç bulunmuyor.\nYeni bir maç oluşturabilir veya aktif maçlara katılabilirsin.'
-                        : 'Şu anda planlanmış aktif bir maç bulunmuyor.\nYeni bir maç organize edebilirsin!')
-                    : 'Sağ alttaki + butonuna basarak\nilk maçını oluştur!'}
+                        ? t('matches.emptyMineSub')
+                        : t('matches.emptyAllSub'))
+                    : t('matches.emptyFirstSub')}
                 </Text>
                 <TouchableOpacity 
                   style={{ backgroundColor: theme.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, marginTop: 8 }}
                   onPress={() => setCreateModalVisible(true)}
                 >
                   <Text style={{ fontFamily: Fonts.headlineBold, color: theme.onPrimary, fontSize: 13 }}>
-                    {hasEverPlayedOrCreated ? 'YENİ MAÇ OLUŞTUR' : 'İLK MAÇI OLUŞTUR'}
+                    {hasEverPlayedOrCreated ? t('matches.createNewMatch') : t('matches.createFirstMatch')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -222,10 +233,17 @@ export default function MatchesScreen() {
               );
               const isCaptainB = Boolean(user?.uid && match.captainBId === user.uid);
               const isJoined = isUserMatch(match);
+              const isMatchFull = (match.joinedPlayersCount ?? 0) >= (match.totalRequiredPlayers ?? 14);
               
               const badgeColor = isOrganizer ? theme.primary : isCaptainB ? theme.secondary : isJoined ? theme.secondary : theme.textMuted;
               const badgeBg = isOrganizer ? `${theme.primary}25` : isCaptainB ? `${theme.secondary}25` : isJoined ? `${theme.secondary}25` : `${theme.border}33`;
-              const badgeText = isOrganizer ? '👑 ORGANİZATÖR (SİZ)' : isCaptainB ? '⭐ B KAPTANI (SİZ)' : isJoined ? 'KADRODASINIZ' : 'KATILIMA AÇIK';
+              const badgeText = isOrganizer
+                ? t('matches.roleOrganizer')
+                : isCaptainB
+                  ? t('matches.roleCaptainB')
+                  : isJoined
+                    ? t('matches.roleJoined')
+                    : toLocaleUpper(translateMatchStatus(isMatchFull ? 'full' : 'open'));
               const cardBorder = isOrganizer ? theme.primary : isCaptainB ? theme.secondary : isJoined ? theme.secondary : `${theme.border}66`;
               const iconColor = isOrganizer ? theme.primary : isCaptainB ? theme.secondary : isJoined ? theme.secondary : theme.textMuted;
 
@@ -238,17 +256,17 @@ export default function MatchesScreen() {
                         {match.hasReservation ? (
                           <View style={styles.resMiniBadge}>
                             <MaterialIcons name="verified" size={11} color="#22c55e" />
-                            <Text style={styles.resMiniBadgeText}>Sahası Hazır</Text>
+                            <Text style={styles.resMiniBadgeText}>{t('matches.pitchReady')}</Text>
                           </View>
                         ) : match.isPitchFlexible ? (
                           <View style={styles.flexMiniBadge}>
                             <MaterialIcons name="location-searching" size={11} color="#f59e0b" />
-                            <Text style={styles.flexMiniBadgeText}>Saha Aranıyor</Text>
+                            <Text style={styles.flexMiniBadgeText}>{t('matches.pitchNeeded')}</Text>
                           </View>
                         ) : (
                           <View style={styles.flexMiniBadge}>
                             <MaterialIcons name="schedule" size={11} color="#f59e0b" />
-                            <Text style={styles.flexMiniBadgeText}>Rezervasyon Alınmadı</Text>
+                            <Text style={styles.flexMiniBadgeText}>{t('matches.noReservation')}</Text>
                           </View>
                         )}
                       </View>
@@ -266,16 +284,23 @@ export default function MatchesScreen() {
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.matchTitle} numberOfLines={2}>{match.arena}</Text>
-                          <Text style={styles.matchSubtitle}>{match.dateTime} • {match.mode}</Text>
+                          <Text style={styles.matchSubtitle}>{formatMatchDateDisplay(match.dateTime)} • {match.mode}</Text>
                         </View>
                       </View>
                       <View style={styles.matchStatusRow}>
                         <View>
-                          <Text style={styles.rosterStatus}>ÜCRET: {match.fee} ₺ / Kişi</Text>
-                          <Text style={styles.timeTag}>Kadro: {match.joinedPlayersCount}/{match.totalRequiredPlayers} Oyuncu</Text>
+                          <Text style={styles.rosterStatus}>
+                            {t('matches.feePerPerson', { fee: formatLocaleNumber(match.fee ?? 0) })}
+                          </Text>
+                          <Text style={styles.timeTag}>
+                            {t('matches.squadCount', {
+                              joined: formatLocaleNumber(match.joinedPlayersCount ?? 0),
+                              total: formatLocaleNumber(match.totalRequiredPlayers ?? 0),
+                            })}
+                          </Text>
                         </View>
                         <TouchableOpacity style={styles.detailBtn} onPress={() => router.push({ pathname: '/match-room', params: { matchId: match.id } })}>
-                          <Text style={styles.detailBtnText}>MAÇ ODASI</Text>
+                          <Text style={styles.detailBtnText}>{t('matches.matchRoom')}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -287,7 +312,7 @@ export default function MatchesScreen() {
         )}
 
         {/* Past Matches */}
-        {activeTab === 'GEÇMİŞ MAÇLARIM' && (
+        {activeTab === 'past' && (
           <View style={styles.matchesList}>
             {loading ? (
               [1, 2, 3].map((item) => (
@@ -305,9 +330,9 @@ export default function MatchesScreen() {
             ) : actualPastMatches.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: 60, gap: 16 }}>
                 <MaterialIcons name="history" size={64} color={theme.surfaceContainerHighest} />
-                <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 18, color: theme.textMuted, textAlign: 'center' }}>Henüz geçmiş maçınız yok</Text>
+                <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 18, color: theme.textMuted, textAlign: 'center' }}>{t('matches.emptyPastTitle')}</Text>
                 <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center', maxWidth: 280 }}>
-                  Katıldığınız maçlar tamamlandığında skorları ve oyuncu değerlendirmeleriyle burada listelenecektir.
+                  {t('matches.emptyPastSub')}
                 </Text>
               </View>
             ) : actualPastMatches.map((match, idx) => (
@@ -316,7 +341,9 @@ export default function MatchesScreen() {
                   <View style={styles.matchCardTopHeader}>
                     <View />
                     <View style={[styles.matchStatusBadge, { backgroundColor: `${theme.secondary}22` }]}>
-                      <Text style={[styles.matchStatusText, { color: theme.secondary }]}>TAMAMLANDI</Text>
+                      <Text style={[styles.matchStatusText, { color: theme.secondary }]}>
+                        {toLocaleUpper(translateMatchStatus(match.status === 'cancelled' ? 'cancelled' : 'completed'))}
+                      </Text>
                     </View>
                   </View>
                   <View style={styles.matchCardBody}>
@@ -326,17 +353,17 @@ export default function MatchesScreen() {
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.matchTitle} numberOfLines={2}>{match.arena}</Text>
-                        <Text style={styles.matchSubtitle}>{match.dateTime} • {match.mode}</Text>
+                        <Text style={styles.matchSubtitle}>{formatMatchDateDisplay(match.dateTime)} • {match.mode}</Text>
                       </View>
                     </View>
                     <View style={styles.matchStatusRow}>
                       <View>
                         <Text style={[styles.rosterStatus, { color: theme.primary }]}>{match.score || '-'}</Text>
-                        <Text style={styles.timeTag}>Maç Skoru</Text>
+                        <Text style={styles.timeTag}>{t('matches.matchScore')}</Text>
                       </View>
                       {match.status !== 'cancelled' && ((match.joinedPlayersCount || Object.keys(match.slots || {}).length) >= 2) && (
                         <TouchableOpacity style={styles.detailBtn} onPress={() => router.push({ pathname: '/rate-match', params: { matchId: match.id } })}>
-                          <Text style={styles.detailBtnText}>PUANLA</Text>
+                          <Text style={styles.detailBtnText}>{t('matches.rate')}</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -353,7 +380,7 @@ export default function MatchesScreen() {
       <TouchableOpacity 
         style={styles.fabBtn} 
         onPress={() => setCreateModalVisible(true)}
-        accessibilityLabel="Yeni maç oluştur"
+        accessibilityLabel={t('matches.a11y.createMatch')}
         accessibilityRole="button"
       >
         <MaterialIcons name="add" size={32} color={theme.onPrimary} />

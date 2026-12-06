@@ -9,6 +9,8 @@ import { NotificationCenterModal } from '@/components/NotificationCenterModal';
 import { PitchReviewModal } from '@/components/PitchReviewModal';
 import { AppModal } from '@/components/AppModal';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, toLocaleUpper, translatePosition, TranslationKey } from '@/i18n';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
@@ -25,13 +27,25 @@ interface RosterPlayer {
   position: string;
   number?: string;
   team?: 'A' | 'B';
+  isBench?: boolean;
 }
+
+const RATING_TAG_DEFS: Array<{ id: string; labelKey: TranslationKey }> = [
+  { id: 'team_player', labelKey: 'rateMatch.tagTeamPlayer' },
+  { id: 'fair_play', labelKey: 'ratingTag.fairPlay' },
+  { id: 'technical', labelKey: 'rateMatch.tagTechnical' },
+  { id: 'fighter', labelKey: 'rateMatch.tagFighter' },
+  { id: 'selfish', labelKey: 'ratingTag.selfish' },
+  { id: 'rough', labelKey: 'ratingTag.rough' },
+  { id: 'lazy', labelKey: 'ratingTag.lazy' },
+];
 
 const DEFAULT_AVATAR = 'https://lh3.googleusercontent.com/aida-public/AB6AXuDmL5Hz5EJOWErh6AR8u9TjkJdGlp59VyudXCdt-0qrvris37DncsucN9d3WVAIfgM0woMTEEk-pP8Q5RGlqgm2JhZvt-QpZW6zMs29QUq1PnXZDgQhkS0v8jkJHRHGJRg114RpCo09yyL_w7PmiICIU-dlZ4qsb21WWDvr2QDUXk82sNqxgNK--BOb1nRROMskro5IlO--TYYeuXDPeznabVwYIaZ1BOChS3YuHQ98iMHna5Lv975P8F01HCX7lhZDzEKnS1YIpUHG';
 
 export default function RateMatchScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const { user, saveUser } = useAuth();
   const styles = useStyles(theme);
   const params = useLocalSearchParams<{ matchId?: string | string[]; playerName?: string | string[]; playerAvatar?: string | string[]; matchScore?: string | string[]; isOrganizer?: string | string[] }>();
@@ -143,6 +157,7 @@ export default function RateMatchScreen() {
                 position: 'Yedek (A)',
                 number: `#Y${idx + 1}`,
                 team: 'A' as const,
+                isBench: true,
               }))
             : [];
 
@@ -154,6 +169,7 @@ export default function RateMatchScreen() {
                 position: 'Yedek (B)',
                 number: `#Y${idx + 1}`,
                 team: 'B' as const,
+                isBench: true,
               }))
             : [];
 
@@ -217,11 +233,11 @@ export default function RateMatchScreen() {
       await dbService.updateMatchScore(matchId, finalScoreStr, formaGoluTeam);
       setHasUnsavedScore(false);
       if (!silent) {
-        appAlert.alert('Skor Kaydedildi', `Maç skoru (${finalScoreStr}) ve oyuncu istatistikleri güncellendi.`);
+        appAlert.alert(t('rateMatch.scoreSavedTitle'), t('rateMatch.scoreSavedMsg', { score: finalScoreStr }));
       }
     } catch {
       if (!silent) {
-        appAlert.alert('Hata', 'Maç skoru kaydedilirken bir sorun oluştu.');
+        appAlert.alert(t('common.error'), t('rateMatch.scoreSaveError'));
       }
     } finally {
       setSavingScore(false);
@@ -230,19 +246,9 @@ export default function RateMatchScreen() {
 
   const handleSaveScoreOnly = () => handleSaveScore(false);
 
-  const tags = [
-    'Paslaşmayı Seven',
-    'Centilmen / Fair Play',
-    'Teknik',
-    'Mücadeleci',
-    'Bencil',
-    'Sert Oynayan',
-    'Koşmuyor'
-  ];
-
   const handleScoreChange = (team: 'A' | 'B', delta: number) => {
     if (!canEditScore) {
-      appAlert.alert('Yetki Gerekli', 'Maç skorunu sadece organizatör veya takım kaptanları güncelleyebilir.');
+      appAlert.alert(t('rateMatch.permissionRequiredTitle'), t('rateMatch.scorePermissionMsg'));
       return;
     }
     setHasUnsavedScore(true);
@@ -255,7 +261,7 @@ export default function RateMatchScreen() {
 
   const handleFormaGoluSelect = (team: 'A' | 'B') => {
     if (!canEditScore) {
-      appAlert.alert('Yetki Gerekli', 'Forma golü bilgisini sadece organizatör veya takım kaptanları belirleyebilir.');
+      appAlert.alert(t('rateMatch.permissionRequiredTitle'), t('rateMatch.jerseyPermissionMsg'));
       return;
     }
     setHasUnsavedScore(true);
@@ -263,17 +269,17 @@ export default function RateMatchScreen() {
   };
 
 
-  const toggleTag = (tag: string) => {
-    if (activeTags.includes(tag)) {
-      setActiveTags(activeTags.filter(t => t !== tag));
+  const toggleTag = (tagId: string) => {
+    if (activeTags.includes(tagId)) {
+      setActiveTags(activeTags.filter(item => item !== tagId));
     } else {
-      setActiveTags([...activeTags, tag]);
+      setActiveTags([...activeTags, tagId]);
     }
   };
 
   const handleToggleMvp = () => {
     if (!selectedPlayer) {
-      appAlert.alert('Oyuncu Seçin', 'Lütfen önce puanlamak istediğiniz oyuncuyu seçin.');
+      appAlert.alert(t('rateMatch.selectPlayerTitle'), t('rateMatch.selectPlayerBeforeMvp'));
       return;
     }
     if (isMvp) {
@@ -283,7 +289,7 @@ export default function RateMatchScreen() {
       }
     } else {
       if (mvpGivenToId && mvpGivenToId !== selectedPlayer.id) {
-        appAlert.alert('MVP Sınırı', 'Bir maçta yalnızca 1 oyuncuya Maçın Adamı (MVP) oyu verebilirsiniz.');
+        appAlert.alert(t('rateMatch.mvpLimitTitle'), t('rateMatch.mvpLimitMsg'));
         return;
       }
       setIsMvp(true);
@@ -294,27 +300,33 @@ export default function RateMatchScreen() {
   const handleSaveRating = async () => {
     if (saving) return;
     if (!matchId) {
-      appAlert.alert('Maç Bulunamadı', 'Değerlendirme yapılacak geçerli bir maç kaydı bulunamadı.');
+      appAlert.alert(t('rateMatch.matchNotFoundTitle'), t('rateMatch.matchNotFoundAlertMsg'));
       return;
     }
     if (!selectedPlayer) {
-      appAlert.alert('Oyuncu Seçin', 'Lütfen değerlendirmek istediğiniz oyuncuyu yukarıdaki kadro listesinden seçin.');
+      appAlert.alert(t('rateMatch.selectPlayerTitle'), t('rateMatch.selectPlayerFromRosterMsg'));
       return;
     }
     if (selectedPlayer?.id === user?.uid) {
-      appAlert.alert('Centilmenlik Kuralı', 'Kendinizi puanlayamazsınız. Lütfen takım arkadaşlarınızı veya rakiplerinizi değerlendirin.');
+      appAlert.alert(t('rateMatch.fairPlayRuleTitle'), t('rateMatch.cannotRateSelfShort'));
       return;
     }
     setSaving(true);
     try {
       const finalScoreStr = `${scoreA} - ${scoreB}`;
+      const commentLabels = activeTags
+        .map((id) => {
+          const def = RATING_TAG_DEFS.find((d) => d.id === id);
+          return def ? t(def.labelKey) : id;
+        })
+        .filter(Boolean);
       const ratingPayload: any = {
         userId: user?.uid || 'anon',
         ratedPlayerId: selectedPlayer.id,
         ratedPlayerName: selectedPlayer.name,
         rating,
         isMvp,
-        comment: activeTags.join(', ')
+        comment: commentLabels.join(', ')
       };
       if (isMvp && selectedPlayer.id) {
         ratingPayload.mvpNominee = selectedPlayer.id;
@@ -360,7 +372,7 @@ export default function RateMatchScreen() {
       }
 
       setSuccessData({
-        playerName: selectedPlayer?.name || 'Oyuncu',
+        playerName: selectedPlayer?.name || t('common.player'),
         playerAvatar: selectedPlayer?.avatar || DEFAULT_AVATAR,
         rating,
         isMvp,
@@ -369,20 +381,28 @@ export default function RateMatchScreen() {
       setSuccessModalVisible(true);
     } catch (e) {
       console.log('Puan kaydetme hatası:', e);
-      appAlert.alert('Hata', 'Değerlendirme kaydedilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('rateMatch.ratingSaveError'));
     } finally {
       setSaving(false);
     }
+  };
+
+  const getPlayerPositionDisplay = (player?: RosterPlayer | null) => {
+    if (!player) return '';
+    if (player.isBench) {
+      return player.team === 'B' ? t('rateMatch.benchB') : t('rateMatch.benchA');
+    }
+    return translatePosition(player.position) || t('common.player');
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <MatchStoryModal
         visible={storyVisible}
-        mvpName={selectedPlayer?.name || 'OYUNCU'}
+        mvpName={selectedPlayer?.name || toLocaleUpper(t('common.player'))}
         mvpAvatar={selectedPlayer?.avatar || DEFAULT_AVATAR}
-        venue={matchArena || 'Halı Saha'}
-        date={matchData?.dateTime || 'Bugün'}
+        venue={matchArena || t('common.pitch')}
+        date={matchData?.dateTime ? formatMatchDateDisplay(matchData.dateTime) : t('common.today')}
         score={`${scoreA} - ${scoreB}`}
         onClose={() => setStoryVisible(false)}
       />
@@ -421,12 +441,12 @@ export default function RateMatchScreen() {
             };
 
             if (rateableRoster.length > 0 && evaluatedCount < rateableRoster.length) {
-              const confirmMsg = `${rateableRoster.length - evaluatedCount} oyuncuyu henüz değerlendirmediniz. Çıkmak istediğinize emin misiniz?`;
+              const confirmMsg = t('rateMatch.incompleteMsg', { count: rateableRoster.length - evaluatedCount });
               appAlert.confirm(
-                'Değerlendirme Tamamlanmadı',
+                t('rateMatch.incompleteTitle'),
                 confirmMsg,
                 handleExit,
-                { confirmText: 'Çık', cancelText: 'Devam Et', destructive: true }
+                { confirmText: t('rateMatch.exitConfirm'), cancelText: t('rateMatch.continueEvaluating'), destructive: true }
               );
             } else {
               handleExit();
@@ -434,7 +454,7 @@ export default function RateMatchScreen() {
           }}>
             <MaterialIcons name="arrow-back" size={24} color={theme.primary} />
           </TouchableOpacity>
-          <Text style={styles.brandTitle}>MAÇ DEĞERLENDİR</Text>
+          <Text style={styles.brandTitle}>{t('rateMatch.headerTitle')}</Text>
         </View>
         <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifVisible(true)}>
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
@@ -444,23 +464,23 @@ export default function RateMatchScreen() {
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={styles.loadingText}>Maç ve kadro bilgileri yükleniyor...</Text>
+          <Text style={styles.loadingText}>{t('rateMatch.loading')}</Text>
         </View>
       ) : matchNotFound ? (
         <View style={styles.loadingContainer}>
           <MaterialIcons name="sports-soccer" size={48} color={theme.textMuted} />
           <Text style={[styles.loadingText, { fontFamily: Fonts.headlineBold, color: theme.text, fontSize: 16 }]}>
-            Maç Bulunamadı
+            {t('rateMatch.notFoundTitle')}
           </Text>
           <Text style={[styles.loadingText, { textAlign: 'center', maxWidth: 280 }]}>
-            Bu maç silinmiş veya erişilebilir değil.
+            {t('rateMatch.notFoundDesc')}
           </Text>
           <TouchableOpacity
             style={{ marginTop: 12, backgroundColor: theme.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 }}
             onPress={() => safeBack(router, '/(tabs)/matches')}
           >
             <Text style={{ fontFamily: Fonts.headlineBold, color: theme.onPrimary, fontSize: 13 }}>
-              MAÇLARA DÖN
+              {t('rateMatch.backToMatches')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -471,7 +491,7 @@ export default function RateMatchScreen() {
           <View style={styles.scoreSectionHeader}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <MaterialIcons name="sports-score" size={20} color={theme.primary} />
-              <Text style={styles.scoreSectionTitle}>MAÇ SKORU</Text>
+              <Text style={styles.scoreSectionTitle}>{t('rateMatch.matchScoreTitle')}</Text>
             </View>
             <View style={[
               styles.scoreStatusPill, 
@@ -481,7 +501,7 @@ export default function RateMatchScreen() {
                 styles.scoreStatusPillText, 
                 hasUnsavedScore ? { color: '#eab308' } : !canEditScore && { color: theme.secondary }
               ]}>
-                {hasUnsavedScore ? '⚠️ DEĞİŞTİ (KAYDET BEKLİYOR)' : canEditScore ? '👑 DÜZENLENEBİLİR' : '🔒 SALT OKUNUR'}
+                {hasUnsavedScore ? t('rateMatch.statusUnsaved') : canEditScore ? t('rateMatch.statusEditable') : t('rateMatch.statusReadOnly')}
               </Text>
             </View>
           </View>
@@ -489,7 +509,7 @@ export default function RateMatchScreen() {
           <View style={styles.scoreCounterRow}>
             {/* Team A */}
             <View style={styles.teamScoreBox}>
-              <Text style={styles.teamNameLabel} numberOfLines={1}>A TAKIMI</Text>
+              <Text style={styles.teamNameLabel} numberOfLines={1}>{t('rateMatch.teamA')}</Text>
               {canEditScore ? (
                 <View style={styles.stepperContainer}>
                   <TouchableOpacity 
@@ -521,7 +541,7 @@ export default function RateMatchScreen() {
 
             {/* Team B */}
             <View style={styles.teamScoreBox}>
-              <Text style={styles.teamNameLabel} numberOfLines={1}>B TAKIMI</Text>
+              <Text style={styles.teamNameLabel} numberOfLines={1}>{t('rateMatch.teamB')}</Text>
               {canEditScore ? (
                 <View style={styles.stepperContainer}>
                   <TouchableOpacity 
@@ -550,7 +570,7 @@ export default function RateMatchScreen() {
 
           {!canEditScore && (
             <Text style={styles.readOnlyNoticeText}>
-              🔒 Skoru sadece maç organizatörü ve takım kaptanları düzenleyebilir.
+              {t('rateMatch.readOnlyNotice')}
             </Text>
           )}
 
@@ -558,7 +578,7 @@ export default function RateMatchScreen() {
           <View style={styles.formaGoluBox}>
             <View style={styles.formaGoluActionsRow}>
               <MaterialIcons name="checkroom" size={14} color={theme.primary} />
-              <Text style={styles.formaGoluTitle}>FORMA GOLÜ:</Text>
+              <Text style={styles.formaGoluTitle}>{t('rateMatch.jerseyGoalLabel')}</Text>
 
               <TouchableOpacity
                 style={[
@@ -603,12 +623,12 @@ export default function RateMatchScreen() {
               {/* Inline tiebreaker note */}
               {scoreA === scoreB && (scoreA > 0 || scoreB > 0) && !formaGoluTeam && (
                 <Text style={[styles.formaGoluStatusNoteText, { flex: 1, color: '#f59e0b' }]}>
-                  ⚠️ Berabere!
+                  {t('rateMatch.drawWarning')}
                 </Text>
               )}
               {scoreA === scoreB && formaGoluTeam && (
                 <Text style={[styles.formaGoluStatusNoteText, { flex: 1, color: '#22c55e' }]}>
-                  🏆 {formaGoluTeam === 'A' ? 'A' : 'B'} Kazandı
+                  {t('rateMatch.teamWon', { team: formaGoluTeam === 'A' ? 'A' : 'B' })}
                 </Text>
               )}
             </View>
@@ -634,7 +654,7 @@ export default function RateMatchScreen() {
             >
               <MaterialIcons name="save" size={16} color={hasUnsavedScore ? theme.onPrimary : theme.primary} />
               <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: hasUnsavedScore ? theme.onPrimary : theme.primary }}>
-                {savingScore ? 'SKOR KAYDEDİLİYOR...' : hasUnsavedScore ? 'SKORU KAYDET (DEĞİŞİKLİKLERİ UYGULA)' : 'SKORU KAYDET'}
+                {savingScore ? t('rateMatch.savingScore') : hasUnsavedScore ? t('rateMatch.saveScoreApply') : t('rateMatch.saveScore')}
               </Text>
             </TouchableOpacity>
           )}
@@ -644,7 +664,7 @@ export default function RateMatchScreen() {
         <View style={styles.rosterSection}>
           <View style={styles.rosterHeader}>
             <MaterialIcons name="groups" size={18} color={theme.primary} />
-            <Text style={styles.rosterSectionTitle}>KADRODAN OYUNCU SEÇİN</Text>
+            <Text style={styles.rosterSectionTitle}>{t('rateMatch.selectFromRoster')}</Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rosterList}>
             {roster.map((player) => {
@@ -666,8 +686,8 @@ export default function RateMatchScreen() {
                   onPress={() => {
                     if (isSelf) {
                       appAlert.alert(
-                        'Centilmenlik Kuralı',
-                        'Centilmenlik ve lig adaleti gereği kendinizi puanlayamazsınız. Lütfen takım arkadaşlarınızı veya rakiplerinizi değerlendirin.'
+                        t('rateMatch.fairPlayRuleTitle'),
+                        t('rateMatch.cannotRateSelfLong')
                       );
                       return;
                     }
@@ -700,7 +720,7 @@ export default function RateMatchScreen() {
                     )}
                     {isSelf && !isSelected && !isRated && (
                       <View style={[styles.rosterSelectedBadge, { backgroundColor: theme.secondary }]}>
-                        <Text style={{ fontSize: 7, color: theme.onSecondary, fontWeight: 'bold' }}>SİZ</Text>
+                        <Text style={{ fontSize: 7, color: theme.onSecondary, fontWeight: 'bold' }}>{t('rateMatch.youBadge')}</Text>
                       </View>
                     )}
                   </View>
@@ -715,7 +735,7 @@ export default function RateMatchScreen() {
                     styles.rosterPosition,
                     isRated && { color: '#22c55e', fontWeight: 'bold' }
                   ]} numberOfLines={1}>
-                    {isSelf ? '(Kendiniz)' : isRated ? `✓ ${playerRating.toFixed(1)}` : player.position}
+                    {isSelf ? t('rateMatch.yourselfLabel') : isRated ? `✓ ${playerRating.toFixed(1)}` : getPlayerPositionDisplay(player)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -737,10 +757,12 @@ export default function RateMatchScreen() {
             </View>
           </View>
           <View style={styles.playerInfo}>
-            <Text style={styles.playerName}>{selectedPlayer?.name || 'Oyuncu Seçin'}</Text>
+            <Text style={styles.playerName}>{selectedPlayer?.name || t('rateMatch.selectPlayer')}</Text>
             <View style={styles.statusRow}>
               <View style={styles.pulseDot} />
-              <Text style={styles.statusText}>{selectedPlayer?.position || 'Mevki'} • Maç Sonu Değerlendirmesi</Text>
+              <Text style={styles.statusText}>
+                {selectedPlayer ? getPlayerPositionDisplay(selectedPlayer) : t('editProfile.positionLabel')} • {t('rateMatch.postMatchEval')}
+              </Text>
             </View>
           </View>
         </View>
@@ -759,8 +781,8 @@ export default function RateMatchScreen() {
               <MaterialIcons name="emoji-events" size={24} color={isMvp ? theme.onPrimary : theme.textMuted} />
             </View>
             <View>
-              <Text style={[styles.mvpTitle, isMvp && { color: theme.primary }]}>MAÇIN ADAMI (MVP) SEÇ</Text>
-              <Text style={styles.mvpSub}>Bu oyuncuyu maçın en iyisi olarak aday göster</Text>
+              <Text style={[styles.mvpTitle, isMvp && { color: theme.primary }]}>{t('rateMatch.selectMvpTitle')}</Text>
+              <Text style={styles.mvpSub}>{t('rateMatch.selectMvpSub')}</Text>
             </View>
           </View>
           <MaterialIcons 
@@ -773,7 +795,7 @@ export default function RateMatchScreen() {
         {/* Rating Slider Section */}
         <View style={styles.ratingSection}>
           <View style={styles.ratingHeader}>
-            <Text style={styles.ratingTitle}>PERFORMANS PUANI</Text>
+            <Text style={styles.ratingTitle}>{t('rateMatch.performanceScoreTitle')}</Text>
             <Text style={styles.ratingValue}>{rating.toFixed(1)}</Text>
           </View>
           
@@ -790,33 +812,33 @@ export default function RateMatchScreen() {
           />
           
           <View style={styles.sliderLabels}>
-            <Text style={styles.sliderLabelText}>Kötü</Text>
-            <Text style={styles.sliderLabelText}>Ortalama</Text>
-            <Text style={styles.sliderLabelText}>Efsanevi</Text>
+            <Text style={styles.sliderLabelText}>{t('rateMatch.ratingLow')}</Text>
+            <Text style={styles.sliderLabelText}>{t('rateMatch.ratingMid')}</Text>
+            <Text style={styles.sliderLabelText}>{t('rateMatch.ratingHigh')}</Text>
           </View>
         </View>
 
         {/* Feedback Tags Section */}
         <View style={styles.tagsSection}>
-          <Text style={styles.tagsTitle}>ÖZEL GERİ BİLDİRİM</Text>
+          <Text style={styles.tagsTitle}>{t('rateMatch.specialFeedbackTitle')}</Text>
           <View style={styles.tagsContainer}>
-            {tags.map((tag) => {
-              const isActive = activeTags.includes(tag);
+            {RATING_TAG_DEFS.map((tagDef) => {
+              const isActive = activeTags.includes(tagDef.id);
               return (
                 <TouchableOpacity 
-                  key={tag} 
+                  key={tagDef.id} 
                   style={[styles.tagBtn, isActive ? styles.tagBtnActive : styles.tagBtnInactive]}
-                  onPress={() => toggleTag(tag)}
+                  onPress={() => toggleTag(tagDef.id)}
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.tagText, isActive ? styles.tagTextActive : styles.tagTextInactive]}>
-                    {tag}
+                    {t(tagDef.labelKey)}
                   </Text>
                   {isActive && (
                     <MaterialIcons name="check-circle" size={16} color={theme.onPrimary} style={{ marginLeft: 8 }} />
                   )}
                 </TouchableOpacity>
-              )
+              );
             })}
           </View>
         </View>
@@ -834,7 +856,7 @@ export default function RateMatchScreen() {
             <>
               <MaterialIcons name="check" size={20} color={theme.onPrimary} />
               <Text style={styles.submitBtnText}>
-                {!selectedPlayer ? 'OYUNCU SEÇİN' : selectedPlayer?.id === user?.uid ? 'KENDİNİZİ PUANLAYAMAZSINIZ' : 'DEĞERLENDİRMEYİ GÖNDER'}
+                {!selectedPlayer ? t('rateMatch.selectPlayerUpper') : selectedPlayer?.id === user?.uid ? t('rateMatch.cannotRateSelfUpper') : t('rateMatch.submitRatingBtn')}
               </Text>
             </>
           )}
@@ -847,7 +869,7 @@ export default function RateMatchScreen() {
           activeOpacity={0.85}
         >
           <MaterialIcons name="stadium" size={18} color={theme.secondary} />
-          <Text style={styles.pitchReviewBtnText}>SAHAYI / TESİSİ DEĞERLENDİR ({matchArena || 'Saha'})</Text>
+          <Text style={styles.pitchReviewBtnText}>{t('rateMatch.ratePitchBtn', { arena: matchArena || t('common.pitch') })}</Text>
         </TouchableOpacity>
       </ScrollView>
       )}
@@ -865,9 +887,9 @@ export default function RateMatchScreen() {
               <MaterialIcons name="check" size={36} color="#090B10" />
             </View>
 
-            <Text style={styles.successTitle}>DEĞERLENDİRME KAYDEDİLDİ</Text>
+            <Text style={styles.successTitle}>{t('rateMatch.successTitle')}</Text>
             <Text style={styles.successSub}>
-              Puanınız ve geri bildiriminiz başarıyla iletildi.
+              {t('rateMatch.successSub')}
             </Text>
 
             {successData && (
@@ -882,11 +904,11 @@ export default function RateMatchScreen() {
                     <Text style={styles.successRatingText}>★ {successData.rating.toFixed(1)} / 10</Text>
                     {successData.isMvp && (
                       <View style={styles.successMvpPill}>
-                        <Text style={styles.successMvpText}>👑 MVP</Text>
+                        <Text style={styles.successMvpText}>{t('rateMatch.mvpPill')}</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={styles.successScoreText}>Maç Skoru: {successData.score}</Text>
+                  <Text style={styles.successScoreText}>{t('rateMatch.matchScoreResult', { score: successData.score })}</Text>
                 </View>
               </View>
             )}
@@ -907,7 +929,7 @@ export default function RateMatchScreen() {
                   }}
                 >
                   <MaterialIcons name="person-add-alt-1" size={18} color={theme.onPrimary} />
-                  <Text style={styles.storyActionBtnText}>Sıradaki Oyuncuyu Değerlendir ({nextUnrated.name})</Text>
+                  <Text style={styles.storyActionBtnText}>{t('rateMatch.rateNextPlayer', { name: nextUnrated.name })}</Text>
                 </TouchableOpacity>
               ) : null;
             })()}
@@ -921,7 +943,7 @@ export default function RateMatchScreen() {
                 }}
               >
                 <MaterialIcons name="auto-awesome" size={18} color={theme.onPrimary} />
-                <Text style={styles.storyActionBtnText}>Story Oluştur</Text>
+                <Text style={styles.storyActionBtnText}>{t('rateMatch.createStory')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -937,7 +959,7 @@ export default function RateMatchScreen() {
                   router.replace('/(tabs)/matches');
                 }}
               >
-                <Text style={styles.doneActionBtnText}>Tamam / Maçlara Dön</Text>
+                <Text style={styles.doneActionBtnText}>{t('rateMatch.doneBackToMatches')}</Text>
               </TouchableOpacity>
             </View>
           </View>

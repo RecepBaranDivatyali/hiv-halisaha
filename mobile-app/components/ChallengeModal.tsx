@@ -8,6 +8,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { dbService, ClubModel } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
 import { PITCH_DATABASE } from '@/config/pitches';
+import { useTranslation } from '@/context/LanguageContext';
+import { toLocaleUpper, TranslationKey } from '@/i18n';
 
 const normalizeTr = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
 
@@ -18,12 +20,12 @@ interface ChallengeModalProps {
   clubsList?: ClubModel[];
 }
 
-const DEFAULT_DATES = [
-  'Bu Akşam 21:00',
-  'Yarın 20:00',
-  'Bu Cumartesi 20:00',
-  'Bu Pazar 21:00',
-  'Gelecek Hafta İçi 21:00',
+const DEFAULT_DATE_KEYS: TranslationKey[] = [
+  'challenge.dateThisEvening',
+  'challenge.dateTomorrow',
+  'challenge.dateSaturday',
+  'challenge.dateSunday',
+  'challenge.dateNextWeek',
 ];
 
 export const ChallengeModal: React.FC<ChallengeModalProps> = ({ 
@@ -34,14 +36,23 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
+
+  const dateOptions = useMemo(() => DEFAULT_DATE_KEYS.map(key => t(key)), [t]);
 
   const [selectedClub, setSelectedClub] = useState<ClubModel | null>(targetClub || null);
   const [selectedClubName, setSelectedClubName] = useState('');
   const [selectedVenue, setSelectedVenue] = useState('');
-  const [selectedDate, setSelectedDate] = useState(DEFAULT_DATES[0]);
+  const [selectedDate, setSelectedDate] = useState(() => dateOptions[0]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fetchedClubs, setFetchedClubs] = useState<ClubModel[]>([]);
+
+  useEffect(() => {
+    if (!dateOptions.includes(selectedDate)) {
+      setSelectedDate(dateOptions[0]);
+    }
+  }, [dateOptions, selectedDate]);
 
   const effectiveClubsList = useMemo(
     () => (clubsList.length > 0 ? clubsList : fetchedClubs).filter(c => c.id !== user?.clubId),
@@ -115,8 +126,8 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
 
     if (!user?.clubId && !user?.clubName) {
       appAlert.alert(
-        'Kulübünüz Yok',
-        'Başka bir kulübe meydan okumak için önce kendi kulübünüzü kurmalı veya bir kulübe katılmalısınız.'
+        t('challenge.noClubTitle'),
+        t('challenge.noClubMsg')
       );
       return;
     }
@@ -125,12 +136,12 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
     const resolvedTargetClubName = targetClub?.name || selectedClub?.name || selectedClubName;
 
     if (!resolvedTargetClubId || !resolvedTargetClubName) {
-      appAlert.alert('Rakip Seçin', 'Lütfen meydan okumak istediğiniz rakip kulübü seçin.');
+      appAlert.alert(t('challenge.selectOpponentTitle'), t('challenge.selectOpponentMsg'));
       return;
     }
 
     if (user.clubId && resolvedTargetClubId === user.clubId) {
-      appAlert.alert('Geçersiz Rakip', 'Kendi kulübünüze meydan okuyamazsınız.');
+      appAlert.alert(t('challenge.invalidOpponentTitle'), t('challenge.invalidOpponentMsg'));
       return;
     }
 
@@ -141,13 +152,13 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
         try {
           myClub = await dbService.getClubById(user.clubId);
         } catch {
-          appAlert.alert('Doğrulama Hatası', 'Kulüp kaptanlık yetkisi doğrulanamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.');
+          appAlert.alert(t('challenge.verifyErrorTitle'), t('challenge.verifyErrorMsg'));
           setIsSubmitting(false);
           return;
         }
         const myUid = user.uid;
         if (myClub && myClub.captainId && myClub.captainId !== myUid) {
-          appAlert.alert('Yetki Yok', 'Kulüp adına meydan okumayı yalnızca kulüp kaptanı gönderebilir.');
+          appAlert.alert(t('challenge.noPermissionTitle'), t('challenge.noPermissionMsg'));
           setIsSubmitting(false);
           return;
         }
@@ -155,24 +166,28 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
 
       await dbService.sendClubChallenge({
         fromClubId: user.clubId || undefined,
-        fromClubName: user.clubName || 'Kulübüm',
+        fromClubName: user.clubName || t('challenge.myClubFallback'),
         toClubId: resolvedTargetClubId,
         toClubName: resolvedTargetClubName,
-        venue: selectedVenue || 'Halısaha',
+        venue: selectedVenue || t('challenge.pitchFallback'),
         date: selectedDate,
         senderId: user.uid || 'anon',
-        senderName: user.name || 'Kaptan',
+        senderName: user.name || t('common.captain'),
       });
 
-      const successMsg = `"${resolvedTargetClubName}" kulübüne maç teklifiniz iletildi.\n\n• Saha: ${selectedVenue}\n• Tarih: ${selectedDate}\n\nRakip kaptan onayladığında maç odası açılacaktır.`;
+      const successMsg = t('challenge.sentMsg', {
+        clubName: resolvedTargetClubName,
+        venue: selectedVenue,
+        date: selectedDate,
+      });
 
       appAlert.alert(
-        'Meydan Okuma Gönderildi',
+        t('challenge.sentTitle'),
         successMsg,
-        [{ text: 'Tamam', onPress: onClose }]
+        [{ text: t('common.ok'), onPress: onClose }]
       );
     } catch {
-      appAlert.alert('Hata', 'Meydan okuma gönderilirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('challenge.sendErrorMsg'));
     } finally {
       setIsSubmitting(false);
     }
@@ -189,9 +204,9 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="sports-mma" size={24} color="#a855f7" />
-              <Text style={styles.headerTitle}>KULÜBE MEYDAN OKU</Text>
+              <Text style={styles.headerTitle}>{t('challenge.headerTitle')}</Text>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel={t('common.close')}>
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -203,7 +218,7 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
           >
             {/* 1. Hedef Kulüp Kartı */}
             <View style={styles.section}>
-              <Text style={styles.label}>RAKİP KULÜP</Text>
+              <Text style={styles.label}>{t('challenge.opponentClubLabel')}</Text>
               {targetClub ? (
                 <View style={styles.targetClubCard}>
                   <View style={styles.targetClubLogoBox}>
@@ -215,7 +230,7 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
                   </View>
                   <View style={styles.targetClubInfo}>
                     <Text style={styles.targetClubName}>{targetClub.name}</Text>
-                    <Text style={styles.targetClubMeta}>{targetClub.city || 'İstanbul'} • {targetClub.points || 100} PK • {targetClub.rank || 'LİG TAKIMI'}</Text>
+                    <Text style={styles.targetClubMeta}>{targetClub.city || t('common.defaultCity')} • {targetClub.points || 100} {t('challenge.pointsShort')} • {targetClub.rank || t('challenge.leagueTeam')}</Text>
                   </View>
                 </View>
               ) : (
@@ -239,7 +254,7 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
 
             {/* 2. Saha Seçimi */}
             <View style={styles.section}>
-              <Text style={styles.label}>HALISAHA TESİSİ ({city.toLocaleUpperCase('tr-TR')})</Text>
+              <Text style={styles.label}>{t('challenge.pitchLabel', { city: toLocaleUpper(city) })}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                 {venueList.map((v: string) => (
                   <TouchableOpacity
@@ -256,9 +271,9 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
 
             {/* 3. Tarih */}
             <View style={styles.section}>
-              <Text style={styles.label}>MAÇ ZAMANI</Text>
+              <Text style={styles.label}>{t('challenge.matchTimeLabel')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {DEFAULT_DATES.map((d) => (
+                {dateOptions.map((d) => (
                   <TouchableOpacity
                     key={d}
                     style={[styles.chip, selectedDate === d && styles.chipActive]}
@@ -280,7 +295,7 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
               onPress={handleSendChallenge}
               disabled={isSubmitting}
             >
-              <Text style={styles.submitBtnText}>{isSubmitting ? 'GÖNDERİLİYOR...' : 'MEYDAN OKUMAYI GÖNDER'}</Text>
+              <Text style={styles.submitBtnText}>{isSubmitting ? t('challenge.sendingBtn') : t('challenge.submitBtn')}</Text>
               <MaterialIcons name="send" size={20} color="#ffffff" />
             </TouchableOpacity>
           </View>

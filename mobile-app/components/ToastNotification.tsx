@@ -5,6 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import { Fonts, ThemeColors } from '@/constants/theme';
+import { useTranslation } from '@/context/LanguageContext';
 
 export interface ToastMessage {
   id: string;
@@ -21,6 +22,7 @@ interface ToastNotificationProps {
 
 export const ToastNotification: React.FC<ToastNotificationProps> = ({ toast, onDismiss }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const styles = useStyles(theme, insets.top);
 
@@ -85,12 +87,12 @@ export const ToastNotification: React.FC<ToastNotificationProps> = ({ toast, onD
         <View style={styles.contentCol}>
           <View style={styles.headerRow}>
             <Text style={[styles.title, { color: iconInfo.color }]}>{toast.title}</Text>
-            <Text style={styles.timeText}>{toast.time || 'Az önce'}</Text>
+            <Text style={styles.timeText}>{toast.time || t('toast.justNow')}</Text>
           </View>
           <Text style={styles.messageText} numberOfLines={2}>{toast.message}</Text>
         </View>
 
-        <TouchableOpacity style={styles.closeBtn} onPress={hideToast} accessibilityLabel="Kapat" accessibilityRole="button">
+        <TouchableOpacity style={styles.closeBtn} onPress={hideToast} accessibilityLabel={t('common.close')} accessibilityRole="button">
           <MaterialIcons name="close" size={16} color={theme.textMuted} />
         </TouchableOpacity>
       </TouchableOpacity>

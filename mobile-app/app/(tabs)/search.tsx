@@ -12,46 +12,76 @@ import { PITCH_DATABASE, PitchDatabaseItem } from '@/config/pitches';
 import { DualThumbRangeSlider } from '@/components/DualThumbRangeSlider';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, toLocaleUpper } from '@/i18n';
 
-type Tab = 'Maç' | 'Oyuncu' | 'Rakip';
+type Tab = 'match' | 'player' | 'opponent';
 
 const CITIES_LIST = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Kocaeli', 'Gaziantep', 'Konya', 'Eskişehir', 'Trabzon', 'Samsun'];
 const DISTRICTS_MAP: Record<string, string[]> = {
-  'İstanbul': ['Tüm İlçeler', 'Kadıköy', 'Beşiktaş', 'Şişli', 'Üsküdar', 'Bakırköy', 'Maltepe', 'Ataşehir'],
-  'Ankara': ['Tüm İlçeler', 'Çankaya', 'Yenimahalle', 'Batıkent', 'Etimesgut', 'Eryaman', 'Keçiören', 'Gölbaşı', 'Mamak', 'Altındağ', 'Sincan', 'Pursaklar'],
-  'İzmir': ['Tüm İlçeler', 'Karşıyaka', 'Bornova', 'Konak', 'Alsancak', 'Buca'],
-  'Bursa': ['Tüm İlçeler', 'Nilüfer', 'Osmangazi', 'Yıldırım'],
-  'Antalya': ['Tüm İlçeler', 'Muratpaşa', 'Konyaaltı', 'Kepez'],
-  'Trabzon': ['Tüm İlçeler', 'Ortahisar', 'Akçaabat', 'Yomra'],
-  'Samsun': ['Tüm İlçeler', 'Atakum', 'İlkadım', 'Canik'],
+  'İstanbul': ['all', 'Kadıköy', 'Beşiktaş', 'Şişli', 'Üsküdar', 'Bakırköy', 'Maltepe', 'Ataşehir'],
+  'Ankara': ['all', 'Çankaya', 'Yenimahalle', 'Batıkent', 'Etimesgut', 'Eryaman', 'Keçiören', 'Gölbaşı', 'Mamak', 'Altındağ', 'Sincan', 'Pursaklar'],
+  'İzmir': ['all', 'Karşıyaka', 'Bornova', 'Konak', 'Alsancak', 'Buca'],
+  'Bursa': ['all', 'Nilüfer', 'Osmangazi', 'Yıldırım'],
+  'Antalya': ['all', 'Muratpaşa', 'Konyaaltı', 'Kepez'],
+  'Trabzon': ['all', 'Ortahisar', 'Akçaabat', 'Yomra'],
+  'Samsun': ['all', 'Atakum', 'İlkadım', 'Canik'],
 };
 
 const TURKISH_MONTHS_NAMES = [
   'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
   'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
 ];
+const ENGLISH_MONTHS_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
 const TURKISH_DAYS_NAMES = [
   'Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'
+];
+const ENGLISH_DAYS_NAMES = [
+  'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 ];
 
 const SEARCH_PREFS_KEY = '@hiv_search_prefs';
 
+function normalizeTabParam(raw?: string): Tab {
+  const val = (raw || '').trim().toLowerCase();
+  if (val === 'match' || val === 'maç' || val === 'mac') return 'match';
+  if (val === 'opponent' || val === 'rakip') return 'opponent';
+  return 'player';
+}
+
+function normalizeTimeFrameToken(raw: string): string {
+  const trimmed = raw.trim();
+  const low = trimmed.toLocaleLowerCase('tr-TR');
+  if (low === 'bugün' || low === 'bugun' || low === 'today') return 'today';
+  if (low === 'yarın' || low === 'yarin' || low === 'tomorrow') return 'tomorrow';
+  if (low === 'bu hafta sonu' || low === 'hafta sonu' || low === 'haftasonu' || low === 'weekend') return 'weekend';
+  for (let i = 0; i < TURKISH_MONTHS_NAMES.length; i++) {
+    const trMonth = TURKISH_MONTHS_NAMES[i];
+    if (trimmed.includes(trMonth)) {
+      return trimmed.replace(trMonth, ENGLISH_MONTHS_NAMES[i]);
+    }
+  }
+  return trimmed;
+}
+
 export default function SearchScreen() {
   const { theme } = useTheme();
+  const { t, language } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   
   // Pre-select tab from URL param (e.g. from home quick buttons)
-  const initialTab: Tab = (['Maç', 'Oyuncu', 'Rakip'].includes(params.tab ?? '') 
-    ? (params.tab as Tab) 
-    : 'Oyuncu');
+  const initialTab: Tab = params.tab ? normalizeTabParam(params.tab) : 'player';
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [pitchReviewVisible, setPitchReviewVisible] = useState(false);
-  const [selectedPitch, setSelectedPitch] = useState('Tüm Sahalar');
+  const [selectedPitch, setSelectedPitch] = useState('all');
   const [selectedCity, setSelectedCity] = useState('İstanbul');
-  const [selectedDistrict, setSelectedDistrict] = useState('Tüm İlçeler');
+  const [selectedDistrict, setSelectedDistrict] = useState('all');
   const [pitchList, setPitchList] = useState<PitchDatabaseItem[]>(PITCH_DATABASE);
 
   const [cityModalVisible, setCityModalVisible] = useState(false);
@@ -66,7 +96,7 @@ export default function SearchScreen() {
   const [selectedTimeFrames, setSelectedTimeFrames] = useState<string[]>([]);
   const [reservationStatus, setReservationStatus] = useState<'all' | 'reserved' | 'no_reservation'>('all');
   const [playerStatus, setPlayerStatus] = useState<'all' | 'looking'>('looking');
-  const [selectedMode, setSelectedMode] = useState<string>('Tümü');
+  const [selectedMode, setSelectedMode] = useState<string>('all');
   const [remember, setRemember] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -132,7 +162,7 @@ export default function SearchScreen() {
   };
 
   const toggleDifficulty = (d: string) => {
-    if (d === 'Tümü') {
+    if (d === 'all' || d === 'Tümü') {
       setSelectedDifficulties([]);
       return;
     }
@@ -146,7 +176,7 @@ export default function SearchScreen() {
   };
 
   const toggleTimeFrame = (tf: string) => {
-    if (tf === 'Tümü') {
+    if (tf === 'all' || tf === 'Tümü') {
       setSelectedTimeFrames([]);
       return;
     }
@@ -161,19 +191,23 @@ export default function SearchScreen() {
 
   // Önümüzdeki 30 günün tarih seçenekleri
   const upcomingDateOptions = useMemo(() => {
-    const list: { date: Date; label: string; fullLabel: string; isWeekend: boolean; tag?: string }[] = [];
+    const list: { date: Date; value: string; label: string; fullLabel: string; isWeekend: boolean; tag?: string }[] = [];
     const base = new Date();
+    const months = language === 'tr' ? TURKISH_MONTHS_NAMES : ENGLISH_MONTHS_NAMES;
+    const days = language === 'tr' ? TURKISH_DAYS_NAMES : ENGLISH_DAYS_NAMES;
     for (let i = 0; i < 30; i++) {
       const d = new Date(base);
       d.setDate(base.getDate() + i);
       const day = d.getDate();
       const dayOfWeek = d.getDay();
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-      const month = TURKISH_MONTHS_NAMES[d.getMonth()];
-      const dayName = TURKISH_DAYS_NAMES[dayOfWeek];
-      const tag = i === 0 ? 'Bugün' : i === 1 ? 'Yarın' : isWeekend ? 'Hafta Sonu' : undefined;
+      const canonicalValue = `${day} ${ENGLISH_MONTHS_NAMES[d.getMonth()]}`;
+      const month = months[d.getMonth()];
+      const dayName = days[dayOfWeek];
+      const tag = i === 0 ? t('common.today') : i === 1 ? t('common.tomorrow') : isWeekend ? t('common.thisWeekend') : undefined;
       list.push({
         date: d,
+        value: canonicalValue,
         label: `${day} ${month}`,
         fullLabel: `${day} ${month}, ${dayName}`,
         isWeekend,
@@ -181,9 +215,14 @@ export default function SearchScreen() {
       });
     }
     return list;
-  }, []);
+  }, [language, t]);
 
-  const availableDistricts = DISTRICTS_MAP[selectedCity] || ['Tüm İlçeler', 'Merkez', '1. Bölge', '2. Bölge'];
+  const availableDistricts = DISTRICTS_MAP[selectedCity] || ['all', 'Merkez'];
+  const displayDistrict = (dist: string) => {
+    if (dist === 'all' || dist === 'Tüm İlçeler') return t('common.allDistricts');
+    if (dist === 'Merkez') return t('common.defaultDistrict');
+    return dist;
+  };
   const cityPitches = useMemo(
     () => pitchList.filter(p => p.city === selectedCity && (p as any).status !== 'deleted'),
     [pitchList, selectedCity]
@@ -191,13 +230,19 @@ export default function SearchScreen() {
 
   // Load remembered preferences
   useEffect(() => {
-    const validTimeLabels = new Set(['Bugün', 'Yarın', 'Bu Hafta Sonu', ...upcomingDateOptions.map(o => o.label)]);
+    const validTimeValues = new Set(['today', 'tomorrow', 'weekend', ...upcomingDateOptions.map(o => o.value)]);
     AsyncStorage.getItem(SEARCH_PREFS_KEY).then((data) => {
       if (data) {
         try {
           const parsed = JSON.parse(data);
           if (parsed.city) setSelectedCity(parsed.city);
-          if (parsed.district) setSelectedDistrict(parsed.district);
+          if (parsed.district) {
+            setSelectedDistrict(
+              parsed.district === 'Tüm İlçeler' || parsed.district === 'All Districts'
+                ? 'all'
+                : parsed.district
+            );
+          }
           if (parsed.selectedPositions && Array.isArray(parsed.selectedPositions)) {
             setSelectedPositions(parsed.selectedPositions);
           } else if (parsed.pos) {
@@ -213,18 +258,22 @@ export default function SearchScreen() {
             setMaxRating(Number(parsed.maxRating));
           }
           if (parsed.selectedDifficulties && Array.isArray(parsed.selectedDifficulties)) {
-            setSelectedDifficulties(parsed.selectedDifficulties.filter((d: string) => d && d !== 'Tümü'));
+            setSelectedDifficulties(parsed.selectedDifficulties.filter((d: string) => d && d !== 'Tümü' && d !== 'all'));
           } else if (parsed.difficulty) {
-            setSelectedDifficulties(parsed.difficulty.split(',').map((s: string) => s.trim()).filter((d: string) => Boolean(d) && d !== 'Tümü'));
+            setSelectedDifficulties(parsed.difficulty.split(',').map((s: string) => s.trim()).filter((d: string) => Boolean(d) && d !== 'Tümü' && d !== 'all'));
           }
           if (parsed.timeFrames && Array.isArray(parsed.timeFrames)) {
-            setSelectedTimeFrames(parsed.timeFrames.filter((tf: string) => validTimeLabels.has(tf)));
-          } else if (parsed.timeFrame && parsed.timeFrame !== 'Tümü') {
+            setSelectedTimeFrames(
+              parsed.timeFrames
+                .map((tf: string) => normalizeTimeFrameToken(tf))
+                .filter((tf: string) => validTimeValues.has(tf))
+            );
+          } else if (parsed.timeFrame && parsed.timeFrame !== 'Tümü' && parsed.timeFrame !== 'all') {
             setSelectedTimeFrames(
               parsed.timeFrame
                 .split(',')
-                .map((s: string) => s.trim())
-                .filter((tf: string) => Boolean(tf) && validTimeLabels.has(tf))
+                .map((s: string) => normalizeTimeFrameToken(s))
+                .filter((tf: string) => Boolean(tf) && validTimeValues.has(tf))
             );
           }
         } catch (e) {
@@ -238,8 +287,8 @@ export default function SearchScreen() {
 
   // Update tab if param changes
   useEffect(() => {
-    if (params.tab && ['Maç', 'Oyuncu', 'Rakip'].includes(params.tab)) {
-      setActiveTab(params.tab as Tab);
+    if (params.tab) {
+      setActiveTab(normalizeTabParam(params.tab));
     }
   }, [params.tab]);
 
@@ -268,17 +317,17 @@ export default function SearchScreen() {
       params: { 
         tab: activeTab, 
         pos: posParam, 
-        difficulty: activeTab === 'Rakip' ? diffParam : undefined, 
+        difficulty: activeTab === 'opponent' ? diffParam : undefined, 
         level: minRating > 0 ? `${minRating.toFixed(1)}+` : undefined, 
         minRating: minRating > 0 ? minRating.toString() : undefined,
         maxRating: maxRating < 10 ? maxRating.toString() : undefined,
         city: selectedCity, 
         district: selectedDistrict,
-        arena: selectedPitch !== 'Tüm Sahalar' ? selectedPitch : undefined,
-        timeFrame: selectedTimeFrames.length > 0 ? selectedTimeFrames.join(',') : undefined,
-        mode: activeTab === 'Maç' && selectedMode !== 'Tümü' ? selectedMode : undefined,
-        reservationStatus: (activeTab === 'Maç' || activeTab === 'Rakip') && reservationStatus !== 'all' ? reservationStatus : undefined,
-        playerStatus: activeTab === 'Oyuncu' ? playerStatus : undefined,
+        arena: selectedPitch,
+        timeFrame: selectedTimeFrames.length > 0 ? selectedTimeFrames.join(',') : 'all',
+        mode: activeTab === 'match' && selectedMode !== 'all' ? selectedMode : undefined,
+        reservationStatus: (activeTab === 'match' || activeTab === 'opponent') && reservationStatus !== 'all' ? reservationStatus : undefined,
+        playerStatus: activeTab === 'player' ? playerStatus : undefined,
       }
     });
   };
@@ -296,31 +345,31 @@ export default function SearchScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <PitchReviewModal 
-        pitchName={selectedPitch === 'Tüm Sahalar' ? (cityPitches[0]?.name || 'Beşiktaş Arena') : selectedPitch} 
+        pitchName={selectedPitch === 'all' ? (cityPitches[0]?.name || 'Beşiktaş Arena') : selectedPitch} 
         visible={pitchReviewVisible} 
         onClose={() => setPitchReviewVisible(false)} 
       />
       {/* Header */}
       <View style={styles.header}>
         <MaterialIcons name="search" size={24} color={theme.primary} />
-        <Text style={styles.headerTitle}>ARAMA</Text>
+        <Text style={styles.headerTitle}>{t('search.headerTitle')}</Text>
         <TouchableOpacity 
           onPress={() => {
             setSelectedCity('İstanbul');
-            setSelectedDistrict('Tüm İlçeler');
-            setSelectedPitch('Tüm Sahalar');
+            setSelectedDistrict('all');
+            setSelectedPitch('all');
             setSelectedPositions(['KL']);
             setMinRating(0);
             setMaxRating(10);
             setSelectedDifficulties([]);
             setSelectedTimeFrames([]);
-            setSelectedMode('Tümü');
+            setSelectedMode('all');
             setReservationStatus('all');
             setPlayerStatus('looking');
-            appAlert.alert('Filtreler Sıfırlandı', 'Arama kriterleri varsayılan değerlere döndürüldü.');
+            appAlert.alert(t('search.filtersResetTitle'), t('search.filtersResetMsg'));
           }} 
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          accessibilityLabel="Filtreleri Sıfırla" 
+          accessibilityLabel={t('search.resetFiltersA11y')} 
           accessibilityRole="button"
         >
           <MaterialIcons name="restart-alt" size={24} color={theme.textMuted} />
@@ -330,7 +379,7 @@ export default function SearchScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Segmented Control */}
         <View style={styles.segmentContainer}>
-          {(['Maç', 'Oyuncu', 'Rakip'] as Tab[]).map((tab) => (
+          {(['match', 'player', 'opponent'] as Tab[]).map((tab) => (
             <TouchableOpacity
               key={tab}
               style={[styles.segmentBtn, activeTab === tab && styles.segmentBtnActive]}
@@ -338,23 +387,25 @@ export default function SearchScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected: activeTab === tab }}
             >
-              <Text style={[styles.segmentText, activeTab === tab && styles.segmentTextActive]}>{tab}</Text>
+              <Text style={[styles.segmentText, activeTab === tab && styles.segmentTextActive]}>
+                {t(`search.tab.${tab}`)}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
 
         {/* Location Filters - Compact Layout */}
         <View style={styles.sectionBox}>
-          <Text style={styles.sectionTitle}>KONUM FİLTRELERİ</Text>
+          <Text style={styles.sectionTitle}>{t('search.locationFilters')}</Text>
           <View style={styles.locationRow}>
             <TouchableOpacity 
               style={[styles.dropdownBtn, { flex: 1 }]} 
               onPress={() => setCityModalVisible(true)} 
-              accessibilityLabel="Şehir Seç" 
+              accessibilityLabel={t('search.selectCityA11y')} 
               accessibilityRole="button"
             >
               <View style={{ flex: 1 }}>
-                <Text style={styles.dropdownLabel}>Şehir</Text>
+                <Text style={styles.dropdownLabel}>{t('search.city')}</Text>
                 <Text style={styles.dropdownValue} numberOfLines={1}>{selectedCity}</Text>
               </View>
               <MaterialIcons name="expand-more" size={20} color={theme.primary} />
@@ -362,12 +413,12 @@ export default function SearchScreen() {
             <TouchableOpacity 
               style={[styles.dropdownBtn, { flex: 1 }]} 
               onPress={() => setDistrictModalVisible(true)} 
-              accessibilityLabel="İlçe Seç" 
+              accessibilityLabel={t('search.selectDistrictA11y')} 
               accessibilityRole="button"
             >
               <View style={{ flex: 1 }}>
-                <Text style={styles.dropdownLabel}>İlçe</Text>
-                <Text style={styles.dropdownValue} numberOfLines={1}>{selectedDistrict}</Text>
+                <Text style={styles.dropdownLabel}>{t('search.district')}</Text>
+                <Text style={styles.dropdownValue} numberOfLines={1}>{displayDistrict(selectedDistrict)}</Text>
               </View>
               <MaterialIcons name="expand-more" size={20} color={theme.primary} />
             </TouchableOpacity>
@@ -377,15 +428,17 @@ export default function SearchScreen() {
           <TouchableOpacity 
             style={styles.dropdownBtn} 
             onPress={() => setPitchModalVisible(true)} 
-            accessibilityLabel="Saha Seç" 
+            accessibilityLabel={t('search.selectPitchA11y')} 
             accessibilityRole="button"
           >
             <View style={{ flex: 1 }}>
-              <Text style={styles.dropdownLabel}>Saha / Tesis</Text>
-              <Text style={styles.dropdownValue} numberOfLines={1}>{selectedPitch}</Text>
+              <Text style={styles.dropdownLabel}>{t('search.pitchLabel')}</Text>
+              <Text style={styles.dropdownValue} numberOfLines={1}>
+                {selectedPitch === 'all' ? t('common.allPitches') : selectedPitch}
+              </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {selectedPitch !== 'Tüm Sahalar' && (
+              {selectedPitch !== 'all' && (
                 <TouchableOpacity 
                   onPress={(e) => {
                     e.stopPropagation();
@@ -413,30 +466,34 @@ export default function SearchScreen() {
           </View>
         ) : (
           <>
-            {/* Position filter for Maç & Oyuncu tabs (Çoklu Seçim) */}
-            {(activeTab === 'Maç' || activeTab === 'Oyuncu') && (
+            {/* Position filter for Match & Player tabs (Çoklu Seçim) */}
+            {(activeTab === 'match' || activeTab === 'player') && (
               <View style={styles.sectionBox}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                  <Text style={styles.sectionTitle}>POZİSYON İHTİYACI</Text>
+                  <Text style={styles.sectionTitle}>{t('search.positionNeed')}</Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.primary }}>
-                    Birden fazla seçilebilir
+                    {t('search.multiSelectHint')}
                   </Text>
                 </View>
                 <View style={styles.posGrid}>
-                  {['KL', 'DF', 'OS', 'FV'].map((p, i) => {
-                    const labels = ['Kaleci', 'Defans', 'Orta Saha', 'Forvet'];
-                    const active = selectedPositions.includes(p);
+                  {[
+                    { code: 'KL', shortKey: 'position.gkShort' as const, labelKey: 'position.gk' as const },
+                    { code: 'DF', shortKey: 'position.dfShort' as const, labelKey: 'position.df' as const },
+                    { code: 'OS', shortKey: 'position.mfShort' as const, labelKey: 'position.mf' as const },
+                    { code: 'FV', shortKey: 'position.fwShort' as const, labelKey: 'position.fw' as const },
+                  ].map((item) => {
+                    const active = selectedPositions.includes(item.code);
                     return (
                       <TouchableOpacity
-                        key={p}
+                        key={item.code}
                         style={posBtnStyle(active)}
-                        onPress={() => togglePosition(p)}
+                        onPress={() => togglePosition(item.code)}
                         activeOpacity={0.8}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
                       >
-                        <Text style={[styles.posIconText, active && styles.posIconTextActive]}>{p}</Text>
-                        <Text style={[styles.posLabelText, active && styles.posLabelTextActive]}>{labels[i]}</Text>
+                        <Text style={[styles.posIconText, active && styles.posIconTextActive]}>{t(item.shortKey)}</Text>
+                        <Text style={[styles.posLabelText, active && styles.posLabelTextActive]}>{t(item.labelKey)}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -445,11 +502,11 @@ export default function SearchScreen() {
             )}
 
             {/* Maç Formatı Filtresi (Sadece Maç Sekmesi) */}
-            {activeTab === 'Maç' && (
+            {activeTab === 'match' && (
               <View style={styles.sectionBox}>
-                <Text style={styles.sectionTitle}>MAÇ FORMATI</Text>
+                <Text style={styles.sectionTitle}>{t('search.matchFormat')}</Text>
                 <View style={styles.levelGrid}>
-                  {['Tümü', '6v6', '7v7', '8v8'].map((m) => {
+                  {['all', '6v6', '7v7', '8v8'].map((m) => {
                     const active = selectedMode === m;
                     return (
                       <TouchableOpacity
@@ -460,7 +517,9 @@ export default function SearchScreen() {
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
                       >
-                        <Text style={[styles.levelText, active && styles.levelTextActive]}>{m}</Text>
+                        <Text style={[styles.levelText, active && styles.levelTextActive]}>
+                          {m === 'all' ? t('common.all') : m}
+                        </Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -472,17 +531,24 @@ export default function SearchScreen() {
             <View style={styles.sectionBox}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
                 <Text style={styles.sectionTitle}>
-                  {activeTab === 'Maç' ? 'MAÇ ZAMANI' : activeTab === 'Oyuncu' ? 'OYUNCU İÇİN GÜN / ZAMAN' : 'MAÇ GÜNÜ / ZAMAN'}
+                  {activeTab === 'match'
+                    ? t('search.timeMatch')
+                    : activeTab === 'player'
+                      ? t('search.timePlayer')
+                      : t('search.timeOpponent')}
                 </Text>
                 {selectedTimeFrames.length > 0 && (
                   <TouchableOpacity onPress={() => setSelectedTimeFrames([])}>
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>Temizle</Text>
+                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>
+                      {t('search.clear')}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
               <View style={styles.levelGrid}>
-                {['Tümü', 'Bugün', 'Yarın'].map((tf) => {
-                  const active = tf === 'Tümü' ? selectedTimeFrames.length === 0 : selectedTimeFrames.includes(tf);
+                {(['all', 'today', 'tomorrow'] as const).map((tf) => {
+                  const active = tf === 'all' ? selectedTimeFrames.length === 0 : selectedTimeFrames.includes(tf);
+                  const tfLabel = tf === 'all' ? t('common.all') : tf === 'today' ? t('common.today') : t('common.tomorrow');
                   return (
                     <TouchableOpacity
                       key={tf}
@@ -492,20 +558,20 @@ export default function SearchScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                     >
-                      <Text style={[styles.levelText, active && styles.levelTextActive]}>{tf}</Text>
+                      <Text style={[styles.levelText, active && styles.levelTextActive]}>{tfLabel}</Text>
                     </TouchableOpacity>
                   );
                 })}
 
                 {/* 4. Buton: Tarih Seçici */}
                 {(() => {
-                  const customDates = selectedTimeFrames.filter(tf => tf !== 'Bugün' && tf !== 'Yarın');
+                  const customDates = selectedTimeFrames.filter(tf => tf !== 'today' && tf !== 'tomorrow');
                   const isCustomDate = customDates.length > 0;
                   const label = customDates.length === 1 
-                    ? customDates[0].toUpperCase() 
+                    ? toLocaleUpper(customDates[0] === 'weekend' ? t('common.thisWeekend') : formatMatchDateDisplay(customDates[0]))
                     : customDates.length > 1 
-                      ? `${customDates.length} TARİH` 
-                      : 'TARİH SEÇ';
+                      ? t('search.datesSelectedCount', { count: customDates.length }) 
+                      : t('search.selectDate');
                   return (
                     <TouchableOpacity
                       style={[
@@ -539,19 +605,19 @@ export default function SearchScreen() {
             </View>
 
             {/* 2. Rezervasyon Durumu Filtresi (Maç & Rakip) */}
-            {(activeTab === 'Maç' || activeTab === 'Rakip') && (
+            {(activeTab === 'match' || activeTab === 'opponent') && (
               <View style={styles.sectionBox}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <Text style={styles.sectionTitle}>REZERVASYON DURUMU</Text>
+                  <Text style={styles.sectionTitle}>{t('search.reservationStatus')}</Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.textMuted }}>
-                    {activeTab === 'Rakip' ? 'Sahası olan rakipleri bul' : 'Saha durumuna göre filtrele'}
+                    {activeTab === 'opponent' ? t('search.reservationSubOpponent') : t('search.reservationSubMatch')}
                   </Text>
                 </View>
                 <View style={styles.levelGrid}>
                   {[
-                    { key: 'all', label: 'TÜMÜ' },
-                    { key: 'reserved', label: 'SAHASI HAZIR' },
-                    { key: 'no_reservation', label: 'SAHA ARANIYOR' },
+                    { key: 'all', label: t('search.resAll') },
+                    { key: 'reserved', label: t('search.resReady') },
+                    { key: 'no_reservation', label: t('search.resNeeded') },
                   ].map((item) => {
                     const active = reservationStatus === item.key;
                     return (
@@ -593,18 +659,18 @@ export default function SearchScreen() {
             )}
 
             {/* 3. Oyuncu Durumu Filtresi (Oyuncu Sekmesi) */}
-            {activeTab === 'Oyuncu' && (
+            {activeTab === 'player' && (
               <View style={styles.sectionBox}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <Text style={styles.sectionTitle}>OYUNCU DURUMU</Text>
+                  <Text style={styles.sectionTitle}>{t('search.playerStatus')}</Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.textMuted }}>
-                    {playerStatus === 'looking' ? 'Bugün/yarın oynamak isteyenler' : 'Tüm oyuncular'}
+                    {playerStatus === 'looking' ? t('search.playerStatusLookingSub') : t('search.playerStatusAllSub')}
                   </Text>
                 </View>
                 <View style={styles.levelGrid}>
                   {[
-                    { key: 'looking', label: '🟢 MAÇ ARAYANLAR' },
-                    { key: 'all', label: 'TÜM OYUNCULAR' },
+                    { key: 'looking', label: t('search.playerStatusLooking') },
+                    { key: 'all', label: t('search.playerStatusAll') },
                   ].map((item) => {
                     const active = playerStatus === item.key;
                     return (
@@ -634,23 +700,23 @@ export default function SearchScreen() {
             )}
 
             {/* Level filter for Oyuncu tab (Tek Çubukta Çift Toplu Aralık Kaydırıcı) */}
-            {activeTab === 'Oyuncu' && (
+            {activeTab === 'player' && (
               <View style={styles.sectionBox}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>OYUNCU PUANI ARALIĞI</Text>
+                  <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>{t('search.ratingRangeTitle')}</Text>
                   <View style={styles.ratingBadge}>
                     <Text style={styles.ratingBadgeText}>
                       {minRating === 0 && maxRating === 10
-                        ? 'Tüm Puanlar (0.0 - 10.0)'
-                        : `${minRating.toFixed(1)} - ${maxRating.toFixed(1)} Puan`}
+                        ? t('search.allRatingsLabel')
+                        : t('search.ratingRangeLabel', { min: minRating.toFixed(1), max: maxRating.toFixed(1) })}
                     </Text>
                   </View>
                 </View>
 
-                {/* 1. Hızlı Puan Aralıkları (Kullanıcının talep ettiği 4-6, 5-9 ve diğer hızlı butonlar) */}
+                {/* 1. Hızlı Puan Aralıkları */}
                 <View style={[styles.levelGrid, { marginBottom: 12 }]}>
                   {[
-                    { key: 'all', label: 'TÜMÜ (0-10)', min: 0, max: 10 },
+                    { key: 'all', label: t('search.ratingPresetAll'), min: 0, max: 10 },
                     { key: '4-6', label: '4.0 - 6.0', min: 4.0, max: 6.0 },
                     { key: '5-9', label: '5.0 - 9.0', min: 5.0, max: 9.0 },
                     { key: '7-10', label: '7.0 - 10.0', min: 7.0, max: 10.0 },
@@ -693,33 +759,39 @@ export default function SearchScreen() {
               </View>
             )}
 
-            {/* Difficulty filter for Rakip tab (Çoklu Seçim - Opsiyonel / Tümü Destekli) */}
-            {activeTab === 'Rakip' && (
+            {/* Difficulty filter for Opponent tab (Çoklu Seçim - Opsiyonel / Tümü Destekli) */}
+            {activeTab === 'opponent' && (
               <View style={styles.sectionBox}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                  <Text style={styles.sectionTitle}>ZORLUK SEVİYESİ (OPSİYONEL)</Text>
+                  <Text style={styles.sectionTitle}>{t('search.difficultyTitle')}</Text>
                   <TouchableOpacity onPress={() => setSelectedDifficulties([])}>
                     <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>
-                      {selectedDifficulties.length === 0 ? 'Tümü Seçili' : 'Tümü (Temizle)'}
+                      {selectedDifficulties.length === 0 ? t('search.allSelected') : t('search.allClear')}
                     </Text>
                   </TouchableOpacity>
                 </View>
                 <View style={styles.levelGrid}>
-                  {['Tümü', 'Eğlence', 'Düşük', 'Orta', 'Yüksek'].map((d) => {
-                    const active = d === 'Tümü' ? selectedDifficulties.length === 0 : selectedDifficulties.includes(d);
+                  {[
+                    { value: 'all', label: t('common.all') },
+                    { value: 'Eğlence', label: t('level.fun') },
+                    { value: 'Düşük', label: t('search.difficultyLow') },
+                    { value: 'Orta', label: t('level.intermediate') },
+                    { value: 'Yüksek', label: t('search.difficultyHigh') },
+                  ].map((d) => {
+                    const active = d.value === 'all' ? selectedDifficulties.length === 0 : selectedDifficulties.includes(d.value);
                     return (
                       <TouchableOpacity
-                        key={d}
+                        key={d.value}
                         style={[
                           levelBtnStyle(active),
-                          d === 'Tümü' && { width: '100%' }
+                          d.value === 'all' && { width: '100%' }
                         ]}
-                        onPress={() => toggleDifficulty(d)}
+                        onPress={() => toggleDifficulty(d.value)}
                         activeOpacity={0.8}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
                       >
-                        <Text style={[styles.levelText, active && styles.levelTextActive]}>{d}</Text>
+                        <Text style={[styles.levelText, active && styles.levelTextActive]}>{d.label}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -732,8 +804,8 @@ export default function SearchScreen() {
         {/* Settings Toggle */}
         <View style={styles.toggleBox}>
           <View>
-            <Text style={styles.toggleTitle}>AYARLARI KAYDET</Text>
-            <Text style={styles.toggleSub}>Beni Hatırla</Text>
+            <Text style={styles.toggleTitle}>{t('search.saveSettings')}</Text>
+            <Text style={styles.toggleSub}>{t('search.rememberMe')}</Text>
           </View>
           <Switch 
             value={remember}
@@ -754,7 +826,7 @@ export default function SearchScreen() {
           onPress={() => setCityModalVisible(false)}
         >
           <TouchableOpacity activeOpacity={1} style={styles.modalContent}>
-            <Text style={styles.modalTitle}>ŞEHİR SEÇİN</Text>
+            <Text style={styles.modalTitle}>{t('search.selectCityModalTitle')}</Text>
             <ScrollView showsVerticalScrollIndicator={false}>
               {CITIES_LIST.map((city) => (
                 <TouchableOpacity 
@@ -762,9 +834,8 @@ export default function SearchScreen() {
                   style={styles.modalItem}
                   onPress={() => {
                     setSelectedCity(city);
-                    const defaultDist = (DISTRICTS_MAP[city] && DISTRICTS_MAP[city][0]) || 'Tüm İlçeler';
-                    setSelectedDistrict(defaultDist);
-                    setSelectedPitch('Tüm Sahalar');
+                    setSelectedDistrict('all');
+                    setSelectedPitch('all');
                     setCityModalVisible(false);
                   }}
                 >
@@ -776,7 +847,7 @@ export default function SearchScreen() {
               style={styles.modalCloseBtn}
               onPress={() => setCityModalVisible(false)}
             >
-              <Text style={styles.modalCloseText}>KAPAT</Text>
+              <Text style={styles.modalCloseText}>{t('search.closeBtn')}</Text>
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
@@ -790,7 +861,9 @@ export default function SearchScreen() {
           onPress={() => setDistrictModalVisible(false)}
         >
           <TouchableOpacity activeOpacity={1} style={styles.modalContent}>
-            <Text style={styles.modalTitle}>{selectedCity.toUpperCase()} - İLÇE SEÇİN</Text>
+            <Text style={styles.modalTitle}>
+              {t('search.selectDistrictModalTitle', { city: toLocaleUpper(selectedCity) })}
+            </Text>
             <ScrollView showsVerticalScrollIndicator={false}>
               {availableDistricts.map((dist) => (
                 <TouchableOpacity 
@@ -801,7 +874,9 @@ export default function SearchScreen() {
                     setDistrictModalVisible(false);
                   }}
                 >
-                  <Text style={[styles.modalItemText, selectedDistrict === dist && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>{dist}</Text>
+                  <Text style={[styles.modalItemText, selectedDistrict === dist && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
+                    {displayDistrict(dist)}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -809,7 +884,7 @@ export default function SearchScreen() {
               style={styles.modalCloseBtn}
               onPress={() => setDistrictModalVisible(false)}
             >
-              <Text style={styles.modalCloseText}>KAPAT</Text>
+              <Text style={styles.modalCloseText}>{t('search.closeBtn')}</Text>
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
@@ -823,17 +898,19 @@ export default function SearchScreen() {
           onPress={() => setPitchModalVisible(false)}
         >
           <TouchableOpacity activeOpacity={1} style={styles.modalContent}>
-            <Text style={styles.modalTitle}>{selectedCity.toUpperCase()} - SAHA SEÇİN</Text>
+            <Text style={styles.modalTitle}>
+              {t('search.selectPitchModalTitle', { city: toLocaleUpper(selectedCity) })}
+            </Text>
             <ScrollView showsVerticalScrollIndicator={false}>
               <TouchableOpacity 
                 style={styles.modalItem}
                 onPress={() => {
-                  setSelectedPitch('Tüm Sahalar');
+                  setSelectedPitch('all');
                   setPitchModalVisible(false);
                 }}
               >
-                <Text style={[styles.modalItemText, selectedPitch === 'Tüm Sahalar' && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                  🏟️ Tüm Sahalar (Filtresiz)
+                <Text style={[styles.modalItemText, selectedPitch === 'all' && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
+                  {t('search.allPitchesOption')}
                 </Text>
               </TouchableOpacity>
               {cityPitches.map((pitch) => (
@@ -861,7 +938,7 @@ export default function SearchScreen() {
               style={styles.modalCloseBtn}
               onPress={() => setPitchModalVisible(false)}
             >
-              <Text style={styles.modalCloseText}>KAPAT</Text>
+              <Text style={styles.modalCloseText}>{t('search.closeBtn')}</Text>
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
@@ -877,55 +954,55 @@ export default function SearchScreen() {
           <TouchableOpacity activeOpacity={1} style={[styles.modalContent, { maxHeight: 500, paddingBottom: 16 }]}>
             <View style={styles.modalHeaderRow}>
               <View>
-                <Text style={styles.modalTitle}>MAÇ TARİHİ SEÇİN (ÇOKLU SEÇİM)</Text>
+                <Text style={styles.modalTitle}>{t('search.selectDateModalTitle')}</Text>
                 <Text style={styles.modalSubtitle}>
-                  Birden fazla gün seçebilirsiniz
+                  {t('search.selectDateModalSub')}
                 </Text>
               </View>
               <TouchableOpacity 
                 onPress={() => setDateModalVisible(false)} 
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                accessibilityLabel="Kapat"
+                accessibilityLabel={t('common.close')}
               >
                 <MaterialIcons name="close" size={22} color={theme.textMuted} />
               </TouchableOpacity>
             </View>
 
-            {/* Quick Option: Bu Hafta Sonu */}
+            {/* Quick Option: Weekend */}
             <TouchableOpacity 
               style={[
                 styles.modalQuickOption,
-                selectedTimeFrames.includes('Bu Hafta Sonu') && { borderColor: theme.primary, backgroundColor: `${theme.primary}18` }
+                selectedTimeFrames.includes('weekend') && { borderColor: theme.primary, backgroundColor: `${theme.primary}18` }
               ]}
-              onPress={() => toggleTimeFrame('Bu Hafta Sonu')}
+              onPress={() => toggleTimeFrame('weekend')}
               activeOpacity={0.8}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={[styles.modalDateIconBox, selectedTimeFrames.includes('Bu Hafta Sonu') && { backgroundColor: `${theme.primary}33` }]}>
-                  <MaterialIcons name="weekend" size={18} color={selectedTimeFrames.includes('Bu Hafta Sonu') ? theme.primary : theme.textMuted} />
+                <View style={[styles.modalDateIconBox, selectedTimeFrames.includes('weekend') && { backgroundColor: `${theme.primary}33` }]}>
+                  <MaterialIcons name="weekend" size={18} color={selectedTimeFrames.includes('weekend') ? theme.primary : theme.textMuted} />
                 </View>
                 <View>
-                  <Text style={[styles.modalItemText, selectedTimeFrames.includes('Bu Hafta Sonu') && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                    Bu Hafta Sonu
+                  <Text style={[styles.modalItemText, selectedTimeFrames.includes('weekend') && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
+                    {t('common.thisWeekend')}
                   </Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 10, color: theme.textMuted }}>
-                    Cumartesi ve Pazar maçlarını filtreler
+                    {t('search.weekendFilterSub')}
                   </Text>
                 </View>
               </View>
-              {selectedTimeFrames.includes('Bu Hafta Sonu') && (
+              {selectedTimeFrames.includes('weekend') && (
                 <MaterialIcons name="check-box" size={22} color={theme.primary} />
               )}
             </TouchableOpacity>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 290, marginTop: 4 }}>
               {upcomingDateOptions.map((item) => {
-                const isSelected = selectedTimeFrames.includes(item.label);
+                const isSelected = selectedTimeFrames.includes(item.value);
                 return (
                   <TouchableOpacity 
-                    key={item.label}
+                    key={item.value}
                     style={[styles.modalDateItem, isSelected && { borderColor: theme.primary, backgroundColor: `${theme.primary}12` }]}
-                    onPress={() => toggleTimeFrame(item.label)}
+                    onPress={() => toggleTimeFrame(item.value)}
                     activeOpacity={0.7}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -968,7 +1045,9 @@ export default function SearchScreen() {
                 styles.modalCloseText, 
                 selectedTimeFrames.length > 0 && { color: theme.background, fontFamily: Fonts.headlineBold }
               ]}>
-                {selectedTimeFrames.length > 0 ? `UYGULA (${selectedTimeFrames.length} GÜN SEÇİLDİ)` : 'KAPAT'}
+                {selectedTimeFrames.length > 0
+                  ? t('search.applyDates', { count: selectedTimeFrames.length })
+                  : t('search.closeBtn')}
               </Text>
             </TouchableOpacity>
           </TouchableOpacity>
@@ -983,7 +1062,7 @@ export default function SearchScreen() {
           onPress={handleStartSearch}
           activeOpacity={0.9}
         >
-          <Text style={styles.actionBtnText}>ARAMAYI BAŞLAT</Text>
+          <Text style={styles.actionBtnText}>{t('search.startSearch')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

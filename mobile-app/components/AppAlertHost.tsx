@@ -4,6 +4,7 @@ import { AppModal } from '@/components/AppModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts, ThemeColors } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
 import { appAlert, AppAlertRequest } from '@/services/appAlert';
 
 type AlertButtonLike = {
@@ -14,6 +15,7 @@ type AlertButtonLike = {
 
 export const AppAlertHost: React.FC = () => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const [request, setRequest] = useState<AppAlertRequest | null>(null);
 
@@ -48,7 +50,7 @@ export const AppAlertHost: React.FC = () => {
   const buttons: AlertButtonLike[] =
     Array.isArray(request.buttons) && request.buttons.length > 0
       ? request.buttons
-      : [{ text: 'Tamam', style: 'default' }];
+      : [{ text: t('common.ok'), style: 'default' }];
 
   const isMultiOptionSheet = buttons.length >= 3;
   const hasDestructive = buttons.some((b) => b.style === 'destructive');
@@ -68,7 +70,7 @@ export const AppAlertHost: React.FC = () => {
           activeOpacity={1}
           onPress={handleDismissOrCancel}
           accessibilityRole="button"
-          accessibilityLabel="Kapat"
+          accessibilityLabel={t('common.close')}
         />
 
         <View style={styles.card}>

@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { appAlert } from '@/services/appAlert';
+import { t } from '@/i18n';
 
 const MAX_BASE64_LENGTH = 400000;
 
@@ -22,7 +23,7 @@ function resizeImageOnWeb(uri: string, maxDim = 240, quality = 0.6): Promise<str
         let height = img.height;
 
         if (!width || !height) {
-          appAlert.alert('Hata', 'Seçilen görsel okunamadı.');
+          appAlert.alert(t('common.error'), t('imagePicker.readError'));
           return resolve(null);
         }
 
@@ -43,32 +44,32 @@ function resizeImageOnWeb(uri: string, maxDim = 240, quality = 0.6): Promise<str
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          appAlert.alert('Hata', 'Görsel işlenemedi.');
+          appAlert.alert(t('common.error'), t('imagePicker.processError'));
           return resolve(null);
         }
         ctx.drawImage(img, 0, 0, width, height);
         let dataUrl = canvas.toDataURL('image/jpeg', quality);
         if (!dataUrl || dataUrl === 'data:,' || !dataUrl.startsWith('data:image/')) {
-          appAlert.alert('Hata', 'Görsel dönüştürülemedi.');
+          appAlert.alert(t('common.error'), t('imagePicker.convertError'));
           return resolve(null);
         }
         if (dataUrl.length > MAX_BASE64_LENGTH) {
           dataUrl = canvas.toDataURL('image/jpeg', 0.4);
         }
         if (dataUrl.length > MAX_BASE64_LENGTH) {
-          appAlert.alert('Görsel Çok Büyük', 'Lütfen daha küçük boyutlu bir fotoğraf seçin.');
+          appAlert.alert(t('imagePicker.tooLargeTitle'), t('imagePicker.tooLargeMsg'));
           return resolve(null);
         }
         resolve(dataUrl);
       } catch (err) {
         console.warn('Web canvas resize failed:', err);
-        appAlert.alert('Hata', 'Görsel işlenirken bir hata oluştu.');
+        appAlert.alert(t('common.error'), t('imagePicker.processingFailed'));
         resolve(null);
       }
     };
     img.onerror = (err) => {
       console.warn('Web image load failed for resize:', err);
-      appAlert.alert('Hata', 'Görsel yüklenemedi.');
+      appAlert.alert(t('common.error'), t('imagePicker.loadFailed'));
       resolve(null);
     };
     img.src = uri;
@@ -81,7 +82,7 @@ export function useImagePicker() {
       if (Platform.OS !== 'web') {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
-          appAlert.alert('İzin Gerekli', 'Galerinize erişmek için izin vermelisiniz.');
+          appAlert.alert(t('imagePicker.permissionTitle'), t('imagePicker.galleryPermissionMsg'));
           return null;
         }
       }
@@ -106,19 +107,19 @@ export function useImagePicker() {
         // Native ortam: Firestore 1MB doc sınırı koruması ve yerel file:// sızıntı engeli
         if (asset.base64) {
           if (asset.base64.length > MAX_BASE64_LENGTH) {
-            appAlert.alert('Görsel Çok Büyük', 'Lütfen daha küçük boyutlu bir fotoğraf seçin veya kırpın.');
+            appAlert.alert(t('imagePicker.tooLargeTitle'), t('imagePicker.tooLargeCropMsg'));
             return null;
           }
           return `data:image/jpeg;base64,${asset.base64}`;
         }
 
-        appAlert.alert('Hata', 'Görsel verisi okunamadı. Lütfen başka bir fotoğraf seçin.');
+        appAlert.alert(t('common.error'), t('imagePicker.dataReadError'));
         return null;
       }
       return null;
     } catch (e) {
       console.log('Image picker error:', e);
-      appAlert.alert('Hata', 'Görsel seçilirken bir hata oluştu.');
+      appAlert.alert(t('common.error'), t('imagePicker.pickError'));
       return null;
     }
   };
@@ -131,7 +132,7 @@ export function useImagePicker() {
 
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        appAlert.alert('İzin Gerekli', 'Kamerayı kullanabilmek için izin vermelisiniz.');
+        appAlert.alert(t('imagePicker.permissionTitle'), t('imagePicker.cameraPermissionMsg'));
         return null;
       }
 
@@ -146,18 +147,18 @@ export function useImagePicker() {
         const asset = result.assets[0];
         if (asset.base64) {
           if (asset.base64.length > MAX_BASE64_LENGTH) {
-            appAlert.alert('Görsel Çok Büyük', 'Lütfen daha küçük boyutlu bir fotoğraf seçin veya kırpın.');
+            appAlert.alert(t('imagePicker.tooLargeTitle'), t('imagePicker.tooLargeCropMsg'));
             return null;
           }
           return `data:image/jpeg;base64,${asset.base64}`;
         }
-        appAlert.alert('Hata', 'Fotoğraf verisi okunamadı. Lütfen tekrar deneyin.');
+        appAlert.alert(t('common.error'), t('imagePicker.photoDataReadError'));
         return null;
       }
       return null;
     } catch (e) {
       console.log('Camera error:', e);
-      appAlert.alert('Hata', 'Fotoğraf çekilirken bir hata oluştu.');
+      appAlert.alert(t('common.error'), t('imagePicker.cameraError'));
       return null;
     }
   };
@@ -169,25 +170,25 @@ export function useImagePicker() {
 
     return new Promise((resolve) => {
       appAlert.alert(
-        'Profil Fotoğrafı Seç',
-        'Fotoğraf yüklemek için yöntem seçin:',
+        t('imagePicker.selectTitle'),
+        t('imagePicker.selectMethod'),
         [
           {
-            text: 'Galeriden Seç',
+            text: t('imagePicker.fromGallery'),
             onPress: async () => {
               const uri = await pickImage();
               resolve(uri);
             },
           },
           {
-            text: 'Kamera İle Çek',
+            text: t('imagePicker.takePhoto'),
             onPress: async () => {
               const uri = await takePhoto();
               resolve(uri);
             },
           },
           {
-            text: 'İptal',
+            text: t('common.cancel'),
             style: 'cancel',
             onPress: () => resolve(null),
           },

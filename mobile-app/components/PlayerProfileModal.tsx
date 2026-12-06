@@ -8,6 +8,8 @@ import { AppModal } from '@/components/AppModal';
 import { useRouter } from 'expo-router';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { translatePosition } from '@/i18n';
 
 export interface PlayerProfileData {
   uid?: string;
@@ -45,6 +47,7 @@ interface PlayerProfileModalProps {
 export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileModalProps) {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const router = useRouter();
   const styles = useStyles(theme);
 
@@ -102,9 +105,18 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
   const reliability = stats.reliabilityScore ?? 100;
   const rating = typeof data.rating === 'number' ? data.rating.toFixed(1) : (data.rating || '5.0');
 
+  const formatFoot = (foot?: string) => {
+    if (!foot) return '';
+    const low = foot.trim().toLocaleLowerCase('tr-TR');
+    if (low === 'sağ' || low === 'sag' || low === 'right') return t('playerProfile.footRight');
+    if (low === 'sol' || low === 'left') return t('playerProfile.footLeft');
+    if (low === 'ikisi' || low === 'her ikisi' || low === 'both') return t('playerProfile.footBoth');
+    return t('playerProfile.footGeneric', { foot });
+  };
+
   const handleSendMessage = () => {
     if (!targetUid) {
-      appAlert.alert('Bilgi', 'Kullanıcı kimliği bulunamadı.');
+      appAlert.alert(t('common.info'), t('playerProfile.missingIdMsg'));
       return;
     }
     onClose();
@@ -120,7 +132,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
 
   const handleInviteToClub = async () => {
     if (!user?.clubId) {
-      appAlert.alert('Kulüp Bulunamadı', 'Bir oyuncuyu davet etmek için bir kulübünüz olmalıdır.');
+      appAlert.alert(t('playerProfile.noClubTitle'), t('playerProfile.noClubRequiredMsg'));
       return;
     }
     if (!targetUid) return;
@@ -130,20 +142,20 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
       // Kendi kulübünün kaptanı olup olmadığını kontrol et
       const myClub = await dbService.getClubById(user.clubId);
       if (!myClub) {
-        appAlert.alert('Kulüp Bulunamadı', 'Kulüp bilgilerine ulaşılamadı.');
+        appAlert.alert(t('playerProfile.noClubTitle'), t('playerProfile.clubLoadErrorMsg'));
         return;
       }
 
       const myUid = user.uid;
       if (myClub.captainId && myClub.captainId !== myUid) {
-        appAlert.alert('Yetki Yok', 'Kulübe oyuncu davet etme yetkisi yalnızca kulüp kaptanına aittir.');
+        appAlert.alert(t('playerProfile.noPermissionTitle'), t('playerProfile.noPermissionMsg'));
         return;
       }
 
       await dbService.sendClubInvite(user.clubId, targetUid);
-      appAlert.alert('✅ Davet Gönderildi', `${data.name} kulübünüze davet edildi.`);
+      appAlert.alert(t('playerProfile.inviteSentTitle'), t('playerProfile.inviteSentMsg', { name: data.name }));
     } catch {
-      appAlert.alert('Hata', 'Davet gönderilemedi.');
+      appAlert.alert(t('common.error'), t('playerProfile.inviteErrorMsg'));
     } finally {
       setInviting(false);
     }
@@ -154,7 +166,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
       <View style={styles.overlay}>
         <View style={styles.modalContent}>
           {/* Close Button */}
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity style={styles.closeBtn} onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('common.close')}>
             <MaterialIcons name="close" size={20} color={theme.textMuted} />
           </TouchableOpacity>
 
@@ -183,7 +195,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
               <View style={styles.tagsRow}>
                 <View style={styles.tagItem}>
                   <MaterialIcons name="sports-soccer" size={13} color={theme.primary} />
-                  <Text style={styles.tagText}>{data.position || 'Oyuncu'}</Text>
+                  <Text style={styles.tagText}>{translatePosition(data.position) || t('common.player')}</Text>
                 </View>
                 {Boolean(data.city) && (
                   <View style={styles.tagItem}>
@@ -194,7 +206,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
                 {Boolean(data.foot) && (
                   <View style={styles.tagItem}>
                     <MaterialIcons name="accessibility" size={13} color={theme.textMuted} />
-                    <Text style={styles.tagText}>{data.foot} Ayak</Text>
+                    <Text style={styles.tagText}>{formatFoot(data.foot)}</Text>
                   </View>
                 )}
               </View>
@@ -203,7 +215,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
                 <View style={styles.matchSeekingCard}>
                   <View style={styles.seekingDot} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.seekingTitle}>🟢 MAÇ ARIYOR</Text>
+                    <Text style={styles.seekingTitle}>{t('playerProfile.seekingBadge')}</Text>
                     {Boolean(data.availableNote) && (
                       <Text style={styles.seekingNote}>&ldquo;{data.availableNote}&rdquo;</Text>
                     )}
@@ -217,10 +229,10 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
               <View style={styles.reliabilityHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <MaterialIcons name="verified-user" size={16} color={reliability >= 90 ? '#22c55e' : '#f59e0b'} />
-                  <Text style={styles.reliabilityTitle}>Güvenilirlik Puanı</Text>
+                  <Text style={styles.reliabilityTitle}>{t('playerProfile.reliabilityTitle')}</Text>
                 </View>
                 <Text style={[styles.reliabilityValue, { color: reliability >= 90 ? '#22c55e' : '#f59e0b' }]}>
-                  %{reliability}
+                  {t('playerProfile.reliabilityPercent', { value: reliability })}
                 </Text>
               </View>
               <View style={styles.progressTrack}>
@@ -237,23 +249,23 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
             </View>
 
             {/* Stats Grid */}
-            <Text style={styles.statsSectionTitle}>OYUNCU İSTATİSTİKLERİ</Text>
+            <Text style={styles.statsSectionTitle}>{t('playerProfile.statsTitle')}</Text>
             <View style={styles.statsGrid}>
               <View style={styles.statBox}>
                 <Text style={styles.statVal}>{totalMatches}</Text>
-                <Text style={styles.statLabel}>Maç</Text>
+                <Text style={styles.statLabel}>{t('playerProfile.statMatches')}</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={[styles.statVal, { color: theme.primary }]}>{goals}</Text>
-                <Text style={styles.statLabel}>Gol</Text>
+                <Text style={styles.statLabel}>{t('playerProfile.statGoals')}</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={[styles.statVal, { color: theme.secondary }]}>{assists}</Text>
-                <Text style={styles.statLabel}>Asist</Text>
+                <Text style={styles.statLabel}>{t('playerProfile.statAssists')}</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={[styles.statVal, { color: '#f59e0b' }]}>{mvp}</Text>
-                <Text style={styles.statLabel}>MVP</Text>
+                <Text style={styles.statLabel}>{t('playerProfile.statMvp')}</Text>
               </View>
             </View>
 
@@ -266,7 +278,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
                   activeOpacity={0.85}
                 >
                   <MaterialIcons name="chat" size={18} color={theme.onPrimary} />
-                  <Text style={styles.directMessageBtnText}>MESAJ GÖNDER</Text>
+                  <Text style={styles.directMessageBtnText}>{t('playerProfile.sendMessageBtn')}</Text>
                 </TouchableOpacity>
 
                 {Boolean(user?.clubId) && (
@@ -278,7 +290,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
                   >
                     <MaterialIcons name="shield" size={18} color={theme.primary} />
                     <Text style={styles.clubInviteBtnText}>
-                      {inviting ? 'DAVET GÖNDERİLİYOR...' : 'KULÜBÜNE DAVET ET'}
+                      {inviting ? t('playerProfile.invitingBtn') : t('playerProfile.inviteClubBtn')}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -288,7 +300,7 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
             {isSelf && (
               <View style={styles.selfNotice}>
                 <MaterialIcons name="info" size={16} color={theme.textMuted} />
-                <Text style={styles.selfNoticeText}>Bu sizin profil kartınızdır.</Text>
+                <Text style={styles.selfNoticeText}>{t('playerProfile.selfNotice')}</Text>
               </View>
             )}
           </ScrollView>

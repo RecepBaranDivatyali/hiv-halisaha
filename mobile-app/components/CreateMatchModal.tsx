@@ -15,6 +15,8 @@ import { PitchDetailModal } from './PitchDetailModal';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '@/services/firebaseConfig';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatLocaleNumber, translateSurface } from '@/i18n';
 
 export interface NewMatchData {
   id: string;
@@ -67,12 +69,13 @@ const formatTimeSlot = (h: number, m: number): string => {
   return `${pad(startH)}:${pad(startM)} - ${pad(endH)}:${pad(endM)}`;
 };
 
-const formatDateTR = (date: Date): string => {
-  const days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-  const months = [
-    'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-  ];
+const formatDateLocalized = (date: Date, lang: 'en' | 'tr'): string => {
+  const days = lang === 'tr'
+    ? ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi']
+    : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const months = lang === 'tr'
+    ? ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+    : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 };
 
@@ -90,6 +93,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t, language } = useTranslation();
   const styles = useStyles(theme);
   const { addMatch } = useMatches();
 
@@ -131,12 +135,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             return;
           }
           const base = map.get(p.id);
-          const resolvedName = p.name || base?.name || 'Halısaha';
+          const resolvedName = p.name || base?.name || t('createMatch.defaultPitchName');
           const subFields = Array.isArray(p.subFields) && p.subFields.length > 0
             ? p.subFields
             : (Array.isArray(base?.subFields) && base!.subFields.length > 0
                 ? base!.subFields
-                : [{ id: `${p.id}-1`, name: `${resolvedName} Sahası`, surface: 'Suni Çim' }]);
+                : [{ id: `${p.id}-1`, name: t('createMatch.defaultSubFieldFallback', { name: resolvedName }), surface: 'Suni Çim' }]);
           const rawFee = Number(p.hourlyFee ?? p.price ?? p.hourlyRateNormal ?? p.fee ?? base?.hourlyFee ?? 2000);
           const hourlyFee = Number.isFinite(rawFee) && rawFee > 0 ? rawFee : (base?.hourlyFee ?? 2000);
 
@@ -144,7 +148,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             ...(base || {}),
             id: p.id,
             city: p.city || base?.city || 'İstanbul',
-            district: p.district || base?.district || 'Merkez',
+            district: p.district || base?.district || t('common.defaultDistrict'),
             name: resolvedName,
             rating: typeof p.rating === 'number' ? p.rating : (base?.rating ?? 5.0),
             isPopular: p.isPopular !== undefined ? Boolean(p.isPopular) : Boolean(base?.isPopular),
@@ -349,7 +353,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     if (tight.includes(selectedMode)) {
       return {
         level: 'yellow' as const,
-        text: `⚠️ Dikkat: Bu saha ${selectedMode} için dar olabilir. Oyun biraz sıkışık geçebilir. (İdeal format: ${optimal.join(', ')})`
+        text: t('createMatch.tightFormatWarning', { mode: selectedMode, optimal: optimal.join(', ') })
       };
     }
 
@@ -360,12 +364,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     if (selCount > maxSupported) {
       return {
         level: 'red' as const,
-        text: `🚫 Kritik Uyarı: Bu saha ${selectedMode} formatı için kesinlikle uygun değildir! Saha boyutları bu oyuncu sayısını kaldıramaz. (Maksimum oynanabilen: ${allSupported.join(', ')})`
+        text: t('createMatch.criticalFormatWarning', { mode: selectedMode, supported: allSupported.join(', ') })
       };
     }
 
     return null;
-  }, [isPitchFlexible, selectedPitch, selectedMode]);
+  }, [isPitchFlexible, selectedPitch, selectedMode, t]);
 
   // ── Ücret ──────────────────────────────────────────────
   const [totalFeeInput, setTotalFeeInput] = useState(
@@ -434,10 +438,10 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     return d.getDate() === t.getDate() && d.getMonth() === t.getMonth() && d.getFullYear() === t.getFullYear();
   };
 
-  const dateLabelShort = isToday(selectedDate) ? 'Bugün' : isTomorrow(selectedDate) ? 'Yarın' : null;
+  const dateLabelShort = isToday(selectedDate) ? t('common.today') : isTomorrow(selectedDate) ? t('common.tomorrow') : null;
   const dateDisplayText = dateLabelShort
-    ? `${dateLabelShort} — ${formatDateTR(selectedDate)}`
-    : formatDateTR(selectedDate);
+    ? `${dateLabelShort} — ${formatDateLocalized(selectedDate, language)}`
+    : formatDateLocalized(selectedDate, language);
 
   const handleCreate = async () => {
     if (isSubmitting) return;
@@ -447,19 +451,19 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     const selectedDayStart = new Date(selectedDate);
     selectedDayStart.setHours(0, 0, 0, 0);
     if (selectedDayStart.getTime() < startOfToday.getTime()) {
-      appAlert.alert('Geçersiz Tarih', 'Geçmiş bir tarih için maç ilanı oluşturamazsınız. Lütfen bugün veya ileri bir tarih seçiniz.');
+      appAlert.alert(t('createMatch.invalidDateTitle'), t('createMatch.invalidDateMsg'));
       return;
     }
 
     if (!Number.isFinite(totalFeeNum) || totalFeeNum <= 0) {
-      appAlert.alert('Geçersiz Ücret', 'Lütfen geçerli bir toplam halısaha ücreti giriniz.');
+      appAlert.alert(t('createMatch.invalidFeeTitle'), t('createMatch.invalidFeeMsg'));
       return;
     }
 
     const cleanIban = organizerIban.replace(/\s+/g, '').toUpperCase();
     if (showIbanInput) {
       if (!/^TR\d{24}$/.test(cleanIban)) {
-        appAlert.alert('Geçersiz IBAN', 'Lütfen TR ile başlayan 26 haneli geçerli bir IBAN numarası giriniz (veya IBAN seçeneğini kapatınız).');
+        appAlert.alert(t('createMatch.invalidIbanTitle'), t('createMatch.invalidIbanMsg'));
         return;
       }
     }
@@ -472,28 +476,29 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
         const slotDate = new Date();
         slotDate.setHours(startHour, startMin, 0, 0);
         if (slotDate.getTime() < Date.now()) {
-          appAlert.alert('Geçersiz Saat', 'Seçtiğiniz maç saati geçmişte kalmıştır. Lütfen ileri bir saat dilimi seçiniz.');
+          appAlert.alert(t('createMatch.invalidTimeTitle'), t('createMatch.invalidTimeMsg'));
           return;
         }
       }
     }
 
     setIsSubmitting(true);
-    const dateStr = formatDateTR(selectedDate);
+    const dateStr = formatDateLocalized(selectedDate, language);
     const targetDistrict = isPitchFlexible 
-      ? (selectedPitch?.district || preferredDistrict || 'Merkez')
-      : (selectedPitch?.district || 'Merkez');
+      ? (selectedPitch?.district || preferredDistrict || t('common.defaultDistrict'))
+      : (selectedPitch?.district || t('common.defaultDistrict'));
 
     let fullArenaName = '';
     if (isPitchFlexible) {
       fullArenaName = selectedPitch?.name 
-        ? `${selectedPitch.name} (Saha Aranıyor)`
-        : `Saha Aranıyor (${targetDistrict})`;
+        ? `${selectedPitch.name} (${t('createMatch.seekingPitch')})`
+        : `${t('createMatch.seekingPitch')} (${targetDistrict})`;
     } else {
-      fullArenaName = `${selectedPitch?.name || 'Halı Saha'} — ${selectedSubField || 'Tek Saha'}`;
+      const displaySubName = selectedSubField === 'Tek Saha' ? t('createMatch.singlePitch') : (selectedSubField || t('createMatch.singlePitch'));
+      fullArenaName = `${selectedPitch?.name || t('createMatch.defaultArenaName')} — ${displaySubName}`;
     }
 
-    const timeSlotStr = isTimeFlexible ? 'Saat Esnek' : selectedTimeSlot;
+    const timeSlotStr = isTimeFlexible ? t('createMatch.timeFlexible') : selectedTimeSlot;
     const fullDateTime = `${dateStr}, ${timeSlotStr}`;
 
     const resolvedCity = isPitchFlexible ? selectedCity : (selectedPitch?.city || selectedCity);
@@ -503,7 +508,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
       city: resolvedCity,
       district: targetDistrict,
       arena: fullArenaName,
-      pitchSubCode: isPitchFlexible ? 'Esnek' : selectedSubField,
+      pitchSubCode: isPitchFlexible ? t('createMatch.flexibleShort') : selectedSubField,
       dateStr,
       timeSlot: timeSlotStr,
       dateTime: fullDateTime,
@@ -527,7 +532,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     try {
       const created = await addMatch(newMatch as any, user);
       if (!created || !created.id) {
-        throw new Error('Maç oluşturulamadı.');
+        throw new Error(t('createMatch.createErrorFallback'));
       }
       onClose();
       if (onSuccess) {
@@ -536,9 +541,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     } catch (err) {
       console.error('Maç oluşturma hatası:', err);
       appAlert.alert(
-        'Maç Oluşturulamadı ⚠️',
-        'Maç ilanı oluşturulurken bir sorun meydana geldi. Lütfen bilgilerinizi kontrol edip tekrar deneyin.',
-        [{ text: 'Tamam' }]
+        t('createMatch.createFailedTitle'),
+        t('createMatch.createFailedMsg'),
+        [{ text: t('common.ok') }]
       );
     } finally {
       setIsSubmitting(false);
@@ -560,14 +565,14 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="sports-soccer" size={24} color={theme.primary} />
               <View>
-                <Text style={styles.headerTitle}>MAÇ İLANI OLUŞTUR</Text>
+                <Text style={styles.headerTitle}>{t('createMatch.headerTitle')}</Text>
                 <TouchableOpacity style={styles.cityMiniTag} onPress={() => setCitySelectorOpen(!citySelectorOpen)}>
                   <MaterialIcons name="location-on" size={12} color={theme.primary} />
-                  <Text style={styles.cityMiniTagText}>{selectedCity} (Şehir Değiştir)</Text>
+                  <Text style={styles.cityMiniTagText}>{t('createMatch.changeCity', { city: selectedCity })}</Text>
                 </TouchableOpacity>
               </View>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel={t('common.close')}>
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -575,7 +580,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
           {/* ── ŞEHİR SEÇİCİ ── */}
           {citySelectorOpen && (
             <View style={styles.cityBox}>
-              <Text style={styles.cityBoxTitle}>ŞEHİR SEÇİN</Text>
+              <Text style={styles.cityBoxTitle}>{t('createMatch.selectCityTitle')}</Text>
               <View style={styles.cityRow}>
                 {CITIES.map(c => (
                   <TouchableOpacity
@@ -595,7 +600,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             {/* ── 1. HALISAHA VE REZERVASYON SEÇİMİ ── */}
             <View style={styles.section}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                <Text style={styles.label}>HALISAHA TESİSİ</Text>
+                <Text style={styles.label}>{t('createMatch.pitchFacilityLabel')}</Text>
                 <View style={styles.pitchModeTabs}>
                   <TouchableOpacity
                     style={[styles.pitchModeTab, !isPitchFlexible && styles.pitchModeTabActive]}
@@ -603,7 +608,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                     activeOpacity={0.8}
                   >
                     <MaterialIcons name="stadium" size={13} color={!isPitchFlexible ? theme.onPrimary : theme.textMuted} />
-                    <Text style={[styles.pitchModeTabText, !isPitchFlexible && styles.pitchModeTabTextActive]}>Saha Belirli</Text>
+                    <Text style={[styles.pitchModeTabText, !isPitchFlexible && styles.pitchModeTabTextActive]}>{t('createMatch.pitchFixedTab')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.pitchModeTab, isPitchFlexible && styles.pitchModeTabActiveWarning]}
@@ -611,7 +616,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                     activeOpacity={0.8}
                   >
                     <MaterialIcons name="location-searching" size={13} color={isPitchFlexible ? '#ffffff' : theme.textMuted} />
-                    <Text style={[styles.pitchModeTabText, isPitchFlexible && { color: '#ffffff', fontFamily: Fonts.headlineBold }]}>Saha Aranıyor</Text>
+                    <Text style={[styles.pitchModeTabText, isPitchFlexible && { color: '#ffffff', fontFamily: Fonts.headlineBold }]}>{t('createMatch.pitchSeekingTab')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -628,11 +633,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                       <MaterialIcons name="stadium" size={22} color={theme.primary} />
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={styles.pitchSelectedName}>{selectedPitch?.name || 'Halısaha Seçin'}</Text>
+                          <Text style={styles.pitchSelectedName}>{selectedPitch?.name || t('createMatch.selectPitchPlaceholder')}</Text>
                           <MaterialIcons name="info-outline" size={14} color={theme.primary} />
                         </View>
                         <Text style={styles.pitchSelectedDistrict}>
-                          {selectedPitch?.district || selectedCity}  •  ★ {selectedPitch?.rating ?? 5.0}  •  <Text style={{ color: theme.primary, fontWeight: 'bold' }}>Detay & Bilgi</Text>
+                          {selectedPitch?.district || selectedCity}  •  ★ {selectedPitch?.rating ?? 5.0}  •  <Text style={{ color: theme.primary, fontWeight: 'bold' }}>{t('createMatch.detailsAndInfo')}</Text>
                         </Text>
                       </View>
                     </TouchableOpacity>
@@ -642,7 +647,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                       onPress={() => setPitchPickerOpen(true)}
                       activeOpacity={0.8}
                     >
-                      <Text style={styles.changeBadgeText}>Değiştir</Text>
+                      <Text style={styles.changeBadgeText}>{t('createMatch.changeBtn')}</Text>
                       <MaterialIcons name="keyboard-arrow-down" size={16} color={theme.primary} />
                     </TouchableOpacity>
                   </View>
@@ -650,7 +655,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                   {/* Alt Saha Seçimi */}
                   {(selectedPitch?.subFields?.length || 0) > 0 && (
                     <View>
-                      <Text style={styles.subLabel}>SAHA / PARÇA</Text>
+                      <Text style={styles.subLabel}>{t('createMatch.subFieldLabel')}</Text>
                       <View style={styles.subFieldRow}>
                         {(selectedPitch?.subFields || []).map(sub => (
                           <TouchableOpacity
@@ -660,10 +665,10 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                             activeOpacity={0.8}
                           >
                             <Text style={[styles.subFieldText, selectedSubField === sub.name && styles.subFieldTextActive]}>
-                              {sub.name}
+                              {sub.name === 'Tek Saha' ? t('createMatch.singlePitch') : sub.name}
                             </Text>
                             <Text style={[styles.subFieldSurface, selectedSubField === sub.name && { color: theme.primary }]}>
-                              {sub.surface}
+                              {translateSurface(sub.surface)}
                             </Text>
                           </TouchableOpacity>
                         ))}
@@ -673,7 +678,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
 
                   {/* Rezervasyon Durumu Seçici */}
                   <View style={{ marginTop: 8 }}>
-                    <Text style={styles.subLabel}>HALISAHA REZERVASYONU ALINDI MI?</Text>
+                    <Text style={styles.subLabel}>{t('createMatch.reservationQuestion')}</Text>
                     <View style={styles.resStatusRow}>
                       <TouchableOpacity
                         style={[styles.resStatusCard, hasReservation && styles.resStatusCardActiveSuccess]}
@@ -683,10 +688,10 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                         <View style={styles.resStatusCardTop}>
                           <MaterialIcons name="verified" size={18} color={hasReservation ? '#22c55e' : theme.textMuted} />
                           <Text style={[styles.resStatusCardTitle, hasReservation && { color: '#22c55e' }]}>
-                            Rezervasyon Var
+                            {t('createMatch.resConfirmedTitle')}
                           </Text>
                         </View>
-                        <Text style={styles.resStatusCardSub}>Saha tutuldu, maç kesin (Saha Hazır)</Text>
+                        <Text style={styles.resStatusCardSub}>{t('createMatch.resConfirmedSub')}</Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -697,10 +702,10 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                         <View style={styles.resStatusCardTop}>
                           <MaterialIcons name="hourglass-empty" size={18} color={!hasReservation ? '#f59e0b' : theme.textMuted} />
                           <Text style={[styles.resStatusCardTitle, !hasReservation && { color: '#f59e0b' }]}>
-                            Henüz Alınmadı
+                            {t('createMatch.resPendingTitle')}
                           </Text>
                         </View>
-                        <Text style={styles.resStatusCardSub}>Saha aranıyor / Rezerve rakip aranıyor</Text>
+                        <Text style={styles.resStatusCardSub}>{t('createMatch.resPendingSub')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -711,9 +716,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                   <View style={styles.flexiblePitchHeader}>
                     <MaterialIcons name="not-listed-location" size={24} color="#f59e0b" />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.flexiblePitchTitle}>Saha Henüz Belirlenmedi (Saha Aranıyor)</Text>
+                      <Text style={styles.flexiblePitchTitle}>{t('createMatch.flexiblePitchTitle')}</Text>
                       <Text style={styles.flexiblePitchDesc}>
-                        Maç ilanınızda &apos;Saha Aranıyor&apos; olarak gösterilir. Rezervasyonu hazır olan rakipler ve oyuncular size teklif gönderebilir.
+                        {t('createMatch.flexiblePitchDesc')}
                       </Text>
                     </View>
                   </View>
@@ -725,12 +730,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                   >
                     <MaterialIcons name="place" size={18} color={theme.primary} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.flexibleTargetPitchLabel}>Hedef Tesis / Bölge Tercihi:</Text>
+                      <Text style={styles.flexibleTargetPitchLabel}>{t('createMatch.targetAreaLabel')}</Text>
                       <Text style={styles.flexibleTargetPitchValue}>
                         {selectedPitch ? `${selectedPitch.name} (${selectedPitch.district})` : `${selectedCity} / ${preferredDistrict}`}
                       </Text>
                     </View>
-                    <Text style={styles.flexibleChangeText}>Değiştir</Text>
+                    <Text style={styles.flexibleChangeText}>{t('createMatch.changeBtn')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -738,19 +743,19 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
 
             {/* ── 2. TARİH SEÇİMİ ── */}
             <View style={styles.section}>
-              <Text style={styles.label}>MAÇ TARİHİ</Text>
+              <Text style={styles.label}>{t('createMatch.matchDateLabel')}</Text>
               <View style={styles.dateRow}>
                 <TouchableOpacity
                   style={[styles.dateQuickChip, isToday(selectedDate) && styles.dateQuickChipActive]}
                   onPress={() => setSelectedDate(new Date())}
                 >
-                  <Text style={[styles.dateQuickText, isToday(selectedDate) && styles.dateQuickTextActive]}>Bugün</Text>
+                  <Text style={[styles.dateQuickText, isToday(selectedDate) && styles.dateQuickTextActive]}>{t('common.today')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.dateQuickChip, isTomorrow(selectedDate) && styles.dateQuickChipActive]}
                   onPress={() => { const d = new Date(); d.setDate(d.getDate() + 1); setSelectedDate(d); }}
                 >
-                  <Text style={[styles.dateQuickText, isTomorrow(selectedDate) && styles.dateQuickTextActive]}>Yarın</Text>
+                  <Text style={[styles.dateQuickText, isTomorrow(selectedDate) && styles.dateQuickTextActive]}>{t('common.tomorrow')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.datePickerBtn, !isToday(selectedDate) && !isTomorrow(selectedDate) && styles.datePickerBtnActive]}
@@ -759,7 +764,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                 >
                   <MaterialIcons name="calendar-today" size={15} color={!isToday(selectedDate) && !isTomorrow(selectedDate) ? theme.onPrimary : theme.primary} />
                   <Text style={[styles.datePickerBtnText, !isToday(selectedDate) && !isTomorrow(selectedDate) && { color: theme.onPrimary }]}>
-                    Tarih Seç
+                    {t('createMatch.pickDateBtn')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -774,11 +779,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             {/* ── 3. SAAT SEÇİMİ ── */}
             <View style={styles.section}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={styles.label}>MAÇ SAATİ</Text>
+                <Text style={styles.label}>{t('createMatch.matchTimeLabel')}</Text>
                 {isTimeFlexible && (
                   <View style={styles.timeFlexibleBadge}>
                     <MaterialIcons name="schedule" size={12} color="#38bdf8" />
-                    <Text style={styles.timeFlexibleBadgeText}>Saat Esnek</Text>
+                    <Text style={styles.timeFlexibleBadgeText}>{t('createMatch.timeFlexible')}</Text>
                   </View>
                 )}
               </View>
@@ -800,20 +805,20 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                     style={[styles.timePopChip, isTimeFlexible && styles.timePopChipActiveFlexible]}
                     onPress={() => {
                       setIsTimeFlexible(true);
-                      setSelectedTimeSlot('Saat Esnek');
+                      setSelectedTimeSlot(t('createMatch.timeFlexible'));
                     }}
                     activeOpacity={0.8}
                   >
                     <MaterialIcons name="all-inclusive" size={14} color={isTimeFlexible ? '#0284c7' : theme.textMuted} />
                     <Text style={[styles.timePopText, isTimeFlexible && { color: '#0284c7', fontFamily: Fonts.headlineBold }]}>
-                      Saat Esnek
+                      {t('createMatch.timeFlexible')}
                     </Text>
                   </TouchableOpacity>
                 )}
 
                 <TouchableOpacity style={styles.timePickerBtn} onPress={() => setTimePickerOpen(true)}>
                   <MaterialIcons name="access-time" size={15} color={theme.primary} />
-                  <Text style={styles.timePickerBtnText}>Tümü</Text>
+                  <Text style={styles.timePickerBtnText}>{t('createMatch.allTimesBtn')}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -821,14 +826,14 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               {!isTimeFlexible && !popularSlots.includes(selectedTimeSlot) && (
                 <View style={styles.selectedTimeBox}>
                   <MaterialIcons name="schedule" size={16} color={theme.primary} />
-                  <Text style={styles.selectedTimeText}>Seçili: {selectedTimeSlot}</Text>
+                  <Text style={styles.selectedTimeText}>{t('createMatch.selectedTimePrefix', { time: selectedTimeSlot })}</Text>
                 </View>
               )}
             </View>
 
             {/* ── 4. MAÇ FORMATI ── */}
             <View style={styles.section}>
-              <Text style={styles.label}>MAÇ FORMATI</Text>
+              <Text style={styles.label}>{t('createMatch.matchFormatLabel')}</Text>
               <View style={styles.modeRow}>
                 {POPULAR_MODES.map(m => (
                   <TouchableOpacity
@@ -847,7 +852,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.modeChipText, showAllModes && styles.modeChipTextActive]}>
-                    {showAllModes ? 'Kapat ▲' : 'Diğer ▼'}
+                    {showAllModes ? t('createMatch.closeOtherModes') : t('createMatch.otherModes')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -884,7 +889,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
 
             {/* ── 4.5. ORGANİZASYON & KAPTANLIK MODELİ ── */}
             <View style={styles.section}>
-              <Text style={styles.label}>ORGANİZASYON VE KAPTANLIK MODELİ</Text>
+              <Text style={styles.label}>{t('createMatch.orgModelLabel')}</Text>
               <View style={styles.orgModelContainer}>
                 {/* 1. İki Takımlı Maç (Yaygın Model - ÜSTTE ve YEŞİL) */}
                 <TouchableOpacity
@@ -899,11 +904,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                       color={matchFormatType === 'two_captains' ? theme.primary : theme.textMuted} 
                     />
                     <Text style={[styles.orgModelTitle, matchFormatType === 'two_captains' && { color: theme.primary }]}>
-                      ⚔️ İki Takımlı Maç (Organizatör A vs Rakip B)
+                      {t('createMatch.twoCaptainsTitle')}
                     </Text>
                   </View>
                   <Text style={styles.orgModelDesc}>
-                    A Takımı kaptanı sizsiniz. B Takımı için bir rakip kaptan belirlenebilir veya davet edilebilir. B Takımı payını rakip kaptanla koordine edebilirsiniz.
+                    {t('createMatch.twoCaptainsDesc')}
                   </Text>
                 </TouchableOpacity>
 
@@ -920,11 +925,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                       color={matchFormatType === 'single_organizer' ? theme.primary : theme.textMuted} 
                     />
                     <Text style={[styles.orgModelTitle, matchFormatType === 'single_organizer' && { color: theme.primary }]}>
-                      👑 Tek Organizatör (Karma Kadro / {totalPlayersCount} Kişi)
+                      {t('createMatch.singleOrgTitle', { count: totalPlayersCount })}
                     </Text>
                   </View>
                   <Text style={styles.orgModelDesc}>
-                    Tüm oyuncuları ve her iki takımı tek başınıza koordine edersiniz. Karşı takımın ayrı bir kaptanı yoktur, tüm kasa doğrudan sizin sorumluluğunuzdadır.
+                    {t('createMatch.singleOrgDesc')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -932,14 +937,14 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
 
             {/* ── 5. TOPLAM ÜCRET ── */}
             <View style={styles.section}>
-              <Text style={styles.label}>TOPLAM SAHA ÜCRETİ (₺)</Text>
+              <Text style={styles.label}>{t('createMatch.totalFeeLabel')}</Text>
               <View style={styles.feeInputWrap}>
                 <Text style={styles.currencySymbol}>₺</Text>
                 <TextInput
                   style={styles.feeInput}
                   keyboardType="numeric"
                   value={totalFeeInput}
-                  onChangeText={(t) => setTotalFeeInput(t.replace(/[^0-9]/g, ''))}
+                  onChangeText={(txt) => setTotalFeeInput(txt.replace(/[^0-9]/g, ''))}
                   placeholder="0"
                   placeholderTextColor={theme.textMuted}
                 />
@@ -959,12 +964,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                   />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.gkFreeTitle, isGkFree && { color: theme.primary }]}>
-                      🧤 Kaleciler Ödemez (Ücretsiz Kaleci)
+                      {t('createMatch.gkFreeTitle')}
                     </Text>
                     <Text style={styles.gkFreeSub}>
                       {isGkFree
-                        ? '2 kaleci muaf • Tutar saha oyuncularına bölünür'
-                        : 'Tüm oyuncular ücreti eşit paylaşır'}
+                        ? t('createMatch.gkFreeOnSub')
+                        : t('createMatch.gkFreeOffSub')}
                     </Text>
                   </View>
                 </View>
@@ -977,10 +982,10 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               <View style={styles.perPlayerBadge}>
                 <MaterialIcons name="calculate" size={18} color={theme.primary} />
                 <Text style={styles.perPlayerText}>
-                  {totalFeeNum.toLocaleString('tr-TR')} ₺ ÷ {payingPlayersCount} oyuncu{' '}
-                  {isGkFree && <Text style={{ color: theme.primary, fontFamily: Fonts.headlineBold }}>(2 Kaleci Muaf) </Text>}= {' '}
+                  {t('createMatch.perPlayerCalcPrefix', { total: formatLocaleNumber(totalFeeNum), count: payingPlayersCount })}
+                  {isGkFree && <Text style={{ color: theme.primary, fontFamily: Fonts.headlineBold }}>{t('createMatch.gkExemptBadge')}</Text>}
                   <Text style={{ color: theme.primary, fontFamily: Fonts.headlineBold }}>
-                    {perPlayerFee} ₺ / kişi
+                    {t('createMatch.perPlayerRate', { fee: formatLocaleNumber(perPlayerFee) })}
                   </Text>
                 </Text>
               </View>
@@ -996,11 +1001,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                   <MaterialIcons name="account-balance" size={20} color={theme.primary} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.ibanSettingTitle}>KAPTAN IBAN TANIMLA (FAST)</Text>
+                    <Text style={styles.ibanSettingTitle}>{t('createMatch.ibanTitle')}</Text>
                     <Text style={styles.ibanSettingSub}>
                       {showIbanInput 
-                        ? 'Oyuncular maç odasında IBAN kopyalayıp FAST ile ücret atabilir.' 
-                        : 'Kapalı • Oyuncular sahada elden nakit öder.'}
+                        ? t('createMatch.ibanOnSub') 
+                        : t('createMatch.ibanOffSub')}
                     </Text>
                   </View>
                 </View>
@@ -1015,34 +1020,34 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               {showIbanInput && (
                 <View style={styles.ibanInputsWrap}>
                   <View style={styles.miniInputGroup}>
-                    <Text style={styles.miniInputLabel}>BANKA ADI</Text>
+                    <Text style={styles.miniInputLabel}>{t('createMatch.bankNameLabel')}</Text>
                     <TextInput
                       style={styles.miniTextInput}
                       value={organizerBankName}
                       onChangeText={setOrganizerBankName}
-                      placeholder="Örn: Ziraat Bankası, Garanti BBVA"
+                      placeholder={t('createMatch.bankNamePlaceholder')}
                       placeholderTextColor={theme.textMuted}
                     />
                   </View>
 
                   <View style={styles.miniInputGroup}>
-                    <Text style={styles.miniInputLabel}>HESAP SAHİBİ ADI SOYADI</Text>
+                    <Text style={styles.miniInputLabel}>{t('createMatch.ibanHolderLabel')}</Text>
                     <TextInput
                       style={styles.miniTextInput}
                       value={organizerIbanName}
                       onChangeText={setOrganizerIbanName}
-                      placeholder="Örn: Ahmet Yılmaz"
+                      placeholder={t('createMatch.ibanHolderPlaceholder')}
                       placeholderTextColor={theme.textMuted}
                     />
                   </View>
 
                   <View style={styles.miniInputGroup}>
-                    <Text style={styles.miniInputLabel}>IBAN NUMARASI</Text>
+                    <Text style={styles.miniInputLabel}>{t('createMatch.ibanNumberLabel')}</Text>
                     <TextInput
                       style={styles.miniTextInput}
                       value={organizerIban}
-                      onChangeText={(t) => setOrganizerIban(t.toUpperCase())}
-                      placeholder="TR00 0000 0000 0000 0000 0000 00"
+                      onChangeText={(txt) => setOrganizerIban(txt.toUpperCase())}
+                      placeholder={t('createMatch.ibanNumberPlaceholder')}
                       placeholderTextColor={theme.textMuted}
                       autoCapitalize="characters"
                     />
@@ -1056,12 +1061,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <MaterialIcons name="update" size={18} color={theme.primary} />
-                  <Text style={styles.subBoxTitle}>HAFTALIK DÜZENLİ ABONELİK</Text>
+                  <Text style={styles.subBoxTitle}>{t('createMatch.subscriptionTitle')}</Text>
                 </View>
                 <Text style={styles.subBoxSub}>
                   {isSubscription
-                    ? 'Her hafta aynı gün ve saatte otomatik yenilenir.'
-                    : 'Tek seferlik maç olarak yayınlanır.'}
+                    ? t('createMatch.subscriptionOnSub')
+                    : t('createMatch.subscriptionOffSub')}
                 </Text>
               </View>
               <Switch
@@ -1082,12 +1087,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               {isSubmitting ? (
                 <>
                   <ActivityIndicator size="small" color={theme.onPrimary} />
-                  <Text style={styles.createBtnText}>KAYDEDİLİYOR...</Text>
+                  <Text style={styles.createBtnText}>{t('createMatch.savingBtn')}</Text>
                 </>
               ) : (
                 <>
                   <MaterialIcons name="check-circle" size={22} color={theme.onPrimary} />
-                  <Text style={styles.createBtnText}>MAÇ İLANINI KAYDET</Text>
+                  <Text style={styles.createBtnText}>{t('createMatch.saveMatchBtn')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -1101,8 +1106,8 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
         <View style={styles.pickerOverlay}>
           <View style={styles.pickerSheet}>
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>HALISAHA SEÇİN</Text>
-              <TouchableOpacity style={styles.closeBtn} onPress={() => { setPitchPickerOpen(false); setPitchSearch(''); }}>
+              <Text style={styles.pickerTitle}>{t('createMatch.pitchPickerTitle')}</Text>
+              <TouchableOpacity style={styles.closeBtn} onPress={() => { setPitchPickerOpen(false); setPitchSearch(''); }} accessibilityLabel={t('common.close')}>
                 <MaterialIcons name="close" size={20} color={theme.text} />
               </TouchableOpacity>
             </View>
@@ -1112,7 +1117,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               <MaterialIcons name="search" size={20} color={theme.textMuted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Tesis veya semt ara..."
+                placeholder={t('createMatch.pitchSearchPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 value={pitchSearch}
                 onChangeText={setPitchSearch}
@@ -1133,7 +1138,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               ListEmptyComponent={
                 <View style={styles.emptyBox}>
                   <MaterialIcons name="search-off" size={36} color={theme.surfaceContainerHighest} />
-                  <Text style={styles.emptyText}>Sonuç bulunamadı</Text>
+                  <Text style={styles.emptyText}>{t('createMatch.noResults')}</Text>
                 </View>
               }
               renderItem={({ item }) => {
@@ -1151,11 +1156,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                       <View>
                         <Text style={[styles.pitchListName, isSelected && { color: theme.primary }]}>{item.name}</Text>
                         <Text style={styles.pitchListDistrict}>
-                          {item.district}  •  {(item.subFields?.length || 0)} saha  •  ★ {item.rating ?? 5.0}
+                          {item.district}  •  {(item.subFields?.length || 0)} {t('createMatch.pitchCountUnit')}  •  ★ {item.rating ?? 5.0}
                         </Text>
                         {item.isPopular && (
                           <View style={styles.popularBadge}>
-                            <Text style={styles.popularBadgeText}>⚡ Popüler</Text>
+                            <Text style={styles.popularBadgeText}>{t('createMatch.popularBadge')}</Text>
                           </View>
                         )}
                       </View>
@@ -1174,8 +1179,8 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
         <View style={styles.pickerOverlay}>
           <View style={styles.pickerSheet}>
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>SAAT SEÇİN</Text>
-              <TouchableOpacity style={styles.closeBtn} onPress={() => setTimePickerOpen(false)}>
+              <Text style={styles.pickerTitle}>{t('createMatch.timePickerTitle')}</Text>
+              <TouchableOpacity style={styles.closeBtn} onPress={() => setTimePickerOpen(false)} accessibilityLabel={t('common.close')}>
                 <MaterialIcons name="close" size={20} color={theme.text} />
               </TouchableOpacity>
             </View>
@@ -1189,9 +1194,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                 <MaterialIcons name="access-time" size={18} color={theme.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.offsetToggleLabel}>Ara Saatler (:15, :30, :45)</Text>
+                <Text style={styles.offsetToggleLabel}>{t('createMatch.offsetTimesLabel')}</Text>
                 <Text style={styles.offsetToggleSub}>
-                  {showOffsetTimes ? 'Aktif — Tüm saat dilimleri görünüyor' : 'Sadece tam saatler'}
+                  {showOffsetTimes ? t('createMatch.offsetTimesOnSub') : t('createMatch.offsetTimesOffSub')}
                 </Text>
               </View>
               <View style={[styles.offsetSwitch, showOffsetTimes && styles.offsetSwitchOn]}>
@@ -1232,9 +1237,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             <View style={styles.pickerHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <MaterialIcons name="calendar-today" size={20} color={theme.primary} />
-                <Text style={styles.pickerTitle}>TARİH SEÇİN</Text>
+                <Text style={styles.pickerTitle}>{t('createMatch.datePickerTitle')}</Text>
               </View>
-              <TouchableOpacity style={styles.closeBtn} onPress={() => setDatePickerOpen(false)}>
+              <TouchableOpacity style={styles.closeBtn} onPress={() => setDatePickerOpen(false)} accessibilityLabel={t('common.close')}>
                 <MaterialIcons name="close" size={20} color={theme.text} />
               </TouchableOpacity>
             </View>
@@ -1243,7 +1248,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             {Platform.OS === 'web' && (
               <View style={styles.webDateInputBox}>
                 <MaterialIcons name="event" size={18} color={theme.primary} />
-                <Text style={styles.webDateInputLabel}>Takvimden Seç:</Text>
+                <Text style={styles.webDateInputLabel}>{t('createMatch.webPickFromCalendar')}</Text>
                 <input
                   type="date"
                   style={{
@@ -1280,7 +1285,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                 const isSelected = item.toDateString() === selectedDate.toDateString();
                 const isItemToday = isToday(item);
                 const isItemTomorrow = isTomorrow(item);
-                const tag = isItemToday ? 'Bugün' : isItemTomorrow ? 'Yarın' : null;
+                const tag = isItemToday ? t('common.today') : isItemTomorrow ? t('common.tomorrow') : null;
 
                 return (
                   <TouchableOpacity
@@ -1301,7 +1306,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                       </View>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Text style={[styles.dateListName, isSelected && { color: theme.primary }]}>
-                          {formatDateTR(item)}
+                          {formatDateLocalized(item, language)}
                         </Text>
                         {tag && (
                           <View style={[styles.dateTagBadge, { backgroundColor: isSelected ? theme.primary : `${theme.primary}26` }]}>

@@ -1,0 +1,4 @@
+{
+  "NSCameraUsageDescription": "Profil fotoğrafı ve kulüp amblemi çekebilmeniz için kamera erişimi gereklidir.",
+  "NSPhotoLibraryUsageDescription": "Profil fotoğrafı ve kulüp amblemi seçebilmeniz için fotoğraf galerisi erişimi gereklidir."
+}

@@ -16,9 +16,12 @@ import { AppGuideModal } from '@/components/AppGuideModal';
 import { isMatchEnded, parseTargetTimestamp } from '@/services/dateUtils';
 import { appAlert } from '@/services/appAlert';
 import { auth } from '@/services/firebaseConfig';
+import { useTranslation } from '@/context/LanguageContext';
+import { translatePosition, translateLevel, formatMatchDateDisplay, toLocaleUpper, formatLocaleNumber } from '@/i18n';
 
 export default function ProfileScreen() {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
   const { matches, reloadMatches } = useMatches();
@@ -52,113 +55,113 @@ export default function ProfileScreen() {
   const BADGES: BadgeData[] = [
     {
       id: '1',
-      title: 'İlk Düdük',
-      subtitle: 'İlk Halısaha Maçı Tamamlandı',
+      title: t('badges.firstWhistle.title'),
+      subtitle: t('badges.firstWhistle.sub'),
       icon: 'sports-soccer',
       color: theme.primary,
       earned: matchesPlayed >= 1,
       progress: Math.min(100, Math.round((matchesPlayed / 1) * 100)),
-      reqCount: '1 Maç',
-      unlockedAt: matchesPlayed >= 1 ? 'Kazanıldı ⚽️' : undefined,
+      reqCount: t('badges.firstWhistle.req'),
+      unlockedAt: matchesPlayed >= 1 ? t('badges.firstWhistle.unlocked') : undefined,
     },
     {
       id: '2',
-      title: 'Halısaha Müdavimi',
-      subtitle: '5 Maç Barajı Aşıldı',
+      title: t('badges.regular.title'),
+      subtitle: t('badges.regular.sub'),
       icon: 'repeat',
       color: theme.secondary,
       earned: matchesPlayed >= 5,
       progress: Math.min(100, Math.round((matchesPlayed / 5) * 100)),
-      reqCount: '5 Maç',
-      unlockedAt: matchesPlayed >= 5 ? 'Kazanıldı 🌟' : undefined,
+      reqCount: t('badges.regular.req'),
+      unlockedAt: matchesPlayed >= 5 ? t('badges.regular.unlocked') : undefined,
     },
     {
       id: '3',
-      title: 'Kıdemli Krampon',
-      subtitle: '10 Maç Başarıyla Tamamlandı',
+      title: t('badges.veteran.title'),
+      subtitle: t('badges.veteran.sub'),
       icon: 'military-tech',
       color: '#38bdf8',
       earned: matchesPlayed >= 10,
       progress: Math.min(100, Math.round((matchesPlayed / 10) * 100)),
-      reqCount: '10 Maç',
-      unlockedAt: matchesPlayed >= 10 ? 'Kazanıldı 🥉' : undefined,
+      reqCount: t('badges.veteran.req'),
+      unlockedAt: matchesPlayed >= 10 ? t('badges.veteran.unlocked') : undefined,
     },
     {
       id: '4',
-      title: 'Demir Adam (20 Maç)',
-      subtitle: '20 Halısaha Maçı Tamamlandı',
+      title: t('badges.ironMan.title'),
+      subtitle: t('badges.ironMan.sub'),
       icon: 'shield',
       color: '#f59e0b',
       earned: matchesPlayed >= 20,
       progress: Math.min(100, Math.round((matchesPlayed / 20) * 100)),
-      reqCount: '20 Maç',
-      unlockedAt: matchesPlayed >= 20 ? 'Kazanıldı 🥈' : undefined,
+      reqCount: t('badges.ironMan.req'),
+      unlockedAt: matchesPlayed >= 20 ? t('badges.ironMan.unlocked') : undefined,
     },
     {
       id: '5',
-      title: 'Halısaha Efsanesi',
-      subtitle: '50 Maçlık Muhteşem Kariyer',
+      title: t('badges.legend.title'),
+      subtitle: t('badges.legend.sub'),
       icon: 'workspace-premium',
       color: '#ec4899',
       earned: matchesPlayed >= 50,
       progress: Math.min(100, Math.round((matchesPlayed / 50) * 100)),
-      reqCount: '50 Maç',
-      unlockedAt: matchesPlayed >= 50 ? 'Kazanıldı 👑' : undefined,
+      reqCount: t('badges.legend.req'),
+      unlockedAt: matchesPlayed >= 50 ? t('badges.legend.unlocked') : undefined,
     },
     {
       id: '6',
-      title: 'MVP Koleksiyoncusu',
-      subtitle: '5 Kez Maçın Adamı Seçildi',
+      title: t('badges.mvpCollector.title'),
+      subtitle: t('badges.mvpCollector.sub'),
       icon: 'emoji-events',
       color: theme.warning,
       earned: mvpCount >= 5,
       progress: Math.min(100, Math.round((mvpCount / 5) * 100)),
-      reqCount: '5 MVP',
-      unlockedAt: mvpCount >= 5 ? 'Kazanıldı 🏆' : undefined,
+      reqCount: t('badges.mvpCollector.req'),
+      unlockedAt: mvpCount >= 5 ? t('badges.mvpCollector.unlocked') : undefined,
     },
     {
       id: '7',
-      title: 'Geçilmez Duvar',
-      subtitle: '3 Maç Gol Yemeden Bitirildi',
+      title: t('badges.unbreakableWall.title'),
+      subtitle: t('badges.unbreakableWall.sub'),
       icon: 'security',
       color: theme.error,
       earned: cleanSheets >= 3,
       progress: Math.min(100, Math.round((cleanSheets / 3) * 100)),
-      reqCount: '3 Clean Sheet',
-      unlockedAt: cleanSheets >= 3 ? 'Kazanıldı 🧤' : undefined,
+      reqCount: t('badges.unbreakableWall.req'),
+      unlockedAt: cleanSheets >= 3 ? t('badges.unbreakableWall.unlocked') : undefined,
     },
     {
       id: '8',
-      title: 'Fair Play Lideri',
-      subtitle: '%95+ Centilmenlik Skoru',
+      title: t('badges.fairPlayLeader.title'),
+      subtitle: t('badges.fairPlayLeader.sub'),
       icon: 'verified',
       color: theme.tertiary,
       earned: reliability >= 95 && matchesPlayed >= 3,
       progress: Math.min(100, reliability),
-      reqCount: '%95 Centilmenlik',
-      unlockedAt: reliability >= 95 && matchesPlayed >= 3 ? 'Kazanıldı 🤝' : undefined,
+      reqCount: t('badges.fairPlayLeader.req'),
+      unlockedAt: reliability >= 95 && matchesPlayed >= 3 ? t('badges.fairPlayLeader.unlocked') : undefined,
     },
     {
       id: '9',
-      title: 'Kazanma Ustası',
-      subtitle: '%70+ Galibiyet Oranı',
+      title: t('badges.winMaster.title'),
+      subtitle: t('badges.winMaster.sub'),
       icon: 'trending-up',
       color: '#10b981',
       earned: matchesPlayed >= 5 && winRate >= 70,
       progress: matchesPlayed >= 5 ? Math.min(100, winRate) : Math.min(100, Math.round((matchesPlayed / 5) * 100)),
-      reqCount: '%70 Galibiyet (Min 5 Maç)',
-      unlockedAt: matchesPlayed >= 5 && winRate >= 70 ? 'Kazanıldı 🔥' : undefined,
+      reqCount: t('badges.winMaster.req'),
+      unlockedAt: matchesPlayed >= 5 && winRate >= 70 ? t('badges.winMaster.unlocked') : undefined,
     },
     {
       id: '10',
-      title: 'Gol Makinesi',
-      subtitle: '10+ Gol Atıldı',
+      title: t('badges.goalMachine.title'),
+      subtitle: t('badges.goalMachine.sub'),
       icon: 'bolt',
       color: theme.primary,
       earned: goals >= 10,
       progress: Math.min(100, Math.round((goals / 10) * 100)),
-      reqCount: '10 Gol',
-      unlockedAt: goals >= 10 ? 'Kazanıldı ⚡️' : undefined,
+      reqCount: t('badges.goalMachine.req'),
+      unlockedAt: goals >= 10 ? t('badges.goalMachine.unlocked') : undefined,
     },
   ];
 
@@ -174,7 +177,7 @@ export default function ProfileScreen() {
         await saveUser({ avatar: newUri });
       }
     } catch {
-      appAlert.alert('Hata', 'Profil fotoğrafı güncellenirken bir hata oluştu.');
+      appAlert.alert(t('common.error'), t('profile.avatarUpdateError'));
     }
   };
 
@@ -192,21 +195,21 @@ export default function ProfileScreen() {
       {/* TopAppBar */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.iconBtnHover} onPress={() => setMenuVisible(true)} accessibilityLabel="Menü" accessibilityRole="button">
+          <TouchableOpacity style={styles.iconBtnHover} onPress={() => setMenuVisible(true)} accessibilityLabel={t('profile.a11y.menu')} accessibilityRole="button">
             <MaterialIcons name="menu" size={24} color={theme.primary} />
           </TouchableOpacity>
-          <Text style={styles.brandTitle}>H.İ.V.</Text>
+          <Text style={styles.brandTitle}>{t('app.shortName')}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <TouchableOpacity 
             style={styles.iconBtnHover} 
             onPress={() => router.push('/edit-profile')} 
-            accessibilityLabel="Profili Düzenle" 
+            accessibilityLabel={t('profile.a11y.editProfile')} 
             accessibilityRole="button"
           >
             <MaterialIcons name="edit" size={22} color={theme.primary} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifModalVisible(true)} accessibilityLabel="Bildirimler" accessibilityRole="button">
+          <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifModalVisible(true)} accessibilityLabel={t('profile.a11y.notifications')} accessibilityRole="button">
             <MaterialIcons name="notifications" size={24} color={theme.primary} />
           </TouchableOpacity>
         </View>
@@ -222,9 +225,9 @@ export default function ProfileScreen() {
           <View style={[styles.alertBox, { borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.12)', marginBottom: 20 }]}>
             <MaterialIcons name="gavel" size={24} color="#ef4444" style={styles.alertIcon} />
             <View style={styles.alertInfo}>
-              <Text style={[styles.alertTitle, { color: '#ef4444' }]}>HESAP ASKIYA ALINDI</Text>
+              <Text style={[styles.alertTitle, { color: '#ef4444' }]}>{t('profile.accountSuspended')}</Text>
               <Text style={styles.alertDesc}>
-                {user?.banReason || 'Platform kurallarına uymadığınız tespit edildiği için hesabınız geçici olarak askıya alınmıştır.'}
+                {user?.banReason || t('profile.defaultBanReason')}
               </Text>
             </View>
           </View>
@@ -239,7 +242,7 @@ export default function ProfileScreen() {
           <View style={styles.heroGradient} />
 
           <View style={styles.heroContent}>
-            <TouchableOpacity style={styles.avatarContainer} activeOpacity={0.85} onPress={handleAvatarChange} accessibilityLabel="Fotoğraf Değiştir" accessibilityRole="button">
+            <TouchableOpacity style={styles.avatarContainer} activeOpacity={0.85} onPress={handleAvatarChange} accessibilityLabel={t('profile.a11y.changePhoto')} accessibilityRole="button">
               <View style={styles.avatarBorder}>
                 <Image 
                   source={{ uri: user?.avatar || 'https://lh3.googleusercontent.com/aida-public/AB6AXuDmL5Hz5EJOWErh6AR8u9TjkJdGlp59VyudXCdt-0qrvris37DncsucN9d3WVAIfgM0woMTEEk-pP8Q5RGlqgm2JhZvt-QpZW6zMs29QUq1PnXZDgQhkS0v8jkJHRHGJRg114RpCo09yyL_w7PmiICIU-dlZ4qsb21WWDvr2QDUXk82sNqxgNK--BOb1nRROMskro5IlO--TYYeuXDPeznabVwYIaZ1BOChS3YuHQ98iMHna5Lv975P8F01HCX7lhZDzEKnS1YIpUHG' }} 
@@ -250,7 +253,7 @@ export default function ProfileScreen() {
                 </View>
               </View>
               <View style={styles.lvlBadge}>
-                <Text style={styles.lvlBadgeText}>{user?.level || 'Eğlence'}</Text>
+                <Text style={styles.lvlBadgeText}>{translateLevel(user?.level) || t('level.fun')}</Text>
               </View>
             </TouchableOpacity>
 
@@ -269,19 +272,21 @@ export default function ProfileScreen() {
               }}>
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.primary }} />
                 <Text style={{ color: theme.text, fontSize: 11, fontFamily: Fonts.headlineBold }}>
-                  MAÇ ARIYOR • {user.availableDate || 'Aktif'}
+                  {t('profile.lookingForMatchBadge', {
+                    date: user.availableDate ? formatMatchDateDisplay(user.availableDate) : t('profile.lookingActiveFallback'),
+                  })}
                 </Text>
               </View>
             )}
 
-            <Text style={styles.positionText}>{user?.position || 'FORVET'}</Text>
-            <Text style={styles.playerName}>{user?.name || 'Oyuncu'}</Text>
+            <Text style={styles.positionText}>{toLocaleUpper(translatePosition(user?.position) || t('position.fw'))}</Text>
+            <Text style={styles.playerName}>{user?.name || t('common.player')}</Text>
 
             <View style={styles.tagsRow}>
               <View style={styles.tagItem}>
                 <MaterialIcons name="location-on" size={14} color={theme.secondary} />
                 <Text style={styles.tagText}>
-                  {user?.district ? `${user.city || 'İSTANBUL'} / ${user.district}` : (user?.city || 'İSTANBUL')}
+                  {user?.district ? `${user.city || t('profile.defaultCityUpper')} / ${user.district}` : (user?.city || t('profile.defaultCityUpper'))}
                 </Text>
               </View>
               <View style={styles.tagItem}>
@@ -290,12 +295,12 @@ export default function ProfileScreen() {
                   size={14}
                   color={isVerifiedAccount ? theme.primary : theme.warning}
                 />
-                <Text style={styles.tagText}>{isVerifiedAccount ? 'DOĞRULANMIŞ' : 'ONAY BEKLİYOR'}</Text>
+                <Text style={styles.tagText}>{isVerifiedAccount ? t('profile.verified') : t('profile.pendingApproval')}</Text>
               </View>
               {isAdminUser && (
                 <View style={[styles.tagItem, { backgroundColor: `${theme.primary}20`, borderColor: theme.primary, borderWidth: 1 }]}>
                   <MaterialIcons name="admin-panel-settings" size={14} color={theme.primary} />
-                  <Text style={[styles.tagText, { color: theme.primary, fontFamily: Fonts.headlineBold }]}>YÖNETİCİ</Text>
+                  <Text style={[styles.tagText, { color: theme.primary, fontFamily: Fonts.headlineBold }]}>{t('profile.adminBadge')}</Text>
                 </View>
               )}
             </View>
@@ -308,7 +313,7 @@ export default function ProfileScreen() {
             >
               <MaterialIcons name="edit" size={13} color={theme.primary} />
               <Text style={styles.editProfilePillText}>
-                {user?.iban ? '✓ IBAN TANIMLI • PROFİLİ DÜZENLE' : '+ KAPTAN IBAN TANIMLA / PROFİL DÜZENLE'}
+                {user?.iban ? t('profile.ibanDefinedEdit') : t('profile.ibanSetupEdit')}
               </Text>
             </TouchableOpacity>
 
@@ -316,7 +321,7 @@ export default function ProfileScreen() {
             <View style={styles.ratingBox}>
               <View style={styles.ratingHeader}>
                 <View>
-                  <Text style={styles.ratingSubtitle}>GENEL PUAN</Text>
+                  <Text style={styles.ratingSubtitle}>{t('profile.overallRating')}</Text>
                   <View style={styles.ratingValueRow}>
                     <Text style={styles.ratingValue}>{displayRating.toFixed(1)}</Text>
                     <Text style={styles.ratingValueMax}>/10</Text>
@@ -380,7 +385,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 10, color: theme.secondary, textTransform: 'uppercase', letterSpacing: 1 }}>
-                    KULÜBÜM
+                    {t('profile.myClub')}
                   </Text>
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 16, color: theme.text }} numberOfLines={1}>
                     {user.clubName}
@@ -388,7 +393,7 @@ export default function ProfileScreen() {
                 </View>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.secondary }}>YÖNET</Text>
+                <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.secondary }}>{t('profile.manage')}</Text>
                 <MaterialIcons name="chevron-right" size={20} color={theme.secondary} />
               </View>
             </TouchableOpacity>
@@ -412,10 +417,10 @@ export default function ProfileScreen() {
                 <MaterialIcons name="group-add" size={22} color={theme.primary} />
                 <View>
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.text }}>
-                    Bir Halısaha Kulübüne Katıl
+                    {t('profile.joinClubTitle')}
                   </Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.textMuted }}>
-                    Takım kurarak diğer kulüplere meydan oku!
+                    {t('profile.joinClubSub')}
                   </Text>
                 </View>
               </View>
@@ -429,9 +434,9 @@ export default function ProfileScreen() {
           <View style={styles.alertBox}>
             <MaterialIcons name="warning" size={24} color={theme.error} style={styles.alertIcon} />
             <View style={styles.alertInfo}>
-              <Text style={styles.alertTitle}>GÜVENİLİRLİK UYARISI</Text>
+              <Text style={styles.alertTitle}>{t('profile.reliabilityWarningTitle')}</Text>
               <Text style={styles.alertDesc}>
-                {`Güvenilirlik puanınız %${user?.stats?.reliabilityScore ?? 88}'e geriledi. Zamanında katılım göstererek puanınızı artırabilirsiniz.`}
+                {t('profile.reliabilityWarningDesc', { score: user?.stats?.reliabilityScore ?? 88 })}
               </Text>
             </View>
           </View>
@@ -441,99 +446,99 @@ export default function ProfileScreen() {
         <View style={styles.sectionMargin}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionHeaderBarPrimary} />
-            <Text style={styles.sectionTitle}>SEZON İSTATİSTİKLERİ</Text>
+            <Text style={styles.sectionTitle}>{t('profile.seasonStats')}</Text>
           </View>
           <View style={styles.statsGrid}>
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('Oynanan Maçlar', `Bu sezon toplam ${matchesPlayed} halısaha maçına katıldınız.`)}
+              onPress={() => appAlert.alert(t('profile.stat.matchesAlertTitle'), t('profile.stat.matchesAlertMsg', { count: formatLocaleNumber(matchesPlayed) }))}
             >
               <MaterialIcons name="sports-soccer" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
-              <Text style={styles.statCardLabel} numberOfLines={1}>MAÇLAR</Text>
-              <Text style={[styles.statCardValue, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>{matchesPlayed}</Text>
+              <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.matchesLabel')}</Text>
+              <Text style={[styles.statCardValue, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>{formatLocaleNumber(matchesPlayed)}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('Galibiyetler', `Toplam ${wins} maçtan galibiyetle ayrıldınız.`)}
+              onPress={() => appAlert.alert(t('profile.stat.winsAlertTitle'), t('profile.stat.winsAlertMsg', { count: formatLocaleNumber(wins) }))}
             >
               <MaterialIcons name="emoji-events" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
-              <Text style={styles.statCardLabel} numberOfLines={1}>GALİBİYET</Text>
-              <Text style={[styles.statCardValue, { color: '#10b981' }]} numberOfLines={1} adjustsFontSizeToFit>{wins}</Text>
+              <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.winsLabel')}</Text>
+              <Text style={[styles.statCardValue, { color: '#10b981' }]} numberOfLines={1} adjustsFontSizeToFit>{formatLocaleNumber(wins)}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('Kazanma Oranı', `Oynadığınız maçlardaki galibiyet oranınız %${winRate}.`)}
+              onPress={() => appAlert.alert(t('profile.stat.winRateAlertTitle'), t('profile.stat.winRateAlertMsg', { rate: winRate }))}
             >
               <MaterialIcons name="trending-up" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={styles.statCardLabel} numberOfLines={1}>KAZANMA</Text>
+                <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.winRateLabel')}</Text>
                 <MaterialIcons name="info-outline" size={11} color={theme.textMuted} />
               </View>
-              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>%{winRate}</Text>
+              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>{t('profile.percentValue', { value: winRate })}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('Toplam Gol', `Bu sezon rakip filelere gönderdiğiniz toplam gol sayısı: ${goals}.`)}
+              onPress={() => appAlert.alert(t('profile.stat.goalsAlertTitle'), t('profile.stat.goalsAlertMsg', { count: formatLocaleNumber(goals) }))}
             >
               <MaterialIcons name="bolt" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
-              <Text style={styles.statCardLabel} numberOfLines={1}>GOL</Text>
-              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>{goals}</Text>
+              <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.goalsLabel')}</Text>
+              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>{formatLocaleNumber(goals)}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('Toplam Asist', `Takım arkadaşlarınıza yaptığınız toplam gol pası: ${stats.assists ?? 0}.`)}
+              onPress={() => appAlert.alert(t('profile.stat.assistsAlertTitle'), t('profile.stat.assistsAlertMsg', { count: formatLocaleNumber(stats.assists ?? 0) }))}
             >
               <MaterialIcons name="sports-score" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
-              <Text style={styles.statCardLabel} numberOfLines={1}>ASİST</Text>
-              <Text style={[styles.statCardValue, { color: theme.secondary }]} numberOfLines={1} adjustsFontSizeToFit>{stats.assists ?? 0}</Text>
+              <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.assistsLabel')}</Text>
+              <Text style={[styles.statCardValue, { color: theme.secondary }]} numberOfLines={1} adjustsFontSizeToFit>{formatLocaleNumber(stats.assists ?? 0)}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('MVP Seçilme', `Tamamlanan maçlarda ${mvpCount} kez 'Maçın Adamı (MVP)' seçildiniz.`)}
+              onPress={() => appAlert.alert(t('profile.stat.mvpAlertTitle'), t('profile.stat.mvpAlertMsg', { count: formatLocaleNumber(mvpCount) }))}
             >
               <MaterialIcons name="military-tech" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
-              <Text style={styles.statCardLabel} numberOfLines={1}>MVP</Text>
-              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>{mvpCount}</Text>
+              <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.mvpLabel')}</Text>
+              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>{formatLocaleNumber(mvpCount)}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
-              onPress={() => appAlert.alert('Clean Sheet (Temiz Sayfa)', `Gol yemeden tamamlanan maç sayısı: ${cleanSheets}. Savunma ve kaleci başarısını yansıtır.`)}
+              onPress={() => appAlert.alert(t('profile.stat.cleanSheetAlertTitle'), t('profile.stat.cleanSheetAlertMsg', { count: formatLocaleNumber(cleanSheets) }))}
             >
               <MaterialIcons name="security" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={styles.statCardLabel} numberOfLines={1}>CLEAN SHEET</Text>
+                <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.cleanSheetLabel')}</Text>
                 <MaterialIcons name="info-outline" size={11} color={theme.textMuted} />
               </View>
-              <Text style={[styles.statCardValue, { color: theme.secondary }]} numberOfLines={1} adjustsFontSizeToFit>{cleanSheets}</Text>
+              <Text style={[styles.statCardValue, { color: theme.secondary }]} numberOfLines={1} adjustsFontSizeToFit>{formatLocaleNumber(cleanSheets)}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
               style={styles.statCard}
               activeOpacity={0.8}
               onPress={() => appAlert.alert(
-                `Güvenilirlik Puanı (%${reliability})`,
-                'Bu metrik, katıldığınız maçlara zamanında ve eksiksiz katılımınızı gösterir.\n\n• Maçlara zamanında katılmak puanınızı artırır.\n• Son dakika maçtan çıkmak veya gelmemek puanı düşürür.\n• %90 altına düşen oyuncular maç ararken uyarı alabilir.'
+                t('profile.stat.reliabilityAlertTitle', { score: reliability }),
+                t('profile.stat.reliabilityAlertMsg')
               )}
             >
               <MaterialIcons name="shield" size={80} color={`${theme.text}0d`} style={styles.statCardBgIcon} />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={styles.statCardLabel} numberOfLines={1}>GÜVENİLİRLİK</Text>
+                <Text style={styles.statCardLabel} numberOfLines={1}>{t('profile.stat.reliabilityLabel')}</Text>
                 <MaterialIcons name="info-outline" size={11} color={theme.textMuted} />
               </View>
-              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>%{reliability}</Text>
+              <Text style={[styles.statCardValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>{t('profile.percentValue', { value: reliability })}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -542,7 +547,7 @@ export default function ProfileScreen() {
         <View style={styles.sectionMargin}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionHeaderBarSecondary} />
-            <Text style={styles.sectionTitle}>BAŞARILAR & ROZETLER</Text>
+            <Text style={styles.sectionTitle}>{t('profile.achievementsTitle')}</Text>
           </View>
           <View style={styles.badgesGrid}>
             {BADGES.map((b) => (
@@ -569,10 +574,10 @@ export default function ProfileScreen() {
           <View style={[styles.sectionHeader, { justifyContent: 'space-between', paddingRight: 0 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View style={styles.sectionHeaderBarWhite} />
-              <Text style={styles.sectionTitle}>SON MAÇLAR</Text>
+              <Text style={styles.sectionTitle}>{t('profile.recentMatches')}</Text>
             </View>
             <TouchableOpacity onPress={() => router.push('/(tabs)/matches')}>
-              <Text style={styles.seeAllText}>TÜMÜNÜ GÖR</Text>
+              <Text style={styles.seeAllText}>{t('profile.seeAll')}</Text>
             </TouchableOpacity>
           </View>
           
@@ -581,10 +586,10 @@ export default function ProfileScreen() {
               <View style={{ alignItems: 'center', paddingVertical: 24, gap: 8 }}>
                 <MaterialIcons name="sports-soccer" size={36} color={theme.surfaceContainerHighest} />
                 <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 14, color: theme.text, textAlign: 'center' }}>
-                  Henüz maç geçmişin yok
+                  {t('profile.noMatchHistoryTitle')}
                 </Text>
                 <Text style={{ fontFamily: Fonts.body, fontSize: 12, color: theme.textMuted, textAlign: 'center', maxWidth: 260 }}>
-                  Katıldığın veya organize ettiğin maçlar burada listelenecektir.
+                  {t('profile.noMatchHistorySub')}
                 </Text>
                 <TouchableOpacity
                   style={{
@@ -602,7 +607,7 @@ export default function ProfileScreen() {
                 >
                   <MaterialIcons name="search" size={16} color={theme.onPrimary} />
                   <Text style={{ fontFamily: Fonts.headlineBold, color: theme.onPrimary, fontSize: 12 }}>
-                    MAÇLARI KEŞFET
+                    {t('profile.exploreMatches')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -632,11 +637,11 @@ export default function ProfileScreen() {
                     <View style={styles.matchItemLeft}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Text style={styles.matchItemDate} numberOfLines={1}>
-                          {match.dateTime?.toLocaleUpperCase('tr-TR')} • {match.city?.toLocaleUpperCase('tr-TR')}
+                          {toLocaleUpper(formatMatchDateDisplay(match.dateTime || ''))} • {toLocaleUpper(match.city || '')}
                         </Text>
                         {needsReview && (
                           <View style={{ backgroundColor: `${theme.primary}25`, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                            <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 9, color: theme.primary }}>⭐ DEĞERLENDİR</Text>
+                            <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 9, color: theme.primary }}>{t('profile.rateMatchBadge')}</Text>
                           </View>
                         )}
                       </View>

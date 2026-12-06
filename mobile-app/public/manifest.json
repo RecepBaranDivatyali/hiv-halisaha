@@ -1,15 +1,15 @@
 {
   "id": "/",
-  "name": "H.İ.V Halısaha",
+  "name": "H.İ.V.",
   "short_name": "H.İ.V",
-  "description": "Halısahaya İhtiyacım Var — Maç bul, oyuncu bul, kulüp kur.",
+  "description": "H.İ.V. — Find football pitches, join local matches, and build your club.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0A0D10",
   "theme_color": "#0A0D10",
-  "lang": "tr",
+  "lang": "en",
   "categories": [
     "sports",
     "lifestyle"

@@ -9,20 +9,29 @@ import { useAuth } from '@/hooks/use-auth';
 import { collection, query, orderBy, limit, onSnapshot, doc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '@/services/firebaseConfig';
 import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { getLocaleTag, TranslationKey } from '@/i18n';
 
 export interface NotificationItem {
   id: string;
   type: 'match' | 'chat' | 'alert' | 'reminder';
   title: string;
   message: string;
+  i18nKey?: string;
+  i18nTitleKey?: string;
+  i18nBodyKey?: string;
+  i18nParams?: Record<string, string | number | undefined | null>;
   time: string;
   createdAt?: any;
   read: boolean;
   route?: string | { pathname: string; params?: Record<string, any> };
 }
 
-const formatRelativeTime = (rawTime: any): string => {
-  if (!rawTime) return 'Az önce';
+const formatRelativeTime = (
+  rawTime: any,
+  t: (key: TranslationKey, params?: Record<string, string | number | undefined | null>) => string
+): string => {
+  if (!rawTime) return t('notifCenter.justNow');
   let date: Date;
   if (typeof rawTime?.toDate === 'function') {
     date = rawTime.toDate();
@@ -33,12 +42,12 @@ const formatRelativeTime = (rawTime: any): string => {
   } else if (typeof rawTime === 'string') {
     date = new Date(rawTime);
   } else {
-    return 'Az önce';
+    return t('notifCenter.justNow');
   }
 
   const now = Date.now();
   const diffMs = now - date.getTime();
-  if (diffMs < 0 || isNaN(diffMs)) return 'Az önce';
+  if (diffMs < 0 || isNaN(diffMs)) return t('notifCenter.justNow');
 
   const diffSec = Math.floor(diffMs / 1000);
   const diffMin = Math.floor(diffSec / 60);
@@ -46,17 +55,21 @@ const formatRelativeTime = (rawTime: any): string => {
   const diffDay = Math.floor(diffHour / 24);
 
   if (diffSec < 60) {
-    return 'Az önce';
+    return t('notifCenter.justNow');
   } else if (diffMin < 60) {
-    return `${diffMin} dk önce`;
+    return t('notifCenter.minsAgo', { count: diffMin });
   } else if (diffHour < 24) {
-    return `${diffHour} saat önce`;
+    return t('notifCenter.hoursAgo', { count: diffHour });
   } else if (diffDay < 7) {
-    return `${diffDay} gün önce`;
+    return t('notifCenter.daysAgo', { count: diffDay });
   } else {
-    const d = date.getDate().toString().padStart(2, '0');
-    const m = (date.getMonth() + 1).toString().padStart(2, '0');
-    return `${d}.${m}`;
+    try {
+      return date.toLocaleDateString(getLocaleTag(), { day: '2-digit', month: 'short' });
+    } catch {
+      const d = date.getDate().toString().padStart(2, '0');
+      const m = (date.getMonth() + 1).toString().padStart(2, '0');
+      return `${d}.${m}`;
+    }
   }
 };
 
@@ -69,6 +82,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const router = useRouter();
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t, translateDynamic } = useTranslation();
   const styles = useStyles(theme);
   const [firestoreNotifs, setFirestoreNotifs] = useState<NotificationItem[]>([]);
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,9 +123,13 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           return {
             id: d.id,
             type: data.type === 'club_challenge' ? 'alert' : data.type === 'club_invite' || data.type === 'club_challenge_accepted' ? 'match' : 'reminder',
-            title: data.title || 'BİLDİRİM',
+            title: data.title || t('notifCenter.defaultTitle'),
             message: data.body || data.message || '',
-            time: formatRelativeTime(data.createdAt),
+            i18nKey: data.i18nKey,
+            i18nTitleKey: data.i18nTitleKey,
+            i18nBodyKey: data.i18nBodyKey,
+            i18nParams: data.i18nParams,
+            time: formatRelativeTime(data.createdAt, t),
             createdAt: data.createdAt,
             read: Boolean(data.read),
             route: resolvedRoute,
@@ -153,8 +171,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
     if (toDelete.length === 0) return;
 
     appAlert.confirm(
-      'Bildirimleri Temizle',
-      'Tüm bildirimler kalıcı olarak silinecek. Emin misiniz?',
+      t('notifCenter.clearConfirmTitle'),
+      t('notifCenter.clearConfirmMsg'),
       async () => {
         const currentUserId = user?.uid;
         setFirestoreNotifs([]);
@@ -170,11 +188,11 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           } catch (e) {
             console.warn('Bildirimleri temizleme hatası:', e);
             setFirestoreNotifs(toDelete);
-            appAlert.alert('Hata', 'Bildirimler temizlenirken bir sorun oluştu.');
+            appAlert.alert(t('common.error'), t('notifCenter.clearErrorMsg'));
           }
         }
       },
-      { confirmText: 'Evet, Temizle', cancelText: 'Vazgeç', destructive: true }
+      { confirmText: t('notifCenter.clearConfirmBtn'), cancelText: t('common.cancel'), destructive: true }
     );
   };
 
@@ -213,7 +231,13 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
         }
       }, 150);
     } else {
-      appAlert.alert(item.title, item.message);
+      const resolvedTitle = item.i18nTitleKey
+        ? translateDynamic(item.i18nTitleKey, item.i18nParams, item.title)
+        : item.title;
+      const resolvedBody = (item.i18nBodyKey ?? item.i18nKey)
+        ? translateDynamic(item.i18nBodyKey ?? item.i18nKey, item.i18nParams, item.message)
+        : item.message;
+      appAlert.alert(resolvedTitle, resolvedBody);
     }
   };
 
@@ -233,8 +257,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
             <View style={styles.headerTitleRow}>
               <MaterialIcons name="notifications-active" size={24} color={theme.primary} />
               <View>
-                <Text style={styles.headerTitle}>BİLDİRİM MERKEZİ</Text>
-                <Text style={styles.headerSub}>{unreadCount > 0 ? `${unreadCount} Okunmamış Bildirim` : 'Tüm Bildirimler Okundu'}</Text>
+                <Text style={styles.headerTitle}>{t('notifCenter.headerTitle')}</Text>
+                <Text style={styles.headerSub}>{unreadCount > 0 ? t('notifCenter.unreadCount', { count: unreadCount }) : t('notifCenter.allRead')}</Text>
               </View>
             </View>
             <View style={styles.headerRightRow}>
@@ -244,7 +268,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     style={styles.headerActionBtn} 
                     onPress={markAllRead}
                     activeOpacity={0.7}
-                    accessibilityLabel="Tümünü Okundu Yap"
+                    accessibilityLabel={t('notifCenter.markAllA11y')}
                   >
                     <MaterialIcons name="done-all" size={20} color={theme.primary} />
                   </TouchableOpacity>
@@ -252,7 +276,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     style={styles.headerActionBtn} 
                     onPress={clearAll}
                     activeOpacity={0.7}
-                    accessibilityLabel="Temizle"
+                    accessibilityLabel={t('notifCenter.clearA11y')}
                   >
                     <MaterialIcons name="delete-sweep" size={20} color={theme.error} />
                   </TouchableOpacity>
@@ -262,7 +286,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 style={styles.closeBtn}
                 onPress={onClose}
                 accessibilityRole="button"
-                accessibilityLabel="Kapat"
+                accessibilityLabel={t('common.close')}
               >
                 <MaterialIcons name="close" size={20} color={theme.text} />
               </TouchableOpacity>
@@ -274,11 +298,11 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
             <View style={styles.actionRow}>
               <TouchableOpacity style={styles.actionLink} onPress={markAllRead}>
                 <MaterialIcons name="done-all" size={16} color={theme.primary} />
-                <Text style={styles.actionLinkText}>Tümünü Okundu İşaretle</Text>
+                <Text style={styles.actionLinkText}>{t('notifCenter.markAllText')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.actionLink} onPress={clearAll}>
                 <MaterialIcons name="delete-sweep" size={16} color={theme.error} />
-                <Text style={[styles.actionLinkText, { color: theme.error }]}>Temizle</Text>
+                <Text style={[styles.actionLinkText, { color: theme.error }]}>{t('notifCenter.clearText')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -288,11 +312,18 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
             {activeNotifs.length === 0 ? (
               <View style={styles.emptyBox}>
                 <MaterialIcons name="notifications-off" size={48} color={theme.surfaceContainerHighest} />
-                <Text style={styles.emptyText}>Henüz bildiriminiz yok</Text>
+                <Text style={styles.emptyText}>{t('notifCenter.emptyText')}</Text>
               </View>
             ) : (
               activeNotifs.map((item) => {
                 const iconInfo = getItemIcon(item.type);
+                const resolvedTitle = item.i18nTitleKey
+                  ? translateDynamic(item.i18nTitleKey, item.i18nParams, item.title)
+                  : item.title;
+                const resolvedBody = (item.i18nBodyKey ?? item.i18nKey)
+                  ? translateDynamic(item.i18nBodyKey ?? item.i18nKey, item.i18nParams, item.message)
+                  : item.message;
+                const resolvedTime = item.createdAt ? formatRelativeTime(item.createdAt, t) : item.time;
                 return (
                   <TouchableOpacity
                     key={item.id}
@@ -305,10 +336,10 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     </View>
                     <View style={styles.notifContent}>
                       <View style={styles.notifHeader}>
-                        <Text style={[styles.notifTitle, { color: iconInfo.color }]}>{item.title}</Text>
-                        <Text style={styles.notifTime}>{item.time}</Text>
+                        <Text style={[styles.notifTitle, { color: iconInfo.color }]}>{resolvedTitle}</Text>
+                        <Text style={styles.notifTime}>{resolvedTime}</Text>
                       </View>
-                      <Text style={styles.notifMessage} numberOfLines={2}>{item.message}</Text>
+                      <Text style={styles.notifMessage} numberOfLines={2}>{resolvedBody}</Text>
                     </View>
                     {!item.read && <View style={styles.unreadDot} />}
                   </TouchableOpacity>

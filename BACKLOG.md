@@ -14,4 +14,4 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - [ ] `[Geliştirme]` Kapalı beta kullanıcılarından gelen geri bildirimleri topla ve kritik UX/performans iyileştirmelerini uygula.
 
 ## P2
-- [ ] `[Geliştirme]` Global yayın hedefleniyorsa EN varsayılan + TR çift dil desteğini planla.
+- Şu an açık P2 görev yok.

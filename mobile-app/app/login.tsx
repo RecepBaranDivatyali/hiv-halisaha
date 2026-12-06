@@ -7,7 +7,8 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/use-auth';
 import { CustomInput } from '@/components/CustomInput';
 import { useTheme } from '@/context/ThemeContext';
-import { authService, getTurkishAuthErrorMessage } from '@/services/authService';
+import { useTranslation } from '@/context/LanguageContext';
+import { authService, getAuthErrorMessage } from '@/services/authService';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
 
@@ -15,6 +16,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const { saveUser, loginAsReviewerDemo } = useAuth();
   const { theme } = useTheme();
+  const { t, language, setLanguage } = useTranslation();
   const styles = useStyles(theme);
   
   const [email, setEmail] = useState('');
@@ -29,11 +31,11 @@ export default function LoginScreen() {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const clean = text.trim();
     if (!clean) {
-      setEmailError('E-posta boş bırakılamaz');
+      setEmailError(t('login.emailRequired'));
       return false;
     }
     if (!emailRegex.test(clean)) {
-      setEmailError('Geçerli bir e-posta girin');
+      setEmailError(t('login.emailInvalid'));
       return false;
     }
     setEmailError('');
@@ -42,11 +44,11 @@ export default function LoginScreen() {
 
   const validatePassword = (text: string) => {
     if (!text) {
-      setPasswordError('Şifre boş bırakılamaz');
+      setPasswordError(t('login.passwordRequired'));
       return false;
     }
     if (text.length < 6) {
-      setPasswordError('Şifre en az 6 karakter olmalı');
+      setPasswordError(t('login.passwordMinLength'));
       return false;
     }
     setPasswordError('');
@@ -103,10 +105,10 @@ export default function LoginScreen() {
           router.replace('/(tabs)');
         }
       } catch (err: any) {
-        console.error('Giriş Hatası Detayı:', err);
-        const errorMsg = getTurkishAuthErrorMessage(err);
+        console.error('Login error:', err);
+        const errorMsg = getAuthErrorMessage(err);
         setLoginError(errorMsg);
-        appAlert.alert('Giriş Başarısız', errorMsg);
+        appAlert.alert(t('login.failedTitle'), errorMsg);
       } finally {
         setIsLoading(false);
       }
@@ -131,7 +133,7 @@ export default function LoginScreen() {
         await saveUser({
           uid: loggedInUser.uid,
           email: 'demo@hivapp.com',
-          name: profileData?.name || 'Mağaza Denetçisi',
+          name: profileData?.name || t('auth.reviewerDemoName'),
           city: profileData?.city || 'İstanbul',
           position: profileData?.position || 'Orta Saha',
           level: profileData?.level || 'Rekabetçi',
@@ -149,7 +151,7 @@ export default function LoginScreen() {
         await loginAsReviewerDemo();
         router.replace('/(tabs)');
       } catch {
-        appAlert.alert('Hata', 'Demo girişi başlatılamadı.');
+        appAlert.alert(t('common.error'), t('login.demoError'));
       }
     } finally {
       setIsDemoLoading(false);
@@ -178,6 +180,26 @@ export default function LoginScreen() {
         style={styles.flex}
       >
         <SafeAreaView style={styles.flex}>
+          <View style={styles.topLangBar}>
+            <View style={styles.langPill}>
+              {(['en', 'tr'] as const).map((lng) => (
+                <TouchableOpacity
+                  key={lng}
+                  onPress={() => { void setLanguage(lng); }}
+                  activeOpacity={0.8}
+                  style={[styles.langSeg, language === lng && { backgroundColor: theme.primary }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: language === lng }}
+                  accessibilityLabel={lng === 'en' ? t('common.languageEn') : t('common.languageTr')}
+                >
+                  <Text style={[styles.langSegText, { color: language === lng ? theme.onPrimary : theme.textMuted }]}>
+                    {lng.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
           <ScrollView 
             contentContainerStyle={styles.scrollContainer} 
             keyboardShouldPersistTaps="handled" 
@@ -189,19 +211,19 @@ export default function LoginScreen() {
                 <View style={styles.logoBadge}>
                   <Image source={require('@/assets/images/icon.png')} style={styles.logoImage} />
                 </View>
-                <Text style={styles.brandSub}>Halısahaya İhtiyacım Var</Text>
+                <Text style={styles.brandSub}>{t('login.brandSub')}</Text>
                 <View style={styles.accentLine} />
               </View>
 
               <View style={styles.formSection}>
-                <Text style={styles.welcomeText}>Hoş Geldiniz</Text>
-                <Text style={styles.subtitle}>Devam etmek için giriş yapın</Text>
+                <Text style={styles.welcomeText}>{t('login.welcome')}</Text>
+                <Text style={styles.subtitle}>{t('login.subtitle')}</Text>
 
                 <View style={styles.inputGroup}>
                   <CustomInput
                     icon="email"
-                    label="E-POSTA"
-                    placeholder="E-posta adresiniz"
+                    label={t('login.emailLabel')}
+                    placeholder={t('login.emailPlaceholder')}
                     value={email}
                     onChangeText={(text) => { setEmail(text); if (emailError) validateEmail(text); }}
                     autoCapitalize="none"
@@ -213,8 +235,8 @@ export default function LoginScreen() {
 
                   <CustomInput
                     icon="lock"
-                    label="ŞİFRE"
-                    placeholder="Şifreniz"
+                    label={t('login.passwordLabel')}
+                    placeholder={t('login.passwordPlaceholder')}
                     value={password}
                     onChangeText={(text) => { setPassword(text); if (passwordError) validatePassword(text); }}
                     secureTextEntry
@@ -229,9 +251,9 @@ export default function LoginScreen() {
                     onPress={() => router.push('/forgot-password')}
                     disabled={isLoading || isDemoLoading}
                     accessibilityRole="button"
-                    accessibilityLabel="Şifremi Unuttum"
+                    accessibilityLabel={t('login.forgotPassword')}
                   >
-                    <Text style={styles.forgotPassText}>Şifremi Unuttum</Text>
+                    <Text style={styles.forgotPassText}>{t('login.forgotPassword')}</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -250,13 +272,13 @@ export default function LoginScreen() {
                   activeOpacity={0.88} 
                   disabled={isLoading || isDemoLoading}
                   accessibilityRole="button"
-                  accessibilityLabel="Giriş Yap"
+                  accessibilityLabel={t('login.signInA11y')}
                 >
                   {isLoading ? (
                     <ActivityIndicator size="small" color={theme.onPrimary} style={{ marginRight: 8 }} />
                   ) : null}
                   <Text style={styles.loginBtnText}>
-                    {isLoading ? 'GİRİŞ YAPILIYOR...' : 'GİRİŞ YAP'}
+                    {isLoading ? t('login.signingIn') : t('login.signIn')}
                   </Text>
                   {!isLoading && <MaterialIcons name="arrow-forward" size={20} color={theme.onPrimary} />}
                 </TouchableOpacity>
@@ -266,10 +288,10 @@ export default function LoginScreen() {
                   <View style={styles.reviewerSection}>
                     <View style={styles.reviewerHeader}>
                       <MaterialIcons name="verified-user" size={16} color={theme.secondary} />
-                      <Text style={styles.reviewerLabel}>Mağaza Denetim & Test Girişi</Text>
+                      <Text style={styles.reviewerLabel}>{t('login.reviewerTitle')}</Text>
                     </View>
                     <Text style={styles.reviewerSub}>
-                      Google Play & AppGallery inceleme ekibi için tek tıkla test girişi.
+                      {t('login.reviewerSub')}
                     </Text>
                     <View style={styles.reviewerBtnRow}>
                       <TouchableOpacity
@@ -278,7 +300,7 @@ export default function LoginScreen() {
                         disabled={isLoading || isDemoLoading}
                         activeOpacity={0.85}
                         accessibilityRole="button"
-                        accessibilityLabel="Demo İle Doğrudan Başla"
+                        accessibilityLabel={t('login.demoQuickA11y')}
                       >
                         {isDemoLoading ? (
                           <ActivityIndicator size="small" color={theme.text} style={{ marginRight: 6 }} />
@@ -286,7 +308,7 @@ export default function LoginScreen() {
                           <MaterialIcons name="play-circle-outline" size={18} color={theme.secondary} style={{ marginRight: 6 }} />
                         )}
                         <Text style={styles.demoLoginBtnText}>
-                          {isDemoLoading ? 'GİRİLİYOR...' : 'Hızlı Demo Giriş'}
+                          {isDemoLoading ? t('login.demoQuickLoading') : t('login.demoQuickBtn')}
                         </Text>
                       </TouchableOpacity>
 
@@ -296,24 +318,24 @@ export default function LoginScreen() {
                         disabled={isLoading || isDemoLoading}
                         activeOpacity={0.85}
                         accessibilityRole="button"
-                        accessibilityLabel="Formu Doldur"
+                        accessibilityLabel={t('login.demoFillBtn')}
                       >
                         <MaterialIcons name="edit-note" size={18} color={theme.textMuted} style={{ marginRight: 4 }} />
-                        <Text style={styles.demoFillBtnText}>Formu Doldur</Text>
+                        <Text style={styles.demoFillBtnText}>{t('login.demoFillBtn')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
                 )}
 
                 <View style={styles.footer}>
-                  <Text style={styles.footerText}>Hesabınız yok mu?</Text>
+                  <Text style={styles.footerText}>{t('login.noAccount')}</Text>
                   <TouchableOpacity 
                     onPress={() => router.push('/register')}
                     disabled={isLoading || isDemoLoading}
                     accessibilityRole="button"
-                    accessibilityLabel="Kayıt Ol"
+                    accessibilityLabel={t('login.register')}
                   >
-                    <Text style={styles.footerLink}> Kayıt Ol</Text>
+                    <Text style={styles.footerLink}> {t('login.register')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -329,6 +351,10 @@ const useStyles = (theme: any) => StyleSheet.create({
   flex: { flex: 1 },
   container: { flex: 1, backgroundColor: theme.background },
   scrollContainer: { flexGrow: 1, justifyContent: 'center' },
+  topLangBar: { alignItems: 'flex-end', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 2 },
+  langPill: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, borderColor: theme.borderSubtle, backgroundColor: theme.surfaceContainerHighest, padding: 3 },
+  langSeg: { minWidth: 38, minHeight: 28, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  langSegText: { fontSize: 11, fontFamily: Fonts.headlineBold, letterSpacing: 0.8 },
   content: { flex: 1, padding: 24, justifyContent: 'center' },
   
   brandSection: { alignItems: 'center', marginBottom: 28 },

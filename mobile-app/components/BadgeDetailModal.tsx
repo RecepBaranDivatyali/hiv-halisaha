@@ -4,6 +4,8 @@ import { AppModal as Modal } from '@/components/AppModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatLocaleNumber } from '@/i18n';
 
 export interface BadgeData {
   id: string;
@@ -25,6 +27,7 @@ interface BadgeDetailModalProps {
 
 export const BadgeDetailModal: React.FC<BadgeDetailModalProps> = ({ badge, visible, onClose }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   if (!badge) return null;
 
@@ -32,7 +35,12 @@ export const BadgeDetailModal: React.FC<BadgeDetailModalProps> = ({ badge, visib
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+          <TouchableOpacity
+            style={styles.closeBtn}
+            onPress={onClose}
+            accessibilityLabel={t('common.close')}
+            accessibilityRole="button"
+          >
             <MaterialIcons name="close" size={20} color={theme.text} />
           </TouchableOpacity>
 
@@ -53,29 +61,29 @@ export const BadgeDetailModal: React.FC<BadgeDetailModalProps> = ({ badge, visib
               color={badge.earned ? theme.primary : theme.error} 
             />
             <Text style={[styles.statusText, { color: badge.earned ? theme.primary : theme.error }]}>
-              {badge.earned ? 'KAZANILDI' : 'KİLİTLİ'}
+              {badge.earned ? t('badges.earned') : t('badges.locked')}
             </Text>
           </View>
 
           {/* Progress Bar */}
           <View style={styles.progressSection}>
             <View style={styles.progressHeader}>
-              <Text style={styles.progressLabel}>İLERLEME</Text>
-              <Text style={styles.progressVal}>%{badge.progress}</Text>
+              <Text style={styles.progressLabel}>{t('badges.progressLabel')}</Text>
+              <Text style={styles.progressVal}>{t('badges.progressValue', { progress: formatLocaleNumber(badge.progress) })}</Text>
             </View>
             <View style={styles.progressBg}>
               <View style={[styles.progressFill, { width: `${badge.progress}%`, backgroundColor: badge.color }]} />
             </View>
-            <Text style={styles.reqText}>Hedef: {badge.reqCount}</Text>
+            <Text style={styles.reqText}>{t('badges.target', { reqCount: badge.reqCount })}</Text>
           </View>
 
           {badge.earned && badge.unlockedAt && (
-            <Text style={styles.dateText}>Kazanılma Tarihi: {badge.unlockedAt}</Text>
+            <Text style={styles.dateText}>{t('badges.unlockedAt', { date: badge.unlockedAt })}</Text>
           )}
 
           <TouchableOpacity style={[styles.actionBtn, { backgroundColor: badge.earned ? theme.primary : theme.surfaceContainerHighest }]} onPress={onClose}>
             <Text style={[styles.actionBtnText, { color: badge.earned ? theme.onPrimary : theme.text }]}>
-              {badge.earned ? 'HARİKA!' : 'DEVAM ET'}
+              {badge.earned ? t('badges.awesome') : t('badges.continue')}
             </Text>
           </TouchableOpacity>
         </View>

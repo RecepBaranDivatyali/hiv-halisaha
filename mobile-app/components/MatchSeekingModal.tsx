@@ -7,6 +7,9 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
 import { appAlert } from '@/services/appAlert';
 import { PITCH_DATABASE } from '@/config/pitches';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, toLocaleUpper } from '@/i18n';
+import { ALL_MONTHS } from '@/services/dateUtils';
 
 interface MatchSeekingModalProps {
   visible: boolean;
@@ -26,7 +29,22 @@ const DISTRICTS_MAP: Record<string, string[]> = {
 };
 
 const TURKISH_DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const ENGLISH_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const TURKISH_MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const ENGLISH_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const ALL_DISTRICTS_SENTINEL = 'Tüm İlçeler';
+const ALL_PITCHES_SENTINEL = 'Tüm Sahalar';
+
+const isTodayToken = (val: string) => {
+  const low = val.trim().toLocaleLowerCase('tr-TR');
+  return low === 'bugün' || low === 'bugun' || low === 'today' || low.startsWith('bugün') || low.startsWith('today');
+};
+
+const isTomorrowToken = (val: string) => {
+  const low = val.trim().toLocaleLowerCase('tr-TR');
+  return low === 'yarın' || low === 'yarin' || low === 'tomorrow' || low.startsWith('yarın') || low.startsWith('tomorrow');
+};
 
 const normalizeCityName = (cityStr?: string): string => {
   if (!cityStr) return 'İstanbul';
@@ -41,13 +59,14 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
   onSuccess,
 }) => {
   const { theme } = useTheme();
+  const { t, language } = useTranslation();
   const styles = useStyles(theme);
   const { user, saveUser } = useAuth();
 
-  const [selectedDates, setSelectedDates] = useState<string[]>(['Bugün']);
+  const [selectedDates, setSelectedDates] = useState<string[]>(() => [t('common.today')]);
   const [selectedCity, setSelectedCity] = useState(normalizeCityName(user?.city));
-  const [selectedDistrict, setSelectedDistrict] = useState(user?.preferredDistrict || 'Tüm İlçeler');
-  const [selectedPitch, setSelectedPitch] = useState('Tüm Sahalar');
+  const [selectedDistrict, setSelectedDistrict] = useState(user?.preferredDistrict || ALL_DISTRICTS_SENTINEL);
+  const [selectedPitch, setSelectedPitch] = useState(ALL_PITCHES_SENTINEL);
   const [note, setNote] = useState(user?.availableNote || '');
   const [loading, setLoading] = useState(false);
 
@@ -57,15 +76,17 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
   const [pitchModalVisible, setPitchModalVisible] = useState(false);
 
   const now = new Date();
-  const todayName = TURKISH_DAYS[now.getDay()];
+  const dayNames = language === 'tr' ? TURKISH_DAYS : ENGLISH_DAYS;
+  const monthNames = language === 'tr' ? TURKISH_MONTHS : ENGLISH_MONTHS;
+  const todayName = dayNames[now.getDay()];
   const tomorrow = new Date();
   tomorrow.setDate(now.getDate() + 1);
-  const tomorrowName = TURKISH_DAYS[tomorrow.getDay()];
+  const tomorrowName = dayNames[tomorrow.getDay()];
 
   const quickDateOptions = useMemo(() => [
-    { key: 'Bugün', label: `Bugün (${todayName})` },
-    { key: 'Yarın', label: `Yarın (${tomorrowName})` },
-  ], [todayName, tomorrowName]);
+    { key: t('common.today'), matcher: isTodayToken, label: t('matchSeeking.todayLabel', { day: todayName }) },
+    { key: t('common.tomorrow'), matcher: isTomorrowToken, label: t('matchSeeking.tomorrowLabel', { day: tomorrowName }) },
+  ], [t, todayName, tomorrowName]);
 
   const upcomingDaysList = useMemo(() => {
     const list: string[] = [];
@@ -73,32 +94,44 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
     for (let i = 2; i <= 21; i++) {
       const d = new Date();
       d.setDate(base.getDate() + i);
-      const dayName = TURKISH_DAYS[d.getDay()];
-      const monthName = TURKISH_MONTHS[d.getMonth()];
+      const dayName = dayNames[d.getDay()];
+      const monthName = monthNames[d.getMonth()];
       const dateNum = d.getDate();
       list.push(`${dateNum} ${monthName} ${dayName}`);
     }
     return list;
-  }, []);
+  }, [dayNames, monthNames]);
 
   useEffect(() => {
     if (visible && user) {
       const parsedDates = user.availableDate
-        ? user.availableDate.split(',').map((d: string) => d.trim()).filter((d: string) => d.length > 0 && d !== 'Hafta Sonu' && d !== 'Bu Hafta')
-        : ['Bugün'];
-      setSelectedDates(parsedDates.length > 0 ? parsedDates : ['Bugün']);
+        ? user.availableDate
+            .split(',')
+            .map((d: string) => d.trim())
+            .filter((d: string) => d.length > 0 && d !== 'Hafta Sonu' && d !== 'Bu Hafta' && d !== 'Weekend' && d !== 'This Weekend')
+            .map((d: string) => {
+              if (isTodayToken(d)) return t('common.today');
+              if (isTomorrowToken(d)) return t('common.tomorrow');
+              return formatMatchDateDisplay(d);
+            })
+        : [t('common.today')];
+      setSelectedDates(parsedDates.length > 0 ? parsedDates : [t('common.today')]);
       setSelectedCity(normalizeCityName(user.city));
-      setSelectedDistrict(user.preferredDistrict || 'Tüm İlçeler');
-      setSelectedPitch((user as any).preferredPitch || 'Tüm Sahalar');
+      setSelectedDistrict(user.preferredDistrict || ALL_DISTRICTS_SENTINEL);
+      setSelectedPitch((user as any).preferredPitch || ALL_PITCHES_SENTINEL);
       setNote(user.availableNote || '');
     }
-  }, [visible, user]);
+  }, [visible, user, t]);
 
   const toggleDate = (dateVal: string) => {
-    const match = selectedDates.find(d => d === dateVal || d.startsWith(dateVal));
+    const match = selectedDates.find(d => {
+      if (isTodayToken(dateVal) && isTodayToken(d)) return true;
+      if (isTomorrowToken(dateVal) && isTomorrowToken(d)) return true;
+      return d === dateVal || d.startsWith(dateVal);
+    });
     if (match) {
       if (selectedDates.length <= 1) {
-        appAlert.alert('Uyarı', 'En az 1 tarih seçili olmalıdır.');
+        appAlert.alert(t('common.warning'), t('matchSeeking.minOneDateMsg'));
         return;
       }
       setSelectedDates(selectedDates.filter(d => d !== match));
@@ -112,11 +145,11 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
     const current = new Date();
     
     dates.forEach(d => {
-      if (d.includes('Bugün')) {
+      if (isTodayToken(d)) {
         const endOfToday = new Date(current);
         endOfToday.setHours(23, 59, 59, 999);
         maxTs = Math.max(maxTs, endOfToday.getTime());
-      } else if (d.includes('Yarın')) {
+      } else if (isTomorrowToken(d)) {
         const endOfTomorrow = new Date(current);
         endOfTomorrow.setDate(current.getDate() + 1);
         endOfTomorrow.setHours(23, 59, 59, 999);
@@ -125,8 +158,8 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
         const match = d.match(/(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]+)/);
         if (match) {
           const dayNum = parseInt(match[1], 10);
-          const monthName = match[2];
-          const monthIdx = TURKISH_MONTHS.indexOf(monthName);
+          const monthName = match[2].toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
+          const monthIdx = ALL_MONTHS[monthName] ?? -1;
           if (monthIdx !== -1) {
             const target = new Date(current.getFullYear(), monthIdx, dayNum, 23, 59, 59, 999);
             if (target.getTime() < current.getTime()) {
@@ -141,7 +174,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
     return maxTs > 0 ? maxTs : (Date.now() + 24 * 60 * 60 * 1000);
   };
 
-  const availableDistricts = ['Tüm İlçeler', ...(DISTRICTS_MAP[selectedCity] || ['Merkez'])];
+  const availableDistricts = [ALL_DISTRICTS_SENTINEL, ...(DISTRICTS_MAP[selectedCity] || [t('common.defaultDistrict')])];
   const cityPitches = PITCH_DATABASE.filter(
     p => p.city.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '') === selectedCity.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '')
   );
@@ -150,9 +183,9 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
     if (!user) return;
     setLoading(true);
     try {
-      const finalDistrict = selectedDistrict === 'Tüm İlçeler' ? '' : selectedDistrict;
-      const finalPitch = selectedPitch === 'Tüm Sahalar' ? '' : selectedPitch;
-      const finalDatesStr = selectedDates.length > 0 ? selectedDates.join(', ') : 'Bugün';
+      const finalDistrict = selectedDistrict === ALL_DISTRICTS_SENTINEL ? '' : selectedDistrict;
+      const finalPitch = selectedPitch === ALL_PITCHES_SENTINEL ? '' : selectedPitch;
+      const finalDatesStr = selectedDates.length > 0 ? selectedDates.join(', ') : t('common.today');
       const availableUntil = calculateAvailableUntil(selectedDates);
 
       await saveUser({
@@ -166,15 +199,16 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
         availableNote: note.trim(),
       } as any);
 
+      const locStr = `${selectedCity}${finalDistrict ? ` - ${finalDistrict}` : ''}`;
       appAlert.alert(
-        '🟢 Maç Arama Sinyali Açıldı!',
-        `Durumunuz "${finalDatesStr}" (${selectedCity}${finalDistrict ? ` - ${finalDistrict}` : ''}) için aktif edildi. Kaptanlar sizi Oyuncu Arama listesinde en üstte görebilecek.`
+        t('matchSeeking.activatedTitle'),
+        t('matchSeeking.activatedMsg', { dates: finalDatesStr, location: locStr })
       );
       if (onSuccess) onSuccess();
       onClose();
     } catch (e) {
       console.error('Maç arama durumu güncelleme hatası:', e);
-      appAlert.alert('Hata', 'Durum güncellenirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchSeeking.updateErrorMsg'));
     } finally {
       setLoading(false);
     }
@@ -188,18 +222,20 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
         isLookingForMatch: false,
       } as any);
 
-      appAlert.alert('Sinyal Kapatıldı', 'Maç arama durumunuz devre dışı bırakıldı.');
+      appAlert.alert(t('matchSeeking.deactivatedTitle'), t('matchSeeking.deactivatedMsg'));
       if (onSuccess) onSuccess();
       onClose();
     } catch (e) {
       console.error('Maç arama durumu kapatma hatası:', e);
-      appAlert.alert('Hata', 'Durum güncellenirken bir sorun oluştu.');
+      appAlert.alert(t('common.error'), t('matchSeeking.updateErrorMsg'));
     } finally {
       setLoading(false);
     }
   };
 
   const isCurrentlyActive = Boolean(user?.isLookingForMatch);
+  const displayDistrict = selectedDistrict === ALL_DISTRICTS_SENTINEL ? t('common.allDistricts') : selectedDistrict;
+  const displayPitch = selectedPitch === ALL_PITCHES_SENTINEL ? t('common.allPitches') : selectedPitch;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onClose={onClose} onRequestClose={onClose}>
@@ -216,11 +252,11 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                 <MaterialIcons name="radar" size={22} color="#22c55e" />
               </View>
               <View>
-                <Text style={styles.headerTitle}>MAÇ ARAMA SİNYALİ</Text>
-                <Text style={styles.headerSub}>Kaptanların ve takımların radarına girin</Text>
+                <Text style={styles.headerTitle}>{t('matchSeeking.headerTitle')}</Text>
+                <Text style={styles.headerSub}>{t('matchSeeking.headerSub')}</Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityLabel={t('common.close')}>
               <MaterialIcons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
@@ -235,12 +271,12 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
               />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.statusCardTitle, isCurrentlyActive && { color: '#22c55e' }]}>
-                  {isCurrentlyActive ? 'SİNYALİNİZ AÇIK (YAYINDASINIZ)' : 'SİNYALİNİZ KAPALI'}
+                  {isCurrentlyActive ? t('matchSeeking.statusOnTitle') : t('matchSeeking.statusOffTitle')}
                 </Text>
                 <Text style={styles.statusCardDesc}>
                   {isCurrentlyActive
-                    ? 'Kaptanlar ve maç organizatörleri sizi "🟢 Maç Arayanlar" listesinde en üstte görüyor.'
-                    : 'Bugün veya yarın canınız maç mı çekti? Sinyalinizi açın, maç eksiği olan ekipler sizi anında kadroya alsın.'}
+                    ? t('matchSeeking.statusOnDesc')
+                    : t('matchSeeking.statusOffDesc')}
                 </Text>
               </View>
             </View>
@@ -248,15 +284,15 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
             {/* Tarih Seçimi (Çoklu Gün Seçimi) */}
             <View style={styles.section}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={styles.sectionLabel}>HANGİ GÜNLER OYNAMAK İSTİYORSUNUZ?</Text>
+                <Text style={styles.sectionLabel}>{t('matchSeeking.daysQuestion')}</Text>
                 <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.primary, fontWeight: 'bold' }}>
-                  {selectedDates.length} Gün Seçili
+                  {t('matchSeeking.daysSelectedCount', { count: selectedDates.length })}
                 </Text>
               </View>
 
               <View style={styles.chipsRow}>
                 {quickDateOptions.map((opt) => {
-                  const isSelected = selectedDates.some(d => d === opt.key || d.startsWith(opt.key));
+                  const isSelected = selectedDates.some(d => opt.matcher(d));
                   return (
                     <TouchableOpacity
                       key={opt.key}
@@ -275,14 +311,14 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                 })}
 
                 {/* Display any other selected custom dates */}
-                {selectedDates.filter(d => d !== 'Bugün' && d !== 'Yarın').map((d) => (
+                {selectedDates.filter(d => !isTodayToken(d) && !isTomorrowToken(d)).map((d) => (
                   <TouchableOpacity
                     key={d}
                     style={[styles.dateChip, styles.dateChipActive]}
                     onPress={() => toggleDate(d)}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.dateChipText, styles.dateChipTextActive]}>{d}</Text>
+                    <Text style={[styles.dateChipText, styles.dateChipTextActive]}>{formatMatchDateDisplay(d)}</Text>
                     <MaterialIcons name="close" size={13} color={theme.onPrimary} style={{ marginLeft: 2 }} />
                   </TouchableOpacity>
                 ))}
@@ -294,14 +330,14 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                   activeOpacity={0.8}
                 >
                   <MaterialIcons name="calendar-today" size={13} color={theme.primary} />
-                  <Text style={styles.datePickerBtnText}>+ Tarih Seç</Text>
+                  <Text style={styles.datePickerBtnText}>{t('matchSeeking.pickDateBtn')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
 
             {/* Konum & Tesis Filtreleri */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>LOKASYON VE SAHA TERCİHİ</Text>
+              <Text style={styles.sectionLabel}>{t('matchSeeking.locationSectionLabel')}</Text>
 
               {/* 1. İl / Şehir (ZORUNLU) */}
               <TouchableOpacity 
@@ -312,7 +348,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                 <View style={styles.pickerLeft}>
                   <MaterialIcons name="location-city" size={20} color={theme.primary} />
                   <View>
-                    <Text style={styles.pickerFieldLabel}>ŞEHİR <Text style={{ color: theme.primary }}>* (Zorunlu)</Text></Text>
+                    <Text style={styles.pickerFieldLabel}>{t('matchSeeking.cityLabel')} <Text style={{ color: theme.primary }}>{t('matchSeeking.requiredTag')}</Text></Text>
                     <Text style={styles.pickerFieldValue}>{selectedCity}</Text>
                   </View>
                 </View>
@@ -328,8 +364,8 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                 <View style={styles.pickerLeft}>
                   <MaterialIcons name="place" size={20} color={theme.secondary} />
                   <View>
-                    <Text style={styles.pickerFieldLabel}>İLÇE / BÖLGE (İsteğe Bağlı)</Text>
-                    <Text style={styles.pickerFieldValue}>{selectedDistrict}</Text>
+                    <Text style={styles.pickerFieldLabel}>{t('matchSeeking.districtLabel')}</Text>
+                    <Text style={styles.pickerFieldValue}>{displayDistrict}</Text>
                   </View>
                 </View>
                 <MaterialIcons name="keyboard-arrow-down" size={22} color={theme.textMuted} />
@@ -344,8 +380,8 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                 <View style={styles.pickerLeft}>
                   <MaterialIcons name="sports-soccer" size={20} color="#f59e0b" />
                   <View>
-                    <Text style={styles.pickerFieldLabel}>TESİS / SAHA (İsteğe Bağlı)</Text>
-                    <Text style={styles.pickerFieldValue} numberOfLines={1}>{selectedPitch}</Text>
+                    <Text style={styles.pickerFieldLabel}>{t('matchSeeking.pitchLabel')}</Text>
+                    <Text style={styles.pickerFieldValue} numberOfLines={1}>{displayPitch}</Text>
                   </View>
                 </View>
                 <MaterialIcons name="keyboard-arrow-down" size={22} color={theme.textMuted} />
@@ -354,14 +390,14 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
 
             {/* İsteğe Bağlı Not */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>KAPTANLARA NOTUNUZ (İSTEĞE BAĞLI)</Text>
+              <Text style={styles.sectionLabel}>{t('matchSeeking.noteLabel')}</Text>
               <View style={styles.inputWrap}>
                 <MaterialIcons name="chat-bubble-outline" size={18} color={theme.textMuted} />
                 <TextInput
                   style={styles.textInput}
                   value={note}
                   onChangeText={setNote}
-                  placeholder="Örn: 20:00'dan sonra uyar, her mevkide oynarım"
+                  placeholder={t('matchSeeking.notePlaceholder')}
                   placeholderTextColor="#adaaaa"
                   maxLength={70}
                 />
@@ -378,7 +414,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                   activeOpacity={0.8}
                 >
                   <MaterialIcons name="power-settings-new" size={18} color="#ef4444" />
-                  <Text style={styles.deactivateBtnText}>SİNYALİ KAPAT</Text>
+                  <Text style={styles.deactivateBtnText}>{t('matchSeeking.turnOffBtn')}</Text>
                 </TouchableOpacity>
               )}
 
@@ -394,7 +430,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                   <>
                     <MaterialIcons name="check-circle" size={20} color={theme.onPrimary} />
                     <Text style={styles.activateBtnText}>
-                      {isCurrentlyActive ? 'GÜNCELLE' : 'YAYINI BAŞLAT (MAÇ ARIYORUM)'}
+                      {isCurrentlyActive ? t('matchSeeking.updateBtn') : t('matchSeeking.activateBtn')}
                     </Text>
                   </>
                 )}
@@ -411,9 +447,9 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
             >
               <TouchableOpacity activeOpacity={1} style={styles.pickerModalBox}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <Text style={styles.pickerModalHeader}>DİĞER GÜNLERİ SEÇİN</Text>
+                  <Text style={styles.pickerModalHeader}>{t('matchSeeking.otherDaysTitle')}</Text>
                   <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.primary, fontWeight: 'bold' }}>
-                    Çoklu Seçim
+                    {t('matchSeeking.multiSelectHint')}
                   </Text>
                 </View>
                 <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
@@ -445,7 +481,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                   onPress={() => setDateModalVisible(false)}
                 >
                   <Text style={[styles.pickerModalCloseText, { color: theme.onPrimary }]}>
-                    TAMAM ({selectedDates.length} Gün Seçili)
+                    {t('matchSeeking.doneCountBtn', { count: selectedDates.length })}
                   </Text>
                 </TouchableOpacity>
               </TouchableOpacity>
@@ -460,7 +496,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
               onPress={() => setCityModalVisible(false)}
             >
               <TouchableOpacity activeOpacity={1} style={styles.pickerModalBox}>
-                <Text style={styles.pickerModalHeader}>ŞEHİR SEÇİN</Text>
+                <Text style={styles.pickerModalHeader}>{t('matchSeeking.selectCityTitle')}</Text>
                 <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
                   {CITIES_LIST.map((city) => (
                     <TouchableOpacity
@@ -468,8 +504,8 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                       style={[styles.pickerModalItem, selectedCity === city && styles.pickerModalItemActive]}
                       onPress={() => {
                         setSelectedCity(city);
-                        setSelectedDistrict('Tüm İlçeler');
-                        setSelectedPitch('Tüm Sahalar');
+                        setSelectedDistrict(ALL_DISTRICTS_SENTINEL);
+                        setSelectedPitch(ALL_PITCHES_SENTINEL);
                         setCityModalVisible(false);
                       }}
                     >
@@ -481,7 +517,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                   ))}
                 </ScrollView>
                 <TouchableOpacity style={styles.pickerModalClose} onPress={() => setCityModalVisible(false)}>
-                  <Text style={styles.pickerModalCloseText}>KAPAT</Text>
+                  <Text style={styles.pickerModalCloseText}>{toLocaleUpper(t('common.close'))}</Text>
                 </TouchableOpacity>
               </TouchableOpacity>
             </TouchableOpacity>
@@ -495,7 +531,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
               onPress={() => setDistrictModalVisible(false)}
             >
               <TouchableOpacity activeOpacity={1} style={styles.pickerModalBox}>
-                <Text style={styles.pickerModalHeader}>{selectedCity.toUpperCase()} - İLÇE SEÇİN</Text>
+                <Text style={styles.pickerModalHeader}>{t('matchSeeking.selectDistrictTitle', { city: toLocaleUpper(selectedCity) })}</Text>
                 <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
                   {availableDistricts.map((dist) => (
                     <TouchableOpacity
@@ -507,14 +543,14 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                       }}
                     >
                       <Text style={[styles.pickerModalItemText, selectedDistrict === dist && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                        {dist}
+                        {dist === ALL_DISTRICTS_SENTINEL ? t('common.allDistricts') : dist}
                       </Text>
                       {selectedDistrict === dist && <MaterialIcons name="check" size={18} color={theme.primary} />}
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
                 <TouchableOpacity style={styles.pickerModalClose} onPress={() => setDistrictModalVisible(false)}>
-                  <Text style={styles.pickerModalCloseText}>KAPAT</Text>
+                  <Text style={styles.pickerModalCloseText}>{toLocaleUpper(t('common.close'))}</Text>
                 </TouchableOpacity>
               </TouchableOpacity>
             </TouchableOpacity>
@@ -528,19 +564,19 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
               onPress={() => setPitchModalVisible(false)}
             >
               <TouchableOpacity activeOpacity={1} style={styles.pickerModalBox}>
-                <Text style={styles.pickerModalHeader}>{selectedCity.toUpperCase()} - SAHA SEÇİN</Text>
+                <Text style={styles.pickerModalHeader}>{t('matchSeeking.selectPitchTitle', { city: toLocaleUpper(selectedCity) })}</Text>
                 <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
                   <TouchableOpacity
-                    style={[styles.pickerModalItem, selectedPitch === 'Tüm Sahalar' && styles.pickerModalItemActive]}
+                    style={[styles.pickerModalItem, selectedPitch === ALL_PITCHES_SENTINEL && styles.pickerModalItemActive]}
                     onPress={() => {
-                      setSelectedPitch('Tüm Sahalar');
+                      setSelectedPitch(ALL_PITCHES_SENTINEL);
                       setPitchModalVisible(false);
                     }}
                   >
-                    <Text style={[styles.pickerModalItemText, selectedPitch === 'Tüm Sahalar' && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
-                      🏟️ Tüm Sahalar (Filtresiz)
+                    <Text style={[styles.pickerModalItemText, selectedPitch === ALL_PITCHES_SENTINEL && { color: theme.primary, fontFamily: Fonts.headlineBold }]}>
+                      {t('matchSeeking.allPitchesUnfiltered')}
                     </Text>
-                    {selectedPitch === 'Tüm Sahalar' && <MaterialIcons name="check" size={18} color={theme.primary} />}
+                    {selectedPitch === ALL_PITCHES_SENTINEL && <MaterialIcons name="check" size={18} color={theme.primary} />}
                   </TouchableOpacity>
 
                   {cityPitches.map((pitch) => (
@@ -566,7 +602,7 @@ export const MatchSeekingModal: React.FC<MatchSeekingModalProps> = ({
                   ))}
                 </ScrollView>
                 <TouchableOpacity style={styles.pickerModalClose} onPress={() => setPitchModalVisible(false)}>
-                  <Text style={styles.pickerModalCloseText}>KAPAT</Text>
+                  <Text style={styles.pickerModalCloseText}>{toLocaleUpper(t('common.close'))}</Text>
                 </TouchableOpacity>
               </TouchableOpacity>
             </TouchableOpacity>

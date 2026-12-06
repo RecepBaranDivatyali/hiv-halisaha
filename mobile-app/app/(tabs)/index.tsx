@@ -19,6 +19,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { isMatchPast, parseTargetTimestamp } from '@/services/dateUtils';
 import { auth } from '@/services/firebaseConfig';
 import { dbService } from '@/services/dbService';
+import { useTranslation } from '@/context/LanguageContext';
+import { formatMatchDateDisplay, formatLocaleNumber } from '@/i18n';
 
 const GUIDE_STORAGE_KEY = '@hiv_guide_viewed';
 
@@ -28,6 +30,7 @@ export default function HomeScreen() {
   const { matches, pastMatches, reloadMatches } = useMatches();
   const { user, saveUser } = useAuth();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -303,19 +306,19 @@ export default function HomeScreen() {
           onPress={() => setMenuVisible(true)}
           activeOpacity={0.7}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          accessibilityLabel="Menü"
+          accessibilityLabel={t('home.a11y.menu')}
           accessibilityRole="button"
         >
           <MaterialIcons name="menu" size={24} color={theme.primary} />
         </TouchableOpacity>
-        <Text style={styles.brandText}>H.İ.V.</Text>
+        <Text style={styles.brandText}>{t('app.shortName')}</Text>
         <View style={styles.headerRight}>
           <TouchableOpacity 
             style={styles.iconBtn} 
             onPress={handleOpenGuide}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Kullanım Rehberi"
+            accessibilityLabel={t('home.a11y.guide')}
             accessibilityRole="button"
           >
             <MaterialIcons name="help-outline" size={24} color={theme.primary} />
@@ -325,7 +328,7 @@ export default function HomeScreen() {
             onPress={() => router.push('/conversations')}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Mesajlar"
+            accessibilityLabel={t('home.a11y.messages')}
             accessibilityRole="button"
           >
             <MaterialIcons name="chat" size={24} color={theme.primary} />
@@ -335,7 +338,7 @@ export default function HomeScreen() {
             onPress={() => setNotifModalVisible(true)}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Bildirimler"
+            accessibilityLabel={t('home.a11y.notifications')}
             accessibilityRole="button"
           >
             <MaterialIcons name="notifications" size={24} color={theme.primary} />
@@ -376,7 +379,7 @@ export default function HomeScreen() {
                       {m.arena}
                     </Text>
                     <Text style={styles.compactUpcomingSub} numberOfLines={1}>
-                      {m.dateTime?.split(' • ')[0] || m.dateTime}
+                      {formatMatchDateDisplay(m.dateTime?.split(' • ')[0] || m.dateTime)}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -387,7 +390,7 @@ export default function HomeScreen() {
                     activeOpacity={0.85}
                     onPress={() => router.push({ pathname: '/match-room', params: { matchId: m.id } })}
                   >
-                    <Text style={styles.compactUpcomingBtnText}>ODAYA GİT</Text>
+                    <Text style={styles.compactUpcomingBtnText}>{t('home.goToRoom')}</Text>
                     <MaterialIcons name="chevron-right" size={14} color={theme.onSecondary} />
                   </TouchableOpacity>
                 </View>
@@ -401,9 +404,9 @@ export default function HomeScreen() {
                 <MaterialIcons name="event-available" size={22} color={theme.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.emptyUpcomingTopTitle}>YAKLAŞAN MAÇIN YOK</Text>
+                <Text style={styles.emptyUpcomingTopTitle}>{t('home.noUpcomingTitle')}</Text>
                 <Text style={styles.emptyUpcomingTopSub} numberOfLines={2}>
-                  Henüz planlanmış bir maçın bulunmuyor. Yeni bir maç oluştur veya maç ara.
+                  {t('home.noUpcomingSub')}
                 </Text>
               </View>
             </View>
@@ -413,7 +416,7 @@ export default function HomeScreen() {
               onPress={() => setCreateMatchVisible(true)}
             >
               <MaterialIcons name="add" size={16} color={theme.onPrimary} />
-              <Text style={styles.emptyUpcomingTopBtnText}>MAÇ KUR</Text>
+              <Text style={styles.emptyUpcomingTopBtnText}>{t('home.createMatch')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -433,7 +436,7 @@ export default function HomeScreen() {
               </View>
               <View style={styles.compactReviewTextGroup}>
                 <Text style={styles.compactReviewTitle} numberOfLines={1}>
-                  Maç nasıldı?
+                  {t('home.howWasMatch')}
                 </Text>
                 <Text style={styles.compactReviewArena} numberOfLines={1}>
                   {m.arena}
@@ -450,14 +453,14 @@ export default function HomeScreen() {
                 }}
               >
                 <MaterialIcons name="star" size={12} color={theme.onPrimary} />
-                <Text style={styles.compactReviewBtnText}>DEĞERLENDİR</Text>
+                <Text style={styles.compactReviewBtnText}>{t('home.rate')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity 
                 style={styles.compactReviewDismissBtn}
                 onPress={() => handleDismissReview(m.id)}
                 hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-                accessibilityLabel="Kapat"
+                accessibilityLabel={t('common.close')}
               >
                 <MaterialIcons name="close" size={16} color={theme.textMuted} />
               </TouchableOpacity>
@@ -478,13 +481,13 @@ export default function HomeScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.guideBannerTitle}>H.İ.V. NASIL KULLANILIR?</Text>
+                  <Text style={styles.guideBannerTitle}>{t('home.guideTitle')}</Text>
                   <View style={styles.guideBannerBadge}>
-                    <Text style={styles.guideBannerBadgeText}>REHBER</Text>
+                    <Text style={styles.guideBannerBadgeText}>{t('home.guideBadge')}</Text>
                   </View>
                 </View>
                 <Text style={styles.guideBannerSub} numberOfLines={1}>
-                  Maç oluşturma, rezervasyon, mevkiler ve ödeme rehberi
+                  {t('home.guideSub')}
                 </Text>
               </View>
               <MaterialIcons name="chevron-right" size={18} color={theme.primary} />
@@ -493,7 +496,7 @@ export default function HomeScreen() {
               style={styles.guideBannerDismissBtn}
               onPress={handleDismissGuide}
               hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-              accessibilityLabel="Rehberi Gizle"
+              accessibilityLabel={t('home.a11y.hideGuide')}
             >
               <MaterialIcons name="close" size={16} color={theme.textMuted} />
             </TouchableOpacity>
@@ -526,22 +529,22 @@ export default function HomeScreen() {
               </View>
               <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
                 <Text style={styles.beaconActiveTitle} numberOfLines={1}>
-                  MAÇ ARIYORSUNUZ
+                  {t('home.seekingTitle')}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
                   <View style={[styles.beaconDateTag, { maxWidth: '100%' }]}>
                     <Text style={styles.beaconDateTagText} numberOfLines={1} ellipsizeMode="tail">
-                      📅 {user.availableDate || 'Bugün'}
+                      📅 {formatMatchDateDisplay(user.availableDate || t('common.today'))}
                     </Text>
                   </View>
                 </View>
                 <Text style={styles.beaconActiveSub} numberOfLines={1} ellipsizeMode="tail">
-                  {user.availableNote ? `💬 "${user.availableNote}"` : 'Kaptanlar seni oyuncu arama listesinde en üstte görüyor!'}
+                  {user.availableNote ? `💬 "${user.availableNote}"` : t('home.seekingDefaultNote')}
                 </Text>
               </View>
             </View>
             <View style={[styles.beaconEditBadge, { flexShrink: 0 }]}>
-              <Text style={styles.beaconEditBadgeText}>Düzenle</Text>
+              <Text style={styles.beaconEditBadgeText}>{t('home.edit')}</Text>
               <MaterialIcons name="chevron-right" size={16} color="#22c55e" />
             </View>
           </Bouncable>
@@ -554,14 +557,14 @@ export default function HomeScreen() {
               <MaterialIcons name="radar" size={22} color={theme.primary} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.beaconInactiveTitle}>BUGÜN VEYA YARIN MAÇ MI ARIYORSUN?</Text>
+              <Text style={styles.beaconInactiveTitle}>{t('home.seekingInactiveTitle')}</Text>
               <Text style={styles.beaconInactiveSub}>
-                Sinyalini aç, eksik oyuncusu olan kaptanlar seni hemen kadroya alsın.
+                {t('home.seekingInactiveSub')}
               </Text>
             </View>
             <View style={styles.beaconActionBtn}>
               <MaterialIcons name="add-alert" size={14} color={theme.onPrimary} />
-              <Text style={styles.beaconActionBtnText}>İlan Ver</Text>
+              <Text style={styles.beaconActionBtnText}>{t('home.postAd')}</Text>
             </View>
           </Bouncable>
         )}
@@ -569,14 +572,14 @@ export default function HomeScreen() {
 
 
         <View style={styles.sectionHeaderBox}>
-          <Text style={styles.sectionTitle}>HAFTALIK ETKİ</Text>
+          <Text style={styles.sectionTitle}>{t('home.weeklyImpact')}</Text>
         </View>
 
         <View style={styles.impactCard}>
           {(user?.stats?.matchesPlayed ?? 0) === 0 && myMatches.length === 0 ? (
             <View style={styles.impactEmptyBox}>
               <MaterialIcons name="bar-chart" size={32} color={theme.surfaceContainerHighest} />
-              <Text style={styles.impactEmptyText}>Maçlara katıldıkça veya maç kurdukça istatistiklerin burada görünecek</Text>
+              <Text style={styles.impactEmptyText}>{t('home.impactEmpty')}</Text>
             </View>
           ) : (
             <>
@@ -584,15 +587,15 @@ export default function HomeScreen() {
                 <View style={styles.statCard}>
                   <MaterialIcons name="sports-soccer" size={24} color={theme.primary} />
                   <View style={styles.statInfo}>
-                    <Text style={styles.statVal}>{myMatches.length}</Text>
-                    <Text style={styles.statLabel}>ORGANİZATÖR</Text>
+                    <Text style={styles.statVal}>{formatLocaleNumber(myMatches.length)}</Text>
+                    <Text style={styles.statLabel}>{t('home.statOrganizer')}</Text>
                   </View>
                 </View>
                 <View style={styles.statCard}>
                   <MaterialIcons name="sports-score" size={24} color={theme.secondary} />
                   <View style={styles.statInfo}>
-                    <Text style={styles.statVal}>{weeklyGoals}</Text>
-                    <Text style={styles.statLabel}>TOPLAM GOL</Text>
+                    <Text style={styles.statVal}>{formatLocaleNumber(weeklyGoals)}</Text>
+                    <Text style={styles.statLabel}>{t('home.statTotalGoals')}</Text>
                   </View>
                 </View>
               </View>
@@ -604,8 +607,8 @@ export default function HomeScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <MaterialIcons name="emoji-events" size={24} color={theme.tertiary} />
                   <View>
-                    <Text style={styles.statVal}>%{winRate}</Text>
-                    <Text style={styles.statLabel}>KAZANMA ORANI</Text>
+                    <Text style={styles.statVal}>{t('home.winRatePercent', { rate: winRate })}</Text>
+                    <Text style={styles.statLabel}>{t('home.statWinRate')}</Text>
                   </View>
                 </View>
                 <MaterialIcons name="chevron-right" size={20} color={theme.border} />
@@ -615,7 +618,7 @@ export default function HomeScreen() {
               </View>
               <View style={styles.impactFooter}>
                 <Text style={styles.impactScoreText}>
-                  {myMatches.length > 0 ? `${myMatches.length} Maç Organizatörlüğü` : 'Henüz maç yok'}
+                  {myMatches.length > 0 ? t('home.organizedCount', { count: formatLocaleNumber(myMatches.length) }) : t('home.noMatchesYet')}
                 </Text>
               </View>
             </>
@@ -643,9 +646,9 @@ export default function HomeScreen() {
               <View style={styles.successIconCircle}>
                 <MaterialIcons name="check" size={48} color={theme.onPrimary} />
               </View>
-              <Text style={styles.successTitle}>MAÇ OLUŞTURULDU!</Text>
+              <Text style={styles.successTitle}>{t('home.matchCreated')}</Text>
               <Text style={styles.successSub}>
-                İlanınız başarıyla kaydedildi.
+                {t('home.matchCreatedSub')}
               </Text>
             </Animated.View>
           </TouchableOpacity>

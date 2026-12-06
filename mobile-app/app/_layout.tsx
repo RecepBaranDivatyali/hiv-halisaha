@@ -23,6 +23,7 @@ import { db } from '@/services/firebaseConfig';
 import { useAuth } from '@/hooks/use-auth';
 import { AuthProvider, checkIsAdmin } from '@/context/AuthContext';
 import { ThemeProvider as AppThemeProvider, useTheme } from '@/context/ThemeContext';
+import { LanguageProvider, useTranslation } from '@/context/LanguageContext';
 import { AppAlertHost } from '@/components/AppAlertHost';
 
 export const unstable_settings = {
@@ -165,9 +166,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppThemeProvider>
-        <AuthProvider>
-          <AppContent />
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <AppContent />
+          </AuthProvider>
+        </LanguageProvider>
       </AppThemeProvider>
     </SafeAreaProvider>
   );
@@ -186,6 +189,7 @@ function MaintenanceScreen({
   onAdminLogin: () => void;
   onRefresh: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [checking, setChecking] = useState(false);
 
   const handleCheckAgain = async () => {
@@ -257,7 +261,7 @@ function MaintenanceScreen({
           letterSpacing: 1.2,
           textTransform: 'uppercase',
         }}>
-          BAKIM ÇALIŞMASI AKTİF
+          {t('maintenance.badge')}
         </Text>
       </View>
 
@@ -271,7 +275,7 @@ function MaintenanceScreen({
         letterSpacing: -0.5,
         marginBottom: 12,
       }}>
-        SİSTEM BAKIMDA
+        {t('maintenance.title')}
       </Text>
 
       {/* Subtitle / Description */}
@@ -284,7 +288,7 @@ function MaintenanceScreen({
         marginBottom: 28,
         maxWidth: 320,
       }}>
-        {message || 'Saha çizgileri yenileniyor ve sunucularımız güçlendiriliyor. Kısa süre sonra tekrar sahadayız!'}
+        {message || t('maintenance.defaultMessage')}
       </Text>
 
       {/* Action Buttons */}
@@ -305,7 +309,7 @@ function MaintenanceScreen({
               <MaterialIcons name="person" size={20} color="#8eff71" />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
-                  {user.name || 'Oyuncu'}
+                  {user.name || t('common.player')}
                 </Text>
                 <Text style={{ color: '#718096', fontSize: 11 }} numberOfLines={1}>
                   {user.email}
@@ -330,7 +334,7 @@ function MaintenanceScreen({
             >
               <MaterialIcons name="logout" size={18} color="#ef4444" />
               <Text style={{ color: '#ef4444', fontWeight: '700', fontSize: 13 }}>
-                Çıkış Yap
+                {t('maintenance.logout')}
               </Text>
             </TouchableOpacity>
           </>
@@ -354,7 +358,7 @@ function MaintenanceScreen({
           >
             <MaterialIcons name="admin-panel-settings" size={20} color="#064200" />
             <Text style={{ color: '#064200', fontWeight: '800', fontSize: 13 }}>
-              YÖNETİCİ GİRİŞİ
+              {t('maintenance.adminLogin')}
             </Text>
           </TouchableOpacity>
         )}
@@ -379,7 +383,7 @@ function MaintenanceScreen({
             <MaterialIcons name="refresh" size={16} color="#718096" />
           )}
           <Text style={{ color: '#718096', fontSize: 12, fontWeight: '600' }}>
-            {checking ? 'Kontrol ediliyor...' : 'Yeniden Kontrol Et'}
+            {checking ? t('maintenance.checking') : t('maintenance.checkAgain')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -390,6 +394,7 @@ function MaintenanceScreen({
 function AppContent() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
+  const { t } = useTranslation();
   const { user, loading, logout } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -482,7 +487,7 @@ function AppContent() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingRight: 8 }}>
                 <MaterialIcons name="security" size={16} color="#8eff71" />
                 <Text style={{ color: '#8eff71', fontSize: 11, fontWeight: '700' }} numberOfLines={1}>
-                  Bakım Modu Aktif — Sadece Yönetici Girişi
+                  {t('maintenance.adminBanner')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -491,7 +496,7 @@ function AppContent() {
               >
                 <MaterialIcons name="arrow-back" size={14} color="#ccc" />
                 <Text style={{ color: '#ccc', fontSize: 11, fontWeight: '600' }}>
-                  Bakım Ekranı
+                  {t('maintenance.backToMaintenance')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -562,7 +567,7 @@ function AppContent() {
           >
             <MaterialIcons name="admin-panel-settings" size={16} color="#8eff71" />
             <Text style={{ color: '#8eff71', fontSize: 12, fontWeight: '800', letterSpacing: 0.3 }}>
-              Admin Paneli →
+              {t('maintenance.adminPanelLink')}
             </Text>
           </TouchableOpacity>
         )}

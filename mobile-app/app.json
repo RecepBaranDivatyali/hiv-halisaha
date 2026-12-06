@@ -4,7 +4,7 @@
     "slug": "hiv-halisaha",
     "owner": "baranimoley",
     "version": "1.0.3",
-    "description": "Halısahaya İhtiyacım Var — Maç bul, oyuncu bul, kulüp kur.",
+    "description": "H.İ.V. — Find football pitches, join local matches, and build your club.",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "hivapp",
@@ -14,9 +14,10 @@
       "bundleIdentifier": "com.hiv.halisaha",
       "buildNumber": "4",
       "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Profil fotoğrafı ve kulüp amblemi çekebilmeniz için kamera erişimi gereklidir.",
-        "NSPhotoLibraryUsageDescription": "Profil fotoğrafı ve kulüp amblemi seçebilmeniz için fotoğraf galerisi erişimi gereklidir."
+        "NSCameraUsageDescription": "Camera access is required so you can take a profile photo and club crest.",
+        "NSPhotoLibraryUsageDescription": "Photo library access is required so you can choose a profile photo and club crest."
       }
     },
     "android": {
@@ -57,11 +58,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Profil fotoğrafı ve kulüp amblemi seçebilmeniz için fotoğraf galerisi erişimi gereklidir.",
-          "cameraPermission": "Profil fotoğrafı ve kulüp amblemi çekebilmeniz için kamera erişimi gereklidir."
+          "photosPermission": "Photo library access is required so you can choose a profile photo and club crest.",
+          "cameraPermission": "Camera access is required so you can take a profile photo and club crest."
         }
       ]
     ],
+    "locales": {
+      "en": "./locales/en.json",
+      "tr": "./locales/tr.json"
+    },
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": false

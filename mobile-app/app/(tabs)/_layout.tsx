@@ -7,9 +7,11 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { HapticTab } from '@/components/haptic-tab';
 import { useTheme } from '@/context/ThemeContext';
 import { Fonts } from '@/constants/theme';
+import { useTranslation } from '@/context/LanguageContext';
 
 export default function TabLayout() {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
 
   return (
@@ -53,35 +55,35 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Ana Sayfa',
+          title: t('tabs.home'),
           tabBarIcon: ({ color }) => <MaterialIcons size={24} name="home" color={color} />,
         }}
       />
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Arama',
+          title: t('tabs.search'),
           tabBarIcon: ({ color }) => <MaterialIcons size={24} name="search" color={color} />,
         }}
       />
       <Tabs.Screen
         name="matches"
         options={{
-          title: 'Maçlar',
+          title: t('tabs.matches'),
           tabBarIcon: ({ color }) => <MaterialIcons size={24} name="sports-soccer" color={color} />,
         }}
       />
       <Tabs.Screen
         name="clubs"
         options={{
-          title: 'Kulüpler',
+          title: t('tabs.clubs'),
           tabBarIcon: ({ color }) => <MaterialIcons size={24} name="groups" color={color} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profil',
+          title: t('tabs.profile'),
           tabBarIcon: ({ color }) => <MaterialIcons size={24} name="person" color={color} />,
         }}
       />

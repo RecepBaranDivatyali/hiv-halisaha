@@ -7,7 +7,6 @@ import {
   ScrollView, 
   TextInput, 
   Switch, 
-  Alert, 
   ActivityIndicator,
   Linking,
   KeyboardAvoidingView,
@@ -20,6 +19,9 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService } from '@/services/dbService';
 import { PitchDatabaseItem } from '@/config/pitches';
+import { appAlert } from '@/services/appAlert';
+import { useTranslation } from '@/context/LanguageContext';
+import { translateSurface } from '@/i18n';
 
 interface PitchDetailModalProps {
   visible: boolean;
@@ -38,6 +40,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
 
   const [isEditing, setIsEditing] = useState(false);
@@ -104,7 +107,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
 
   const handleSubmitProposal = async () => {
     if (!user) {
-      Alert.alert('Giriş Gerekli', 'Bilgi önerisinde bulunmak için lütfen giriş yapın.');
+      appAlert.alert(t('pitchDetail.loginRequiredTitle'), t('pitchDetail.loginRequiredMsg'));
       return;
     }
 
@@ -146,24 +149,24 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
         city: pitch.city,
         district: pitch.district,
         userId: user.uid || 'anon',
-        userName: user.name || 'Futbolsever',
+        userName: user.name || t('pitchDetail.defaultUserName'),
         userAvatar: user.avatar,
         originalData,
         proposedData,
         notes: proposalNotes.trim() || undefined,
       });
 
-      Alert.alert(
-        '✓ Öneriniz İletildi!',
-        'Tesis bilgilerine yaptığınız katkı için teşekkürler! Değişiklikler admin incelemesinden sonra güncellenecektir.',
-        [{ text: 'Tamam', onPress: () => {
+      appAlert.alert(
+        t('pitchDetail.proposalSentTitle'),
+        t('pitchDetail.proposalSentMsg'),
+        [{ text: t('common.ok'), onPress: () => {
           setIsEditing(false);
           if (onProposalSubmitted) onProposalSubmitted();
           onClose();
         }}]
       );
     } catch {
-      Alert.alert('Hata', 'Öneri gönderilirken bir sorun oluştu. Lütfen tekrar deneyin.');
+      appAlert.alert(t('common.error'), t('pitchDetail.proposalErrorMsg'));
     } finally {
       setSubmitting(false);
     }
@@ -183,7 +186,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
               <View style={styles.headerTitleRow}>
                 <MaterialIcons name="stadium" size={20} color={theme.primary} />
                 <Text style={styles.headerTitle} numberOfLines={1}>
-                  {isEditing ? 'BİLGİ ÖNER & DÜZELT' : 'TESİS DETAYLARI'}
+                  {isEditing ? t('pitchDetail.editTitle') : t('pitchDetail.viewTitle')}
                 </Text>
               </View>
               <Text style={styles.headerSub} numberOfLines={1}>
@@ -202,13 +205,14 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <MaterialIcons name="edit" size={18} color={theme.primary} />
-                    <Text style={styles.actionBtnEditText}>DÜZENLE</Text>
+                    <Text style={styles.actionBtnEditText}>{t('pitchDetail.editBtn')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     style={styles.closeBtn}
                     onPress={onClose}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={t('common.close')}
                   >
                     <MaterialIcons name="close" size={20} color={theme.textMuted} />
                   </TouchableOpacity>
@@ -236,7 +240,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                     ) : (
                       <>
                         <MaterialIcons name="check" size={18} color={theme.background} />
-                        <Text style={styles.actionBtnSaveText}>GÖNDER</Text>
+                        <Text style={styles.actionBtnSaveText}>{t('pitchDetail.submitBtn')}</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -257,42 +261,42 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 <View style={styles.infoBanner}>
                   <MaterialIcons name="info-outline" size={16} color={theme.primary} />
                   <Text style={styles.infoBannerText}>
-                    Eksik veya değişmiş bilgileri düzenleyin. Admin onayladığında tüm oyuncular için güncellenecektir.
+                    {t('pitchDetail.infoBanner')}
                   </Text>
                 </View>
 
                 {/* 1. Ücretler */}
-                <Text style={styles.formSectionTitle}>1. SAHA ÜCRETLERİ</Text>
+                <Text style={styles.formSectionTitle}>{t('pitchDetail.sectionFees')}</Text>
                 <View style={styles.formRow}>
                   <View style={styles.formCol}>
-                    <Text style={styles.inputLabel}>Saatlik Normal Ücret (₺)</Text>
+                    <Text style={styles.inputLabel}>{t('pitchDetail.hourlyFeeLabel')}</Text>
                     <TextInput
                       style={styles.input}
                       value={hourlyFee}
                       onChangeText={setHourlyFee}
                       keyboardType="numeric"
-                      placeholder="Örn: 780"
+                      placeholder={t('pitchDetail.hourlyFeePlaceholder')}
                       placeholderTextColor={theme.textMuted}
                     />
                   </View>
                   <View style={styles.formCol}>
-                    <Text style={styles.inputLabel}>Saatlik Abone Ücreti (₺)</Text>
+                    <Text style={styles.inputLabel}>{t('pitchDetail.subscriberFeeLabel')}</Text>
                     <TextInput
                       style={styles.input}
                       value={subscriberFee}
                       onChangeText={setSubscriberFee}
                       keyboardType="numeric"
-                      placeholder="Örn: 700"
+                      placeholder={t('pitchDetail.subscriberFeePlaceholder')}
                       placeholderTextColor={theme.textMuted}
                     />
                   </View>
                 </View>
 
                 {/* 2. Çalışma Saatleri */}
-                <Text style={[styles.formSectionTitle, { marginTop: 14 }]}>2. ÇALIŞMA SAATLERİ</Text>
+                <Text style={[styles.formSectionTitle, { marginTop: 14 }]}>{t('pitchDetail.sectionHours')}</Text>
                 <View style={styles.formRow}>
                   <View style={styles.formCol}>
-                    <Text style={styles.inputLabel}>İlk Maç Saati (Açılış)</Text>
+                    <Text style={styles.inputLabel}>{t('pitchDetail.openingTimeLabel')}</Text>
                     <TextInput
                       style={styles.input}
                       value={openingTime}
@@ -302,7 +306,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                     />
                   </View>
                   <View style={styles.formCol}>
-                    <Text style={styles.inputLabel}>Son Maç Bitişi (Kapanış)</Text>
+                    <Text style={styles.inputLabel}>{t('pitchDetail.closingTimeLabel')}</Text>
                     <TextInput
                       style={styles.input}
                       value={closingTime}
@@ -314,21 +318,21 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 </View>
 
                 {/* 3. İletişim / Tel */}
-                <Text style={[styles.formSectionTitle, { marginTop: 14 }]}>3. İLETİŞİM</Text>
+                <Text style={[styles.formSectionTitle, { marginTop: 14 }]}>{t('pitchDetail.sectionContact')}</Text>
                 <TextInput
                   style={styles.input}
                   value={phone}
                   onChangeText={setPhone}
-                  placeholder="0312 ... veya 0532 ..."
+                  placeholder={t('pitchDetail.phonePlaceholder')}
                   placeholderTextColor={theme.textMuted}
                   keyboardType="phone-pad"
                 />
 
                 {/* 4. Format Uygunluğu */}
-                <Text style={[styles.formSectionTitle, { marginTop: 14 }]}>4. KAÇA KAÇ OYNANIR?</Text>
-                <Text style={styles.inputHint}>Yeşil: İdeal Formatlar • Sarı: Sıkışık/Dar Oynanabilenler</Text>
+                <Text style={[styles.formSectionTitle, { marginTop: 14 }]}>{t('pitchDetail.sectionFormats')}</Text>
+                <Text style={styles.inputHint}>{t('pitchDetail.formatsHint')}</Text>
                 
-                <Text style={[styles.subLabelText, { marginTop: 6 }]}>İdeal Formatlar (Yeşil):</Text>
+                <Text style={[styles.subLabelText, { marginTop: 6 }]}>{t('pitchDetail.idealFormatsLabel')}</Text>
                 <View style={styles.modeChipsWrap}>
                   {ALL_MODES.map(m => (
                     <TouchableOpacity
@@ -341,7 +345,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                   ))}
                 </View>
 
-                <Text style={[styles.subLabelText, { marginTop: 8 }]}>Sıkışık/Dar Oynanabilen Formatlar (Sarı):</Text>
+                <Text style={[styles.subLabelText, { marginTop: 8 }]}>{t('pitchDetail.tightFormatsLabel')}</Text>
                 <View style={styles.modeChipsWrap}>
                   {ALL_MODES.map(m => (
                     <TouchableOpacity
@@ -355,12 +359,12 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 </View>
 
                 {/* 5. Ekipman Kiralama ve Olanaklar */}
-                <Text style={[styles.formSectionTitle, { marginTop: 16 }]}>5. EKİPMAN & OLANAKLAR</Text>
+                <Text style={[styles.formSectionTitle, { marginTop: 16 }]}>{t('pitchDetail.sectionAmenities')}</Text>
                 
                 <View style={styles.toggleRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.toggleTitle}>Krampon Kiralama</Text>
-                    <Text style={styles.toggleSub}>Tesiste krampon kiralanabiliyor mu?</Text>
+                    <Text style={styles.toggleTitle}>{t('pitchDetail.bootsRental')}</Text>
+                    <Text style={styles.toggleSub}>{t('pitchDetail.bootsRentalSub')}</Text>
                   </View>
                   <Switch
                     value={bootsRental}
@@ -372,13 +376,13 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 {bootsRental && (
                   <View style={[styles.formRow, { marginTop: 6 }]}>
                     <View style={styles.formCol}>
-                      <Text style={styles.inputLabel}>Krampon Kiralama Ücreti (₺)</Text>
+                      <Text style={styles.inputLabel}>{t('pitchDetail.bootsFeeLabel')}</Text>
                       <TextInput
                         style={styles.input}
                         value={bootsFee}
                         onChangeText={setBootsFee}
                         keyboardType="numeric"
-                        placeholder="Örn: 50"
+                        placeholder={t('pitchDetail.bootsFeePlaceholder')}
                         placeholderTextColor={theme.textMuted}
                       />
                     </View>
@@ -387,8 +391,8 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
 
                 <View style={[styles.toggleRow, { marginTop: 10 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.toggleTitle}>Kaleci Eldiveni Kiralama</Text>
-                    <Text style={styles.toggleSub}>Eldiven veriliyor mu?</Text>
+                    <Text style={styles.toggleTitle}>{t('pitchDetail.glovesRental')}</Text>
+                    <Text style={styles.toggleSub}>{t('pitchDetail.glovesRentalSub')}</Text>
                   </View>
                   <Switch
                     value={glovesRental}
@@ -400,13 +404,13 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 {glovesRental && (
                   <View style={[styles.formRow, { marginTop: 6 }]}>
                     <View style={styles.formCol}>
-                      <Text style={styles.inputLabel}>Eldiven Kiralama Ücreti (₺)</Text>
+                      <Text style={styles.inputLabel}>{t('pitchDetail.glovesFeeLabel')}</Text>
                       <TextInput
                         style={styles.input}
                         value={glovesFee}
                         onChangeText={setGlovesFee}
                         keyboardType="numeric"
-                        placeholder="Örn: 30"
+                        placeholder={t('pitchDetail.glovesFeePlaceholder')}
                         placeholderTextColor={theme.textMuted}
                       />
                     </View>
@@ -414,7 +418,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 )}
 
                 <View style={[styles.toggleRow, { marginTop: 10 }]}>
-                  <Text style={styles.toggleTitle}>Yelek Temini (Ücretsiz)</Text>
+                  <Text style={styles.toggleTitle}>{t('pitchDetail.vestsProvided')}</Text>
                   <Switch
                     value={vestsProvided}
                     onValueChange={setVestsProvided}
@@ -424,7 +428,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 </View>
 
                 <View style={[styles.toggleRow, { marginTop: 10 }]}>
-                  <Text style={styles.toggleTitle}>Sıcak Duş / Soyunma Odası</Text>
+                  <Text style={styles.toggleTitle}>{t('pitchDetail.showerAvailable')}</Text>
                   <Switch
                     value={showerAvailable}
                     onValueChange={setShowerAvailable}
@@ -434,7 +438,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 </View>
 
                 <View style={[styles.toggleRow, { marginTop: 10 }]}>
-                  <Text style={styles.toggleTitle}>Otopark Alanı</Text>
+                  <Text style={styles.toggleTitle}>{t('pitchDetail.parkingAvailable')}</Text>
                   <Switch
                     value={parkingAvailable}
                     onValueChange={setParkingAvailable}
@@ -444,12 +448,12 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 </View>
 
                 {/* Ek Açıklama */}
-                <Text style={[styles.formSectionTitle, { marginTop: 16 }]}>6. DEĞİŞİKLİK NOTU / AÇIKLAMA</Text>
+                <Text style={[styles.formSectionTitle, { marginTop: 16 }]}>{t('pitchDetail.sectionNotes')}</Text>
                 <TextInput
                   style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
                   value={proposalNotes}
                   onChangeText={setProposalNotes}
-                  placeholder="Örn: Zemin yenilendi, son saat 22:00 oldu."
+                  placeholder={t('pitchDetail.notesPlaceholder')}
                   placeholderTextColor={theme.textMuted}
                   multiline
                 />
@@ -476,26 +480,26 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                       activeOpacity={0.7}
                     >
                       <MaterialIcons name="phone" size={15} color={theme.primary} />
-                      <Text style={styles.phoneText}>{pitch.phone} (Ara)</Text>
+                      <Text style={styles.phoneText}>{t('pitchDetail.callAction', { phone: pitch.phone })}</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
 
                 {/* Ücret Bilgileri */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.blockTitle}>💰 SAHA ÜCRETLERİ</Text>
+                  <Text style={styles.blockTitle}>{t('pitchDetail.viewFeesTitle')}</Text>
                   <View style={styles.priceRow}>
                     <View style={styles.priceBox}>
-                      <Text style={styles.priceLabel}>Tek Maç (Saatlik)</Text>
+                      <Text style={styles.priceLabel}>{t('pitchDetail.singleMatchHourly')}</Text>
                       <Text style={[styles.priceValue, { color: theme.primary }]}>
-                        {pitch.hourlyFee ? `₺${pitch.hourlyFee}` : 'Belirtilmedi'}
+                        {pitch.hourlyFee ? `₺${pitch.hourlyFee}` : t('pitchDetail.notSpecified')}
                       </Text>
                     </View>
                     <View style={styles.priceDivider} />
                     <View style={styles.priceBox}>
-                      <Text style={styles.priceLabel}>Abone (Saatlik)</Text>
+                      <Text style={styles.priceLabel}>{t('pitchDetail.subscriberHourly')}</Text>
                       <Text style={[styles.priceValue, { color: '#38bdf8' }]}>
-                        {pitch.subscriberFee ? `₺${pitch.subscriberFee}` : 'Farklı Tarifede'}
+                        {pitch.subscriberFee ? `₺${pitch.subscriberFee}` : t('pitchDetail.differentTariff')}
                       </Text>
                     </View>
                   </View>
@@ -503,30 +507,30 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
 
                 {/* Çalışma Saatleri */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.blockTitle}>⏰ ÇALIŞMA SAATLERİ</Text>
+                  <Text style={styles.blockTitle}>{t('pitchDetail.viewHoursTitle')}</Text>
                   <View style={styles.hoursBox}>
                     <MaterialIcons name="access-time" size={16} color={theme.primary} />
                     <Text style={styles.hoursText}>
-                      İlk Maç: <Text style={{ color: theme.text, fontFamily: Fonts.headlineBold }}>{pitch.openingTime || '09:00'}</Text> • 
-                      Kapanış: <Text style={{ color: theme.text, fontFamily: Fonts.headlineBold }}>{pitch.closingTime || '22:00'}</Text>
+                      {t('pitchDetail.firstMatchLabel')} <Text style={{ color: theme.text, fontFamily: Fonts.headlineBold }}>{pitch.openingTime || '09:00'}</Text> • {' '}
+                      {t('pitchDetail.closingLabel')} <Text style={{ color: theme.text, fontFamily: Fonts.headlineBold }}>{pitch.closingTime || '22:00'}</Text>
                     </Text>
                   </View>
                 </View>
 
                 {/* Desteklenen Formatlar (Kaça Kaç) */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.blockTitle}>⚽ OYNANABİLEN FORMATLAR</Text>
+                  <Text style={styles.blockTitle}>{t('pitchDetail.viewFormatsTitle')}</Text>
                   <View style={styles.formatPillRow}>
                     {(pitch.optimalModes || ['7v7']).map(m => (
                       <View key={`view-opt-${m}`} style={styles.optimalPill}>
                         <MaterialIcons name="check" size={12} color={theme.background} />
-                        <Text style={styles.optimalPillText}>{m} (İdeal)</Text>
+                        <Text style={styles.optimalPillText}>{t('pitchDetail.idealTag', { mode: m })}</Text>
                       </View>
                     ))}
                     {(pitch.tightModes || ['8v8']).map(m => (
                       <View key={`view-tight-${m}`} style={styles.tightPill}>
                         <MaterialIcons name="warning" size={12} color="#b45309" />
-                        <Text style={styles.tightPillText}>{m} (Sıkışık)</Text>
+                        <Text style={styles.tightPillText}>{t('pitchDetail.tightTag', { mode: m })}</Text>
                       </View>
                     ))}
                   </View>
@@ -534,19 +538,19 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
 
                 {/* Alt Sahalar (Parçalar) */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.blockTitle}>🏟️ MEVCUT SAHALAR ({pitch.subFields.length} Adet)</Text>
+                  <Text style={styles.blockTitle}>{t('pitchDetail.viewSubFieldsTitle', { count: pitch.subFields.length })}</Text>
                   <View style={styles.subFieldsList}>
                     {pitch.subFields.map(sub => (
                       <View key={sub.id} style={styles.subFieldItem}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.subFieldName}>{sub.name}</Text>
                           <Text style={styles.subFieldMeta}>
-                            Zemin: {sub.surface} • {sub.slotType === 'half' ? 'Yarım saat aralıklı (19:30 vb.)' : 'Tam saat aralıklı (20:00 vb.)'}
+                            {t('pitchDetail.surfaceLabel', { surface: translateSurface(sub.surface) })} • {sub.slotType === 'half' ? t('pitchDetail.halfHourSlots') : t('pitchDetail.fullHourSlots')}
                           </Text>
                         </View>
                         {sub.lastSlot ? (
                           <View style={styles.lastSlotBadge}>
-                            <Text style={styles.lastSlotBadgeText}>Son: {sub.lastSlot}</Text>
+                            <Text style={styles.lastSlotBadgeText}>{t('pitchDetail.lastSlotBadge', { slot: sub.lastSlot })}</Text>
                           </View>
                         ) : null}
                       </View>
@@ -556,7 +560,7 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
 
                 {/* Ekipman & Tesis Olanakları */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.blockTitle}>🎽 EKİPMAN KİRALAMA & OLANAKLAR</Text>
+                  <Text style={styles.blockTitle}>{t('pitchDetail.viewAmenitiesTitle')}</Text>
                   <View style={styles.amenitiesGrid}>
                     <View style={styles.amenityItem}>
                       <MaterialIcons 
@@ -565,7 +569,11 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                         color={pitch.equipmentRental?.bootsRental ? theme.primary : theme.textMuted} 
                       />
                       <Text style={styles.amenityText}>
-                        Krampon Kiralama: {pitch.equipmentRental?.bootsRental ? `Var (${pitch.equipmentRental.bootsFee || 50} ₺)` : 'Yok'}
+                        {t('pitchDetail.amenityBoots', {
+                          status: pitch.equipmentRental?.bootsRental
+                            ? t('pitchDetail.statusAvailableWithFee', { fee: pitch.equipmentRental.bootsFee || 50 })
+                            : t('pitchDetail.statusUnavailable')
+                        })}
                       </Text>
                     </View>
 
@@ -576,7 +584,11 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                         color={pitch.equipmentRental?.glovesRental ? theme.primary : theme.textMuted} 
                       />
                       <Text style={styles.amenityText}>
-                        Eldiven Kiralama: {pitch.equipmentRental?.glovesRental ? `Var (${pitch.equipmentRental.glovesFee || 30} ₺)` : 'Yok'}
+                        {t('pitchDetail.amenityGloves', {
+                          status: pitch.equipmentRental?.glovesRental
+                            ? t('pitchDetail.statusAvailableWithFee', { fee: pitch.equipmentRental.glovesFee || 30 })
+                            : t('pitchDetail.statusUnavailable')
+                        })}
                       </Text>
                     </View>
 
@@ -586,7 +598,13 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                         size={16} 
                         color={pitch.equipmentRental?.vestsProvided !== false ? theme.primary : theme.textMuted} 
                       />
-                      <Text style={styles.amenityText}>Yelek: Temin Ediliyor</Text>
+                      <Text style={styles.amenityText}>
+                        {t('pitchDetail.amenityVests', {
+                          status: pitch.equipmentRental?.vestsProvided !== false
+                            ? t('pitchDetail.amenityVestsProvided')
+                            : t('pitchDetail.amenityVestsUnavailable')
+                        })}
+                      </Text>
                     </View>
 
                     <View style={styles.amenityItem}>
@@ -595,7 +613,13 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                         size={16} 
                         color={pitch.equipmentRental?.showerAvailable !== false ? theme.primary : theme.textMuted} 
                       />
-                      <Text style={styles.amenityText}>Sıcak Duş / Soyunma Odası: Mevcut</Text>
+                      <Text style={styles.amenityText}>
+                        {t('pitchDetail.amenityShower', {
+                          status: pitch.equipmentRental?.showerAvailable !== false
+                            ? t('pitchDetail.statusAvailable')
+                            : t('pitchDetail.statusUnavailable')
+                        })}
+                      </Text>
                     </View>
 
                     <View style={styles.amenityItem}>
@@ -604,7 +628,13 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                         size={16} 
                         color={pitch.equipmentRental?.parkingAvailable !== false ? theme.primary : theme.textMuted} 
                       />
-                      <Text style={styles.amenityText}>Otopark: Mevcut</Text>
+                      <Text style={styles.amenityText}>
+                        {t('pitchDetail.amenityParking', {
+                          status: pitch.equipmentRental?.parkingAvailable !== false
+                            ? t('pitchDetail.statusAvailable')
+                            : t('pitchDetail.statusUnavailable')
+                        })}
+                      </Text>
                     </View>
                   </View>
                 </View>
@@ -617,9 +647,9 @@ export const PitchDetailModal: React.FC<PitchDetailModalProps> = ({
                 >
                   <MaterialIcons name="edit" size={18} color={theme.primary} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.contributeTitle}>Bilgiler Eksik veya Değişmiş mi?</Text>
+                    <Text style={styles.contributeTitle}>{t('pitchDetail.contributeTitle')}</Text>
                     <Text style={styles.contributeSub}>
-                      Dokunarak güncel fiyat, çalışma saati ve ekipman bilgilerini admine önerebilirsiniz.
+                      {t('pitchDetail.contributeSub')}
                     </Text>
                   </View>
                   <MaterialIcons name="chevron-right" size={18} color={theme.primary} />

@@ -9,9 +9,10 @@ import { Bouncable } from '@/components/Bouncable';
 import { AppModal } from '@/components/AppModal';
 import { CustomInput } from '@/components/CustomInput';
 import { useTheme } from '@/context/ThemeContext';
+import { useTranslation } from '@/context/LanguageContext';
 import { useAuth } from '@/hooks/use-auth';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
-import { authService, getTurkishAuthErrorMessage } from '@/services/authService';
+import { authService, getAuthErrorMessage } from '@/services/authService';
 import { appAlert } from '@/services/appAlert';
 import { safeBack } from '@/utils/navigation';
 import Constants from 'expo-constants';
@@ -21,6 +22,7 @@ const NOTIFS_STORAGE_KEY = '@hiv_notifications_enabled';
 export default function SettingsScreen() {
   const router = useRouter();
   const { theme, currentTheme, setTheme } = useTheme();
+  const { t, language, setLanguage } = useTranslation();
   const { logout } = useAuth();
   const { isInstalled, promptInstall } = usePwaInstall();
   const styles = useStyles(theme);
@@ -49,8 +51,8 @@ export default function SettingsScreen() {
   const handleLogout = () => {
     if (isLoggingOut) return;
     appAlert.confirm(
-      'Çıkış Yap',
-      'Hesabınızdan çıkış yapmak istediğinize emin misiniz?',
+      t('settings.logoutConfirmTitle'),
+      t('settings.logoutConfirmMsg'),
       async () => {
         if (isLoggingOut) return;
         setIsLoggingOut(true);
@@ -61,7 +63,7 @@ export default function SettingsScreen() {
           setIsLoggingOut(false);
         }
       },
-      { confirmText: 'Çıkış Yap', cancelText: 'İptal', destructive: true }
+      { confirmText: t('settings.logoutConfirmAction'), cancelText: t('common.cancel'), destructive: true }
     );
   };
 
@@ -74,8 +76,8 @@ export default function SettingsScreen() {
       setReauthModalVisible(false);
       setReauthPassword('');
       await logout();
-      appAlert.alert('Hesap Silindi', 'Hesabınız başarıyla silinmiştir.', [
-        { text: 'Tamam', onPress: () => router.replace('/login') },
+      appAlert.alert(t('settings.accountDeletedTitle'), t('settings.accountDeletedMsg'), [
+        { text: t('common.ok'), onPress: () => router.replace('/login') },
       ]);
       router.replace('/login');
     } catch (err: any) {
@@ -85,11 +87,11 @@ export default function SettingsScreen() {
         setReauthModalVisible(true);
         return;
       }
-      const errMsg = getTurkishAuthErrorMessage(err);
+      const errMsg = getAuthErrorMessage(err);
       if (reauthModalVisible) {
         setReauthError(errMsg);
       } else {
-        appAlert.alert('Hata', errMsg);
+        appAlert.alert(t('common.error'), errMsg);
       }
     } finally {
       setIsDeleting(false);
@@ -99,10 +101,10 @@ export default function SettingsScreen() {
   const handleDeleteAccount = () => {
     if (isDeleting) return;
     appAlert.confirm(
-      'Hesabı Sil',
-      'Hesabınızı kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz ve tüm maç verileriniz silinir.',
+      t('settings.deleteConfirmTitle'),
+      t('settings.deleteConfirmMsg'),
       () => executeDeleteAccount(),
-      { confirmText: 'Evet, Hesabımı Sil', cancelText: 'Vazgeç', destructive: true }
+      { confirmText: t('settings.deleteConfirmAction'), cancelText: t('settings.deleteCancelAction'), destructive: true }
     );
   };
 
@@ -126,34 +128,34 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => safeBack(router, '/(tabs)/profile')} accessibilityLabel="Geri" accessibilityRole="button">
+        <TouchableOpacity style={styles.backBtn} onPress={() => safeBack(router, '/(tabs)/profile')} accessibilityLabel={t('settings.backA11y')} accessibilityRole="button">
           <MaterialIcons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>AYARLAR</Text>
+        <Text style={styles.headerTitle}>{t('settings.headerTitle')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
         
-        <Text style={styles.sectionTitle}>HESAP</Text>
+        <Text style={styles.sectionTitle}>{t('settings.sectionAccount')}</Text>
         <View style={styles.sectionCard}>
-          {renderSettingRow('person', 'Profili Düzenle', 'Kişisel bilgilerini güncelle', () => router.push('/edit-profile'))}
+          {renderSettingRow('person', t('settings.editProfileTitle'), t('settings.editProfileSub'), () => router.push('/edit-profile'))}
           <View style={styles.divider} />
-          {renderSettingRow('lock', 'Şifre Değiştir', 'Hesap güvenliğini sağla', () => {
+          {renderSettingRow('lock', t('settings.changePasswordTitle'), t('settings.changePasswordSub'), () => {
             if (Platform.OS === 'ios' && typeof Alert.prompt === 'function') {
               Alert.prompt(
-                'Şifre Değiştir',
-                'Lütfen yeni şifrenizi girin (en az 6 karakter):',
+                t('settings.changePasswordTitle'),
+                t('settings.changePasswordPromptMsg'),
                 async (newPass) => {
                   if (!newPass || newPass.length < 6) {
-                    appAlert.alert('Geçersiz Şifre', 'Şifre en az 6 karakter olmalıdır.');
+                    appAlert.alert(t('settings.invalidPasswordTitle'), t('settings.invalidPasswordMsg'));
                     return;
                   }
                   try {
                     await authService.changePassword(newPass);
-                    appAlert.alert('Başarılı', 'Şifreniz başarıyla güncellendi.');
+                    appAlert.alert(t('common.success'), t('settings.passwordUpdatedMsg'));
                   } catch (err: any) {
-                    appAlert.alert('Hata', getTurkishAuthErrorMessage(err));
+                    appAlert.alert(t('common.error'), getAuthErrorMessage(err));
                   }
                 },
                 'secure-text'
@@ -164,12 +166,12 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        <Text style={styles.sectionTitle}>TERCİHLER</Text>
+        <Text style={styles.sectionTitle}>{t('settings.sectionPreferences')}</Text>
         <View style={styles.sectionCard}>
           {renderSettingRow(
             'notifications', 
-            'Uygulama Bildirimleri', 
-            'Maç davetleri ve mesajlar', 
+            t('settings.notificationsTitle'), 
+            t('settings.notificationsSub'), 
             undefined,
             <Switch 
               value={notificationsEnabled} 
@@ -178,26 +180,59 @@ export default function SettingsScreen() {
               thumbColor={notificationsEnabled ? theme.primary : theme.textMuted}
             />
           )}
+          <View style={styles.divider} />
+          {renderSettingRow(
+            'language',
+            t('settings.languageTitle'),
+            t('settings.languageSub'),
+            undefined,
+            <View style={styles.langPillGroup}>
+              <TouchableOpacity
+                style={[styles.langPillBtn, language === 'en' && styles.langPillBtnActive]}
+                onPress={() => setLanguage('en')}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={t('settings.languageEn')}
+                accessibilityState={{ selected: language === 'en' }}
+              >
+                <Text style={[styles.langPillText, language === 'en' && styles.langPillTextActive]}>
+                  {t('settings.languageEn')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.langPillBtn, language === 'tr' && styles.langPillBtnActive]}
+                onPress={() => setLanguage('tr')}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={t('settings.languageTr')}
+                accessibilityState={{ selected: language === 'tr' }}
+              >
+                <Text style={[styles.langPillText, language === 'tr' && styles.langPillTextActive]}>
+                  {t('settings.languageTr')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
-        <Text style={styles.sectionTitle}>TEMA</Text>
+        <Text style={styles.sectionTitle}>{t('settings.sectionTheme')}</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ marginTop: 8, marginHorizontal: -16 }}
           contentContainerStyle={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16 }}
         >
-          {themeOptions.map((t) => (
+          {themeOptions.map((themeKey) => (
             <TouchableOpacity 
-              key={t}
-              style={[styles.themeOption, currentTheme === t && styles.themeOptionActive]}
-              onPress={() => setTheme(t)}
+              key={themeKey}
+              style={[styles.themeOption, currentTheme === themeKey && styles.themeOptionActive]}
+              onPress={() => setTheme(themeKey)}
             >
-              <View style={[styles.themePreview, { backgroundColor: THEMES[t].background }]}>
-                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: THEMES[t].primary }} />
+              <View style={[styles.themePreview, { backgroundColor: THEMES[themeKey].background }]}>
+                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: THEMES[themeKey].primary }} />
               </View>
-              <Text style={[styles.themeName, currentTheme === t && { color: theme.primary }]}>
-                {t.replace('-', ' ').toUpperCase()}
+              <Text style={[styles.themeName, currentTheme === themeKey && { color: theme.primary }]}>
+                {themeKey.replace(/-/g, ' ').toUpperCase()}
               </Text>
             </TouchableOpacity>
           ))}
@@ -205,31 +240,31 @@ export default function SettingsScreen() {
 
         {Platform.OS === 'web' && (
           <>
-            <Text style={styles.sectionTitle}>UYGULAMA</Text>
+            <Text style={styles.sectionTitle}>{t('settings.sectionApp')}</Text>
             <View style={styles.sectionCard}>
               {renderSettingRow(
                 isInstalled ? 'check-circle' : 'get-app',
-                isInstalled ? 'Uygulama Yüklendi' : 'Uygulamayı Cihaza Yükle',
-                isInstalled ? 'Cihazınızda bağımsız uygulama olarak yüklü' : 'Ana ekrana ekleyip tam ekran deneyimi yaşayın',
+                isInstalled ? t('settings.appInstalledTitle') : t('settings.appInstallTitle'),
+                isInstalled ? t('settings.appInstalledSub') : t('settings.appInstallSub'),
                 !isInstalled ? () => promptInstall() : undefined
               )}
             </View>
           </>
         )}
 
-        <Text style={styles.sectionTitle}>DİĞER</Text>
+        <Text style={styles.sectionTitle}>{t('settings.sectionOther')}</Text>
         <View style={styles.sectionCard}>
-          {renderSettingRow('privacy-tip', 'Gizlilik Politikası', '', () => router.push('/privacy' as any))}
+          {renderSettingRow('privacy-tip', t('settings.privacyPolicyTitle'), '', () => router.push('/privacy' as any))}
           <View style={styles.divider} />
-          {renderSettingRow('description', 'Kullanım Koşulları', '', () => appAlert.alert('Kullanım Koşulları', 'H.İ.V. halısaha topluluk kuralları ve fair-play prensipleri geçerlidir.'))}
+          {renderSettingRow('description', t('settings.termsTitle'), '', () => appAlert.alert(t('settings.termsTitle'), t('settings.termsMsg')))}
           <View style={styles.divider} />
           {renderSettingRow(
             'help-outline', 
-            'Yardım ve Destek', 
+            t('settings.helpSupportTitle'), 
             'barandivatyali@gmail.com', 
             () => {
               Linking.openURL('mailto:barandivatyali@gmail.com').catch(() => {
-                appAlert.alert('Yardım ve Destek', 'Destek ve geri bildirim için: barandivatyali@gmail.com');
+                appAlert.alert(t('settings.helpSupportTitle'), t('settings.helpSupportFallbackMsg'));
               });
             }
           )}
@@ -237,14 +272,14 @@ export default function SettingsScreen() {
 
         <Bouncable style={[styles.logoutBtn, isLoggingOut && { opacity: 0.6 }]} onPress={handleLogout} disabled={isLoggingOut}>
           <MaterialIcons name="logout" size={20} color={theme.error} />
-          <Text style={styles.logoutText}>{isLoggingOut ? 'ÇIKIŞ YAPILIYOR...' : 'ÇIKIŞ YAP'}</Text>
+          <Text style={styles.logoutText}>{isLoggingOut ? t('settings.loggingOutBtn') : t('settings.logoutBtn')}</Text>
         </Bouncable>
 
         <TouchableOpacity style={styles.deleteAccountBtn} onPress={handleDeleteAccount} disabled={isDeleting}>
-          <Text style={styles.deleteAccountText}>{isDeleting ? 'Hesap Siliniyor...' : 'Hesabımı Kalıcı Olarak Sil'}</Text>
+          <Text style={styles.deleteAccountText}>{isDeleting ? t('settings.deletingAccountBtn') : t('settings.deleteAccountBtn')}</Text>
         </TouchableOpacity>
 
-        <Text style={styles.versionText}>H.İ.V. v{Constants.expoConfig?.version || '1.0.0'}</Text>
+        <Text style={styles.versionText}>{t('settings.versionLabel', { version: Constants.expoConfig?.version || '1.0.0' })}</Text>
 
       </ScrollView>
 
@@ -257,18 +292,18 @@ export default function SettingsScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>GÜVENLİK DOĞRULAMASI</Text>
+            <Text style={styles.modalTitle}>{t('settings.reauthTitle')}</Text>
             <Text style={styles.modalDesc}>
-              Hesabınızı kalıcı olarak silmek için mevcut şifrenizi girin:
+              {t('settings.reauthDesc')}
             </Text>
             <CustomInput
               icon="lock"
               value={reauthPassword}
-              onChangeText={(t) => {
-                setReauthPassword(t);
+              onChangeText={(val) => {
+                setReauthPassword(val);
                 if (reauthError) setReauthError('');
               }}
-              placeholder="Mevcut şifreniz"
+              placeholder={t('settings.reauthPlaceholder')}
               isPassword
               error={reauthError || undefined}
             />
@@ -282,14 +317,14 @@ export default function SettingsScreen() {
                   setReauthError('');
                 }}
               >
-                <Text style={styles.modalCancelText}>Vazgeç</Text>
+                <Text style={styles.modalCancelText}>{t('settings.reauthCancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalConfirmBtn, (isDeleting || !reauthPassword) && { opacity: 0.6 }]}
                 disabled={isDeleting || !reauthPassword}
                 onPress={() => executeDeleteAccount(reauthPassword)}
               >
-                <Text style={styles.modalConfirmText}>{isDeleting ? 'Siliniyor...' : 'Hesabı Sil'}</Text>
+                <Text style={styles.modalConfirmText}>{isDeleting ? t('settings.reauthDeleting') : t('settings.reauthConfirm')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -383,6 +418,32 @@ const useStyles = (theme: any) => StyleSheet.create({
     height: 1,
     backgroundColor: theme.border,
     marginLeft: 60,
+  },
+  langPillGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.surfaceContainer,
+    borderRadius: 999,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: theme.borderSubtle,
+    gap: 2,
+  },
+  langPillBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  langPillBtnActive: {
+    backgroundColor: theme.primary,
+  },
+  langPillText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 11,
+    color: theme.textMuted,
+  },
+  langPillTextActive: {
+    color: theme.onPrimary,
   },
   logoutBtn: {
     flexDirection: 'row',

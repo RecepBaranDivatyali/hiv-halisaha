@@ -12,6 +12,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { AppModal as Modal } from '@/components/AppModal';
+import { useTranslation } from '@/context/LanguageContext';
+import { TranslationKey } from '@/i18n';
 
 interface AppGuideModalProps {
   visible: boolean;
@@ -22,10 +24,10 @@ export interface GuideSlide {
   step: string;
   icon: string;
   color: string;
-  badge: string;
-  title: string;
-  desc: string;
-  tip: string;
+  badgeKey: TranslationKey;
+  titleKey: TranslationKey;
+  descKey: TranslationKey;
+  tipKey: TranslationKey;
 }
 
 export const GUIDE_SLIDES: GuideSlide[] = [
@@ -33,60 +35,61 @@ export const GUIDE_SLIDES: GuideSlide[] = [
     step: '01',
     icon: 'sports-soccer',
     color: '#22c55e',
-    badge: 'REZERVASYON & MAÇLAR',
-    title: 'MAÇ OLUŞTUR & REZERVASYON ESNEKLİĞİ',
-    desc: 'Sahan hazırsa "Sahası Hazır" olarak maç aç. Saha tutulmadıysa veya saat esnekse "Saha Aranıyor" diyerek ilanını yayınla, sahası olan rakiplerle anında eşleş!',
-    tip: '💡 Tesis listesinden seçim yapabilir veya istediğin ilçede saha arayabilirsin.',
+    badgeKey: 'appGuide.slide1Badge',
+    titleKey: 'appGuide.slide1Title',
+    descKey: 'appGuide.slide1Desc',
+    tipKey: 'appGuide.slide1Tip',
   },
   {
     step: '02',
     icon: 'radar',
     color: '#38bdf8',
-    badge: 'OYUNCU RADARI',
-    title: 'MAÇ ARIYORUM SİNYALİ (BEACON)',
-    desc: 'Canın maç mı istedi? "Bugün veya Yarın Maç Arıyorum" sinyalini yak! Eksik oyuncusu olan kaptanlar seni hemen kadroya alsın ya da arama ekranından maç arayanları tek tıkla transfer et.',
-    tip: '💡 Kaptanlara özel not ve oynamak istediğin mevkileri belirtebilirsin.',
+    badgeKey: 'appGuide.slide2Badge',
+    titleKey: 'appGuide.slide2Title',
+    descKey: 'appGuide.slide2Desc',
+    tipKey: 'appGuide.slide2Tip',
   },
   {
     step: '03',
     icon: 'view-quilt',
     color: '#a855f7',
-    badge: 'KADRO & DİZİLİŞ',
-    title: '2D TAKTİK SAHA & MEVKİİNİ SEÇ',
-    desc: 'Maç Odasındaki interaktif sahada takımının dizilişini (1-2-3-1, 1-3-2 vb.) belirle. Kaleci, Defans, Orta Saha veya Forvet mevkiine geç. Sol sekmede Takım Sohbeti, sağ sekmede Genel Sohbet ile taktik konuş!',
-    tip: '💡 Kaptanlar dizilişi değiştirebilir ve oyuncu mevkilerini ayarlayabilir.',
+    badgeKey: 'appGuide.slide3Badge',
+    titleKey: 'appGuide.slide3Title',
+    descKey: 'appGuide.slide3Desc',
+    tipKey: 'appGuide.slide3Tip',
   },
   {
     step: '04',
     icon: 'sports-mma',
     color: '#f59e0b',
-    badge: 'KULÜP & MEYDAN OKUMA',
-    title: 'KULÜP KUR & RAKİP BUL',
-    desc: 'Kendi halısaha takımını kur, amblemini ve formanı seç. Rakip arama ekranında tarihine ve rezervasyon durumuna göre denk takımları bul, meydan oku ve maça davet et!',
-    tip: '💡 Takım başarımları kazanın ve haftalık kulüp liginde zirveye oynayın.',
+    badgeKey: 'appGuide.slide4Badge',
+    titleKey: 'appGuide.slide4Title',
+    descKey: 'appGuide.slide4Desc',
+    tipKey: 'appGuide.slide4Tip',
   },
   {
     step: '05',
     icon: 'credit-card',
     color: '#06b6d4',
-    badge: 'ŞEFFAF ÖDEME',
-    title: 'KOMİSYONSUZ DOĞRUDAN ÖDEME',
-    desc: 'Uygulamada komisyon kesilmez, cüzdanda para birikmez. Kaptanın IBAN\'ına ya da doğrudan halısaha işletmesine ödemeni güvenle yap; maç odasında ödeme durumunu anında gör!',
-    tip: '💡 Kimse sahada para toplamak veya para üstü aramakla uğraşmaz.',
+    badgeKey: 'appGuide.slide5Badge',
+    titleKey: 'appGuide.slide5Title',
+    descKey: 'appGuide.slide5Desc',
+    tipKey: 'appGuide.slide5Tip',
   },
   {
     step: '06',
     icon: 'military-tech',
     color: '#eab308',
-    badge: 'FAIR PLAY & MVP',
-    title: 'MAÇI DEĞERLENDİR & GÜVENİLİRLİK',
-    desc: 'Maç bitince ana ekrandan hızlıca maçı ve oyuncuları değerlendir, maçın MVP\'sini seç. Son anda maça gelmeyen "flaker"lar güvenilirlik skoruyla elenir, dürüst oyuncular parlar!',
-    tip: '💡 Her maç sonu 9:16 Instagram Story maç kartını oluşturup paylaşabilirsin.',
+    badgeKey: 'appGuide.slide6Badge',
+    titleKey: 'appGuide.slide6Title',
+    descKey: 'appGuide.slide6Desc',
+    tipKey: 'appGuide.slide6Tip',
   },
 ];
 
 export const AppGuideModal: React.FC<AppGuideModalProps> = ({ visible, onClose }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const modalInnerWidth = Math.min(width - 48, 360);
   const styles = useStyles(theme, modalInnerWidth);
@@ -150,9 +153,9 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ visible, onClose }
               <View style={styles.header}>
                 <View style={styles.headerTitleRow}>
                   <MaterialIcons name="menu-book" size={20} color={theme.primary} />
-                  <Text style={styles.headerTitle} numberOfLines={1}>H.İ.V. NASIL KULLANILIR?</Text>
+                  <Text style={styles.headerTitle} numberOfLines={1}>{t('appGuide.headerTitle')}</Text>
                 </View>
-                <TouchableOpacity style={styles.closeBtn} onPress={handleClose} activeOpacity={0.7} accessibilityLabel="Kılavuzu Kapat" accessibilityRole="button">
+                <TouchableOpacity style={styles.closeBtn} onPress={handleClose} activeOpacity={0.7} accessibilityLabel={t('appGuide.closeA11y')} accessibilityRole="button">
                   <MaterialIcons name="close" size={18} color={theme.text} />
                 </TouchableOpacity>
               </View>
@@ -161,12 +164,12 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ visible, onClose }
               <View style={styles.subHeader}>
                 <View style={styles.stepBadge}>
                   <Text style={styles.stepBadgeText}>
-                    ADIM {currentSlide.step} / {String(GUIDE_SLIDES.length).padStart(2, '0')}
+                    {t('appGuide.stepBadge', { step: currentSlide.step, total: String(GUIDE_SLIDES.length).padStart(2, '0') })}
                   </Text>
                 </View>
                 <View style={[styles.categoryBadge, { backgroundColor: `${currentSlide.color}20`, borderColor: `${currentSlide.color}50` }]}>
                   <Text style={[styles.categoryBadgeText, { color: currentSlide.color }]}>
-                    {currentSlide.badge}
+                    {t(currentSlide.badgeKey)}
                   </Text>
                 </View>
               </View>
@@ -188,11 +191,11 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ visible, onClose }
                       <MaterialIcons name={slide.icon as any} size={36} color={slide.color} />
                     </View>
 
-                    <Text style={styles.slideTitle}>{slide.title}</Text>
-                    <Text style={styles.slideDesc}>{slide.desc}</Text>
+                    <Text style={styles.slideTitle}>{t(slide.titleKey)}</Text>
+                    <Text style={styles.slideDesc}>{t(slide.descKey)}</Text>
 
                     <View style={styles.tipBox}>
-                      <Text style={styles.tipText}>{slide.tip}</Text>
+                      <Text style={styles.tipText}>{t(slide.tipKey)}</Text>
                     </View>
                   </View>
                 ))}
@@ -218,7 +221,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ visible, onClose }
                 {currentIdx > 0 ? (
                   <TouchableOpacity style={styles.prevBtn} onPress={handlePrev} activeOpacity={0.8}>
                     <MaterialIcons name="chevron-left" size={18} color={theme.textMuted} />
-                    <Text style={styles.prevBtnText}>ÖNCEKİ</Text>
+                    <Text style={styles.prevBtnText}>{t('appGuide.prev')}</Text>
                   </TouchableOpacity>
                 ) : (
                   <View style={{ flex: 1 }} />
@@ -230,7 +233,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ visible, onClose }
                   activeOpacity={0.85}
                 >
                   <Text style={styles.nextBtnText}>
-                    {currentIdx === GUIDE_SLIDES.length - 1 ? 'ANLADIM, BAŞLA' : 'İLERLE'}
+                    {currentIdx === GUIDE_SLIDES.length - 1 ? t('appGuide.finish') : t('appGuide.next')}
                   </Text>
                   <MaterialIcons
                     name={currentIdx === GUIDE_SLIDES.length - 1 ? 'check-circle' : 'chevron-right'}

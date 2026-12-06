@@ -8,7 +8,9 @@ import { useAuth } from '@/hooks/use-auth';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { CustomInput } from '@/components/CustomInput';
 import { useTheme } from '@/context/ThemeContext';
-import { authService, getTurkishAuthErrorMessage } from '@/services/authService';
+import { useTranslation } from '@/context/LanguageContext';
+import { translatePosition, translateLevel } from '@/i18n';
+import { authService, getAuthErrorMessage } from '@/services/authService';
 import { appAlert } from '@/services/appAlert';
 import { safeBack } from '@/utils/navigation';
 
@@ -30,6 +32,7 @@ export default function RegisterScreen() {
   const { saveUser } = useAuth();
   const { promptPicker } = useImagePicker();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useStyles(theme);
   
   const [step, setStep] = useState(1);
@@ -62,46 +65,46 @@ export default function RegisterScreen() {
     let valid = true;
     const cleanName = formData.name.trim();
     if (!cleanName) {
-      newErrors.name = 'Ad soyad zorunludur';
+      newErrors.name = t('register.nameRequired');
       valid = false;
     } else if (cleanName.length < 2) {
-      newErrors.name = 'Ad soyad en az 2 karakter olmalıdır';
+      newErrors.name = t('register.nameMinLength');
       valid = false;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const cleanEmail = formData.email.trim();
     if (!cleanEmail) {
-      newErrors.email = 'E-posta zorunludur';
+      newErrors.email = t('register.emailRequired');
       valid = false;
     } else if (!emailRegex.test(cleanEmail)) {
-      newErrors.email = 'Geçerli bir e-posta adresi girin';
+      newErrors.email = t('register.emailInvalid');
       valid = false;
     }
 
     if (!formData.password) {
-      newErrors.password = 'Şifre zorunludur';
+      newErrors.password = t('register.passwordRequired');
       valid = false;
     } else if (formData.password.length < 6) {
-      newErrors.password = 'Şifre en az 6 karakter olmalıdır';
+      newErrors.password = t('register.passwordMinLength');
       valid = false;
     }
 
     if (!formData.passwordConfirm) {
-      newErrors.passwordConfirm = 'Şifre onayı zorunludur';
+      newErrors.passwordConfirm = t('register.passwordConfirmRequired');
       valid = false;
     } else if (formData.password !== formData.passwordConfirm) {
-      newErrors.passwordConfirm = 'Şifreler birbiriyle eşleşmiyor';
+      newErrors.passwordConfirm = t('register.passwordMismatch');
       valid = false;
     }
 
     if (!formData.city.trim()) {
-      newErrors.city = 'Şehir seçimi zorunludur';
+      newErrors.city = t('register.cityRequired');
       valid = false;
     }
 
     if (!acceptedKvkk) {
-      newErrors.kvkk = 'Lütfen kullanıcı sözleşmesi ve KVKK metnini onaylayın';
+      newErrors.kvkk = t('register.termsRequired');
       valid = false;
     }
 
@@ -115,13 +118,13 @@ export default function RegisterScreen() {
       setStep(2);
     } else if (step === 2) {
       if (!formData.position) {
-        appAlert.alert('Pozisyon Seçin', 'Lütfen bir pozisyon seçin.');
+        appAlert.alert(t('register.selectPositionTitle'), t('register.selectPositionMsg'));
         return;
       }
       setStep(3);
     } else {
       if (!formData.level) {
-        appAlert.alert('Seviye Seçin', 'Lütfen oyun seviyenizi seçin.');
+        appAlert.alert(t('register.selectLevelTitle'), t('register.selectLevelMsg'));
         return;
       }
       if (isLoading) return;
@@ -157,10 +160,10 @@ export default function RegisterScreen() {
           router.replace('/(tabs)');
         }
       } catch (error: any) {
-        console.error('Kayıt Hatası Detayı:', error);
-        const errorMsg = getTurkishAuthErrorMessage(error);
+        console.error('Register error:', error);
+        const errorMsg = getAuthErrorMessage(error);
         setSubmitError(errorMsg);
-        appAlert.alert('Kayıt Hatası', errorMsg);
+        appAlert.alert(t('register.errorTitle'), errorMsg);
       } finally {
         setIsLoading(false);
       }
@@ -182,7 +185,7 @@ export default function RegisterScreen() {
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
             {/* Header */}
             <View style={styles.header}>
-              <TouchableOpacity onPress={() => step > 1 ? setStep(step - 1) : safeBack(router, '/login')} accessibilityLabel="Geri" accessibilityRole="button">
+              <TouchableOpacity onPress={() => step > 1 ? setStep(step - 1) : safeBack(router, '/login')} accessibilityLabel={t('register.backA11y')} accessibilityRole="button">
                 <MaterialIcons name="arrow-back" size={24} color={theme.text} />
               </TouchableOpacity>
               <View style={styles.stepIndicator}>
@@ -201,12 +204,12 @@ export default function RegisterScreen() {
 
             {/* Title */}
             <View style={styles.titleSection}>
-              <Text style={styles.appName}>H.İ.V.</Text>
+              <Text style={styles.appName}>{t('app.shortName')}</Text>
               <Text style={styles.title}>
-                {step === 1 ? 'Hesap Oluştur' : step === 2 ? 'Pozisyon Seç' : 'Oyun Seviyesi'}
+                {step === 1 ? t('register.step1Title') : step === 2 ? t('register.step2Title') : t('register.step3Title')}
               </Text>
               <Text style={styles.subtitle}>
-                {step === 1 ? 'H.İ.V. topluluğuna katılın' : step === 2 ? 'En iyi performans sergilediğin mevki' : 'Seni en iyi tanımlayan seviye'}
+                {step === 1 ? t('register.step1Subtitle') : step === 2 ? t('register.step2Subtitle') : t('register.step3Subtitle')}
               </Text>
             </View>
 
@@ -221,7 +224,7 @@ export default function RegisterScreen() {
                       const uri = await promptPicker();
                       if (uri) setFormData({ ...formData, avatar: uri });
                     }}
-                    accessibilityLabel="Fotoğraf Seç"
+                    accessibilityLabel={t('register.pickPhotoA11y')}
                     accessibilityRole="button"
                   >
                     <View style={{ width: 90, height: 90, borderRadius: 45, borderWidth: 2, borderColor: theme.primary, padding: 2, backgroundColor: theme.surface, overflow: 'hidden' }}>
@@ -234,12 +237,12 @@ export default function RegisterScreen() {
                       <MaterialIcons name="add-a-photo" size={14} color={theme.onPrimary} />
                     </View>
                   </TouchableOpacity>
-                  <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.textMuted, marginTop: 8 }}>Profil Fotoğrafı Ekle</Text>
+                  <Text style={{ fontFamily: Fonts.body, fontSize: 11, color: theme.textMuted, marginTop: 8 }}>{t('register.addPhoto')}</Text>
                 </View>
 
                 <CustomInput
                   icon="person"
-                  placeholder="Ad Soyad"
+                  placeholder={t('register.namePlaceholder')}
                   value={formData.name}
                   onChangeText={(val) => {
                     setFormData({...formData, name: val});
@@ -250,7 +253,7 @@ export default function RegisterScreen() {
                 />
                 <CustomInput
                   icon="email"
-                  placeholder="E-posta"
+                  placeholder={t('register.emailPlaceholder')}
                   value={formData.email}
                   onChangeText={(val) => {
                     setFormData({...formData, email: val});
@@ -264,7 +267,7 @@ export default function RegisterScreen() {
                 />
                 <CustomInput
                   icon="lock"
-                  placeholder="Şifre (En az 6 karakter)"
+                  placeholder={t('register.passwordPlaceholder')}
                   value={formData.password}
                   onChangeText={(val) => {
                     setFormData({...formData, password: val});
@@ -277,7 +280,7 @@ export default function RegisterScreen() {
                 />
                 <CustomInput
                   icon="lock-outline"
-                  placeholder="Şifre Tekrar"
+                  placeholder={t('register.passwordConfirmPlaceholder')}
                   value={formData.passwordConfirm}
                   onChangeText={(val) => {
                     setFormData({...formData, passwordConfirm: val});
@@ -294,11 +297,11 @@ export default function RegisterScreen() {
                     style={[styles.inputContainer, errors.city ? styles.inputError : null]}
                     onPress={() => { setShowCityList(!showCityList); setCitySearch(''); }}
                     accessibilityRole="button"
-                    accessibilityLabel="Şehir Seçimi"
+                    accessibilityLabel={t('register.citySelectA11y')}
                   >
                     <MaterialIcons name="location-on" size={18} color={errors.city ? theme.error : theme.textMuted} style={styles.inputIcon} />
                     <Text style={[styles.input, { color: formData.city ? theme.text : theme.textMuted }]}>
-                      {formData.city || 'Şehir Seçin'}
+                      {formData.city || t('register.citySelectPlaceholder')}
                     </Text>
                     <MaterialIcons name={showCityList ? 'expand-less' : 'expand-more'} size={20} color={theme.textMuted} />
                   </TouchableOpacity>
@@ -309,7 +312,7 @@ export default function RegisterScreen() {
                       <View style={styles.citySearchBox}>
                         <MaterialIcons name="search" size={16} color={theme.textMuted} />
                         <TextInput
-                          placeholder="Şehir ara..."
+                          placeholder={t('register.citySearchPlaceholder')}
                           placeholderTextColor={theme.textMuted}
                           style={styles.citySearchInput}
                           value={citySearch}
@@ -322,7 +325,7 @@ export default function RegisterScreen() {
                         {filteredCities.length === 0 ? (
                           <View style={styles.cityItem}>
                             <Text style={[styles.cityItemText, { color: theme.textMuted }]}>
-                              Aramanızla eşleşen şehir bulunamadı.
+                              {t('register.cityNoMatch')}
                             </Text>
                           </View>
                         ) : (
@@ -358,7 +361,7 @@ export default function RegisterScreen() {
                     }}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: acceptedKvkk }}
-                    accessibilityLabel="Kullanım Koşulları Onayı"
+                    accessibilityLabel={t('register.termsA11y')}
                   >
                     <MaterialIcons 
                       name={acceptedKvkk ? 'check-box' : 'check-box-outline-blank'} 
@@ -367,13 +370,14 @@ export default function RegisterScreen() {
                     />
                   </TouchableOpacity>
                   <Text style={styles.kvkkText}>
+                    {t('register.termsAcceptPrefix')}
                     <Text 
                       onPress={() => router.push('/privacy' as any)}
                       style={[styles.kvkkLink, { color: theme.primary }]}
                     >
-                      Kullanıcı Sözleşmesi ve KVKK Aydınlatma Metni
+                      {t('register.termsLink')}
                     </Text>
-                    &apos;ni okudum, kabul ediyorum.
+                    {t('register.termsAcceptSuffix')}
                   </Text>
                 </View>
                 {errors.kvkk ? <Text style={styles.errorText}>{errors.kvkk}</Text> : null}
@@ -390,7 +394,7 @@ export default function RegisterScreen() {
                     activeOpacity={0.85}
                   >
                     <View style={styles.levelHeader}>
-                      <Text style={[styles.levelTitle, formData.position === pos && styles.levelTitleActive]}>{pos}</Text>
+                      <Text style={[styles.levelTitle, formData.position === pos && styles.levelTitleActive]}>{translatePosition(pos)}</Text>
                       {formData.position === pos && <MaterialIcons name="check-circle" size={20} color={theme.primary} />}
                     </View>
                   </TouchableOpacity>
@@ -408,7 +412,7 @@ export default function RegisterScreen() {
                     activeOpacity={0.85}
                   >
                     <View style={styles.levelHeader}>
-                      <Text style={[styles.levelTitle, formData.level === lvl && styles.levelTitleActive]}>{lvl}</Text>
+                      <Text style={[styles.levelTitle, formData.level === lvl && styles.levelTitleActive]}>{translateLevel(lvl)}</Text>
                       {formData.level === lvl && <MaterialIcons name="check-circle" size={20} color={theme.primary} />}
                     </View>
                   </TouchableOpacity>
@@ -431,13 +435,13 @@ export default function RegisterScreen() {
               disabled={isLoading}
               activeOpacity={0.88}
               accessibilityRole="button"
-              accessibilityLabel={step < 3 ? 'Devam Et' : 'Kaydı Tamamla'}
+              accessibilityLabel={step < 3 ? t('register.continueA11y') : t('register.completeA11y')}
             >
               {isLoading ? (
                 <ActivityIndicator size="small" color={theme.onPrimary} style={{ marginRight: 6 }} />
               ) : null}
               <Text style={{ fontFamily: Fonts.headlineBold, color: theme.onPrimary, fontSize: 15 }}>
-                {isLoading ? 'KAYDEDİLİYOR...' : step < 3 ? 'DEVAM ET' : 'KAYDI TAMAMLA'}
+                {isLoading ? t('register.savingBtn') : step < 3 ? t('register.continueBtn') : t('register.completeBtn')}
               </Text>
               {!isLoading && (
                 <MaterialIcons name={step === 3 ? "done" : "arrow-forward"} size={20} color={theme.onPrimary} />
@@ -445,9 +449,9 @@ export default function RegisterScreen() {
             </TouchableOpacity>
 
             <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 32 }}>
-              <Text style={{ color: theme.textMuted, fontFamily: Fonts.body }}>Zaten üye misiniz? </Text>
+              <Text style={{ color: theme.textMuted, fontFamily: Fonts.body }}>{t('register.alreadyMember')}</Text>
               <TouchableOpacity onPress={() => router.push('/login')} disabled={isLoading}>
-                <Text style={{ color: theme.primary, fontFamily: Fonts.headlineBold }}>Giriş Yap</Text>
+                <Text style={{ color: theme.primary, fontFamily: Fonts.headlineBold }}>{t('register.signIn')}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>

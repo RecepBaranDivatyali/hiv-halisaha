@@ -1,6 +1,7 @@
 /**
  * H.İ.V. Halısaha - Tarih ve Saat Ayrıştırma Yardımcı Fonksiyonları
  */
+import { getCurrentLanguage, t } from '@/i18n';
 
 export const TURKISH_MONTHS: Record<string, number> = {
   ocak: 0,
@@ -23,19 +24,132 @@ export const TURKISH_MONTHS: Record<string, number> = {
   aralık: 11,
 };
 
-const TURKISH_MONTHS_REGEX = new RegExp(
-  '(\\d{1,2})\\s+(' + Object.keys(TURKISH_MONTHS).join('|') + ')(?:\\s+(\\d{4}))?',
+export const ENGLISH_MONTHS: Record<string, number> = {
+  january: 0,
+  jan: 0,
+  february: 1,
+  feb: 1,
+  march: 2,
+  mar: 2,
+  april: 3,
+  apr: 3,
+  may: 4,
+  june: 5,
+  jun: 5,
+  july: 6,
+  jul: 6,
+  august: 7,
+  aug: 7,
+  september: 8,
+  sept: 8,
+  sep: 8,
+  october: 9,
+  oct: 9,
+  november: 10,
+  nov: 10,
+  december: 11,
+  dec: 11,
+};
+
+export const ALL_MONTHS: Record<string, number> = {
+  ...TURKISH_MONTHS,
+  ...ENGLISH_MONTHS,
+};
+
+const SORTED_MONTH_KEYS = Object.keys(ALL_MONTHS).sort((a, b) => b.length - a.length);
+
+const DAY_MONTH_REGEX = new RegExp(
+  '(\\d{1,2})\\s+(' + SORTED_MONTH_KEYS.join('|') + ')(?:\\s+(\\d{4}))?(?=$|[\\s,;:])',
   'i'
 );
 
+const MONTH_DAY_REGEX = new RegExp(
+  '(?:^|[\\s,;:])(' + SORTED_MONTH_KEYS.join('|') + ')\\s+(\\d{1,2})(?:\\s*,?\\s*(\\d{4}))?(?=$|[\\s,;:])',
+  'i'
+);
+
+const TURKISH_MONTH_NAMES = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+const ENGLISH_MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+const TURKISH_DAY_NAMES = [
+  'Pazar',
+  'Pazartesi',
+  'Salı',
+  'Çarşamba',
+  'Perşembe',
+  'Cuma',
+  'Cumartesi',
+];
+
+const ENGLISH_DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+export function formatConcreteDateLabel(date: Date = new Date()): string {
+  const lang = getCurrentLanguage();
+  const months = lang === 'tr' ? TURKISH_MONTH_NAMES : ENGLISH_MONTH_NAMES;
+  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+export function formatFullMatchDateTime(
+  date: Date,
+  endHour?: number,
+  endMinute?: number
+): string {
+  const lang = getCurrentLanguage();
+  const days = lang === 'tr' ? TURKISH_DAY_NAMES : ENGLISH_DAY_NAMES;
+  const months = lang === 'tr' ? TURKISH_MONTH_NAMES : ENGLISH_MONTH_NAMES;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const startH = date.getHours();
+  const startM = date.getMinutes();
+  const resolvedEndH = endHour !== undefined ? endHour : (startH + 1) % 24;
+  const resolvedEndM = endMinute !== undefined ? endMinute : startM;
+
+  return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${pad(startH)}:${pad(startM)} - ${pad(resolvedEndH)}:${pad(resolvedEndM)}`;
+}
+
 /**
  * Verilen serbest metinli halısaha tarih/saat bilgisini timestamp değerine dönüştürür.
- * Desteklenen örnekler:
- * - "Salı, 15 Eylül 2026, 22:00 - 23:00"
- * - "15 Eylül 2026, 21:00"
+ * Türkçe ve İngilizce tarih/saat ifadelerini destekler:
+ * - "Salı, 15 Eylül 2026, 22:00 - 23:00" / "Tuesday, 15 September 2026, 22:00 - 23:00"
+ * - "15 Eylül 2026, 21:00" / "September 15, 2026, 21:00"
  * - "15.11.2026, 21:00"
- * - "Bugün, 22:00"
- * - "Yarın, 19:00"
+ * - "Bugün, 22:00" / "Today, 22:00"
+ * - "Yarın, 19:00" / "Tomorrow, 19:00"
+ * - "Hafta Sonu, 20:00" / "This Weekend, 20:00"
  * - "21:00"
  */
 export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2): number {
@@ -103,7 +217,10 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     lower.includes('bugun') ||
     lower.includes('bu akşam') ||
     lower.includes('bu aksam') ||
-    lower.includes('bu gece')
+    lower.includes('bu gece') ||
+    /\btoday\b/.test(lower) ||
+    /\btonight\b/.test(lower) ||
+    /\bthis evening\b/.test(lower)
   ) {
     const d = new Date();
     if (hour >= 0 && hour < 4 && now.getHours() >= 12) {
@@ -113,23 +230,23 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     return d.getTime();
   }
 
-  if (lower.includes('yarın') || lower.includes('yarin')) {
+  if (lower.includes('yarın') || lower.includes('yarin') || /\btomorrow\b/.test(lower)) {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     d.setHours(hour, minute, 0, 0);
     return d.getTime();
   }
 
-  // 3. "15 Eylül 2026" veya "15 Eylül" deseni
-  const dateMatch = lower.match(TURKISH_MONTHS_REGEX);
-  if (dateMatch) {
+  // 3. "15 Eylül 2026" / "15 September 2026" veya "September 15, 2026" deseni
+  const dayMonthMatch = lower.match(DAY_MONTH_REGEX);
+  if (dayMonthMatch) {
     if (!isValidTime) return defaultFuture;
-    const day = parseInt(dateMatch[1], 10);
-    const monthName = dateMatch[2].toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
-    const year = dateMatch[3] ? parseInt(dateMatch[3], 10) : now.getFullYear();
+    const day = parseInt(dayMonthMatch[1], 10);
+    const monthName = dayMonthMatch[2].toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
+    const year = dayMonthMatch[3] ? parseInt(dayMonthMatch[3], 10) : now.getFullYear();
 
-    if (TURKISH_MONTHS[monthName] !== undefined) {
-      const month = TURKISH_MONTHS[monthName];
+    if (ALL_MONTHS[monthName] !== undefined) {
+      const month = ALL_MONTHS[monthName];
       const d = new Date(year, month, day, hour, minute, 0, 0);
       if (
         !isNaN(d.getTime()) &&
@@ -138,7 +255,7 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
         d.getDate() === day
       ) {
         // Aralık -> Ocak yıl geçişi: Yıl belirtilmemişse ve tarih >180 gün gerideyse gelecek yıla sar
-        if (!dateMatch[3] && now.getTime() - d.getTime() > 180 * 24 * 60 * 60 * 1000) {
+        if (!dayMonthMatch[3] && now.getTime() - d.getTime() > 180 * 24 * 60 * 60 * 1000) {
           d.setFullYear(year + 1);
         }
         return d.getTime();
@@ -147,8 +264,33 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     }
   }
 
-  // 3.5. Göreli gün ifadeleri ("Bu Cumartesi 20:00", "Bu Pazar 21:00", "Gelecek Hafta İçi 21:00" vb.)
-  const WEEKDAYS: Record<string, number> = {
+  const monthDayMatch = lower.match(MONTH_DAY_REGEX);
+  if (monthDayMatch) {
+    if (!isValidTime) return defaultFuture;
+    const monthName = monthDayMatch[1].toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
+    const day = parseInt(monthDayMatch[2], 10);
+    const year = monthDayMatch[3] ? parseInt(monthDayMatch[3], 10) : now.getFullYear();
+
+    if (ALL_MONTHS[monthName] !== undefined) {
+      const month = ALL_MONTHS[monthName];
+      const d = new Date(year, month, day, hour, minute, 0, 0);
+      if (
+        !isNaN(d.getTime()) &&
+        d.getFullYear() === year &&
+        d.getMonth() === month &&
+        d.getDate() === day
+      ) {
+        if (!monthDayMatch[3] && now.getTime() - d.getTime() > 180 * 24 * 60 * 60 * 1000) {
+          d.setFullYear(year + 1);
+        }
+        return d.getTime();
+      }
+      return defaultFuture;
+    }
+  }
+
+  // 3.5. Göreli gün ifadeleri ("Bu Cumartesi 20:00", "This Saturday 20:00", "Hafta Sonu", "Weekend", "Next Week" vb.)
+  const TURKISH_WEEKDAYS: Record<string, number> = {
     pazartesi: 1,
     pazar: 0,
     salı: 2,
@@ -161,7 +303,7 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     cuma: 5,
   };
 
-  for (const [dayName, targetDow] of Object.entries(WEEKDAYS)) {
+  for (const [dayName, targetDow] of Object.entries(TURKISH_WEEKDAYS)) {
     if (lower.includes(dayName)) {
       const d = new Date();
       const currentDow = d.getDay();
@@ -179,7 +321,65 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     }
   }
 
-  if (lower.includes('gelecek hafta') || lower.includes('hafta içi') || lower.includes('hafta ici')) {
+  const ENGLISH_WEEKDAYS: Array<[RegExp, number]> = [
+    [/\b(sunday|sun)\b/, 0],
+    [/\b(monday|mon)\b/, 1],
+    [/\b(tuesday|tue)\b/, 2],
+    [/\b(wednesday|wed)\b/, 3],
+    [/\b(thursday|thu)\b/, 4],
+    [/\b(friday|fri)\b/, 5],
+    [/\b(saturday|sat)\b/, 6],
+  ];
+
+  for (const [dayRegex, targetDow] of ENGLISH_WEEKDAYS) {
+    if (dayRegex.test(lower)) {
+      const d = new Date();
+      const currentDow = d.getDay();
+      let diff = (targetDow - currentDow + 7) % 7;
+      if (diff === 0) {
+        const candidate = new Date();
+        candidate.setHours(hour, minute, 0, 0);
+        if (candidate.getTime() <= Date.now()) {
+          diff = 7;
+        }
+      }
+      d.setDate(d.getDate() + diff);
+      d.setHours(hour, minute, 0, 0);
+      return d.getTime();
+    }
+  }
+
+  if (
+    lower.includes('hafta sonu') ||
+    lower.includes('haftasonu') ||
+    /\b(this\s+)?weekend\b/.test(lower)
+  ) {
+    const d = new Date();
+    const currentDow = d.getDay();
+    let diff = 0;
+    if (currentDow === 6) {
+      const candidate = new Date();
+      candidate.setHours(hour, minute, 0, 0);
+      diff = candidate.getTime() > Date.now() ? 0 : 1;
+    } else if (currentDow === 0) {
+      const candidate = new Date();
+      candidate.setHours(hour, minute, 0, 0);
+      diff = candidate.getTime() > Date.now() ? 0 : 6;
+    } else {
+      diff = (6 - currentDow + 7) % 7;
+    }
+    d.setDate(d.getDate() + diff);
+    d.setHours(hour, minute, 0, 0);
+    return d.getTime();
+  }
+
+  if (
+    lower.includes('gelecek hafta') ||
+    lower.includes('hafta içi') ||
+    lower.includes('hafta ici') ||
+    /\bnext week\b/.test(lower) ||
+    /\bweekdays?\b/.test(lower)
+  ) {
     const d = new Date();
     d.setDate(d.getDate() + 3);
     // Hafta sonuna denk gelirse Pazartesiye kaydır
@@ -257,4 +457,53 @@ export function isMatchLive(dateTime?: string): boolean {
   const endTs = getMatchEndTimestamp(dateTime);
   const now = Date.now();
   return now >= startTs && now < endTs;
+}
+
+/**
+ * Maça kalan süreyi aktif dilde biçimlendirir.
+ */
+export function formatMatchCountdown(
+  dateTime?: string,
+  targetHours: number = 2
+): { text: string; isLive: boolean; isEnded: boolean; remainingMs: number } {
+  const startTs = parseTargetTimestamp(dateTime, targetHours);
+  const endTs = getMatchEndTimestamp(dateTime);
+  const now = Date.now();
+
+  if (now >= endTs) {
+    return { text: t('date.ended'), isLive: false, isEnded: true, remainingMs: 0 };
+  }
+  if (now >= startTs) {
+    return { text: t('date.live'), isLive: true, isEnded: false, remainingMs: endTs - now };
+  }
+
+  const remainingMs = startTs - now;
+  const totalSeconds = Math.max(0, Math.floor(remainingMs / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (days > 0) {
+    return {
+      text: t('date.countdownDayHour', { days, hours }),
+      isLive: false,
+      isEnded: false,
+      remainingMs,
+    };
+  }
+  if (hours > 0) {
+    return {
+      text: t('date.countdownHourMin', { hours, minutes }),
+      isLive: false,
+      isEnded: false,
+      remainingMs,
+    };
+  }
+  return {
+    text: t('date.countdownMinSec', { minutes, seconds }),
+    isLive: false,
+    isEnded: false,
+    remainingMs,
+  };
 }

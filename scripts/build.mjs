@@ -119,12 +119,11 @@ function injectPwa(dir) {
         continue;
       }
       let html = fs.readFileSync(fullPath, 'utf8');
-      html = html.replace(/<html\s+lang="en"/i, '<html lang="tr"');
       const withoutEmptyRhTitle = html.replace(/<title\s+data-rh="true">\s*<\/title>/i, '');
       if (/<title(?:\s[^>]*)?>[^<]+<\/title>/i.test(withoutEmptyRhTitle)) {
         html = withoutEmptyRhTitle;
       } else {
-        html = html.replace(/<title\s+data-rh="true">\s*<\/title>/i, '<title>H.İ.V. Halısaha</title>');
+        html = html.replace(/<title\s+data-rh="true">\s*<\/title>/i, '<title>H.İ.V. — Pitch Finder, Matches &amp; Clubs</title>');
       }
       if (!html.includes('rel="manifest"')) {
         html = html.replace('</head>', `${pwaHeadTags}\n</head>`);
