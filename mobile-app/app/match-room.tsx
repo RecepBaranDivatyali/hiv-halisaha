@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
-import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, TextInput, Linking, Switch, KeyboardAvoidingView, Platform, Share } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, TextInput, Linking, Switch, KeyboardAvoidingView, Platform, Share, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { MatchPaymentModal } from '@/components/MatchPaymentModal';
 import { PitchReviewModal } from '@/components/PitchReviewModal';
@@ -14,12 +14,13 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
 import { useMatches } from '@/hooks/use-matches';
 import { useAuth } from '@/hooks/use-auth';
-import { dbService, MatchModel, BenchPlayer } from '@/services/dbService';
+import { dbService, MatchModel, BenchPlayer, MatchJoinRequest } from '@/services/dbService';
 import { auth } from '@/services/firebaseConfig';
 import { PITCH_DATABASE } from '@/config/pitches';
 import { parseTargetTimestamp, getMatchEndTimestamp, isMatchEnded } from '@/services/dateUtils';
 import { appAlert } from '@/services/appAlert';
 import { pickParam, safeBack } from '@/utils/navigation';
+import { addMatchToCalendar } from '@/utils/calendar';
 import { useTranslation } from '@/context/LanguageContext';
 import {
   formatMatchDateDisplay,
@@ -201,6 +202,19 @@ export default function MatchRoomScreen() {
   const [savingSubTime, setSavingSubTime] = useState(false);
   const [slotActionModalVisible, setSlotActionModalVisible] = useState(false);
   const [cancelMatchModalVisible, setCancelMatchModalVisible] = useState(false);
+  const [cloningMatch, setCloningMatch] = useState(false);
+  const [addingToCalendar, setAddingToCalendar] = useState(false);
+  const [respondingUid, setRespondingUid] = useState<string | null>(null);
+
+  const joinRequests = React.useMemo<MatchJoinRequest[]>(
+    () => (Array.isArray(activeMatch?.joinRequests) ? activeMatch.joinRequests.filter(Boolean) : []),
+    [activeMatch?.joinRequests]
+  );
+
+  const myPendingJoinRequest = React.useMemo<MatchJoinRequest | null>(
+    () => (!currentUid ? null : joinRequests.find((r) => r.userId === currentUid) || null),
+    [currentUid, joinRequests]
+  );
   const [slotActionData, setSlotActionData] = useState<{
     slotKey: string;
     slotLabel: string;
@@ -1173,18 +1187,35 @@ export default function MatchRoomScreen() {
 
       // 1: İstekle Katılma
       if (targetTeamTerms === 1 && !canManageTargetTeam) {
+        if (myPendingJoinRequest) {
+          const reqPosLabel =
+            translateSlotRole(myPendingJoinRequest.position || myPendingJoinRequest.slotKey) ||
+            translatePosition(myPendingJoinRequest.position || '') ||
+            myPendingJoinRequest.slotKey;
+          appAlert.alert(
+            t('matchRoom.alert.requestAlreadyPendingTitle'),
+            t('matchRoom.alert.requestAlreadyPendingMsg', { position: reqPosLabel })
+          );
+          return;
+        }
         const requesterName = user?.name || auth.currentUser?.displayName || t('common.player');
-        appAlert.alert(
-          t('matchRoom.alert.requestSentTitle'),
-          t('matchRoom.alert.joinRequestSentMsg', { team: activeTeam })
-        );
-        dbService.sendMessage(`match_${targetMatchId}`, {
-          senderId: effUid,
-          senderName: requesterName,
-          text: t('matchRoom.sys.joinRequest', { name: requesterName, team: activeTeam, position: displaySlotLabel }),
-          i18nKey: 'matchRoom.sys.joinRequest',
-          i18nParams: { name: requesterName, team: activeTeam, position: displaySlotLabel },
-        }).catch(console.error);
+        try {
+          await dbService.requestJoinMatch(targetMatchId, slotKey, {
+            id: effUid,
+            name: requesterName,
+            avatar: user?.avatar || auth.currentUser?.photoURL || undefined,
+            position: slotLabel,
+          });
+          appAlert.alert(
+            t('matchRoom.alert.requestSentTitle'),
+            t('matchRoom.alert.joinRequestSentMsg', { team: activeTeam })
+          );
+        } catch (err: any) {
+          appAlert.alert(
+            t('common.error'),
+            err?.message || t('matchRoom.alert.joinRequestError')
+          );
+        }
         return;
       }
 
@@ -1638,6 +1669,98 @@ export default function MatchRoomScreen() {
     }
   };
 
+  const handleAddToCalendar = async () => {
+    if (addingToCalendar) return;
+    setAddingToCalendar(true);
+    try {
+      const startTimestamp = parseTargetTimestamp(matchDateTime);
+      const fullLocation = matchDistrict
+        ? `${matchArena}, ${matchDistrict}, ${matchCity}`
+        : `${matchArena}, ${matchCity}`;
+      const eventTitle = `${matchArena} • ${matchMode}`;
+      const eventDescription = `${t('matchRoom.shareTitleSuffix')} (${matchMode}) • ₺${formatLocaleNumber(perPlayerFee)} / ${t('matchRoom.perPersonShort')}`;
+
+      const result = await addMatchToCalendar({
+        title: eventTitle,
+        location: fullLocation,
+        description: eventDescription,
+        startTimestamp,
+      });
+
+      if (result === 'downloaded') {
+        appAlert.alert(
+          t('matchRoom.alert.calendarSuccessTitle'),
+          t('matchRoom.alert.calendarDownloadedMsg')
+        );
+      } else if (result === 'error') {
+        appAlert.alert(t('common.error'), t('matchRoom.alert.calendarErrorMsg'));
+      }
+    } catch {
+      appAlert.alert(t('common.error'), t('matchRoom.alert.calendarErrorMsg'));
+    } finally {
+      setAddingToCalendar(false);
+    }
+  };
+
+  const handleRepeatNextWeek = () => {
+    if (cloningMatch) return;
+    if (!isOrganizer && !isCaptainA) return;
+
+    const effUid = user?.uid || auth.currentUser?.uid;
+    if (!effUid) {
+      appAlert.alert(t('matchRoom.alert.loginRequiredTitle'), t('matchRoom.alert.loginRequiredJoinMsg'));
+      return;
+    }
+    if (!activeMatchId || activeMatchId === 'demo-match') {
+      appAlert.alert(t('matchRoom.alert.demoMatchTitle'), t('matchRoom.alert.demoMatchMsg'));
+      return;
+    }
+
+    appAlert.confirm(
+      t('matchRoom.alert.repeatMatchTitle'),
+      t('matchRoom.alert.repeatMatchConfirm'),
+      async () => {
+        if (cloningMatch) return;
+        setCloningMatch(true);
+        try {
+          const newId = await dbService.cloneMatchForNextWeek(activeMatchId, effUid);
+          await reloadMatches().catch(() => {});
+          appAlert.alert(
+            t('matchRoom.alert.repeatMatchSuccessTitle'),
+            t('matchRoom.alert.repeatMatchSuccessMsg'),
+            [
+              {
+                text: t('common.ok'),
+                onPress: () => router.replace({ pathname: '/match-room', params: { matchId: newId } }),
+              },
+            ]
+          );
+        } catch (err: any) {
+          appAlert.alert(t('common.error'), err?.message || t('matchRoom.alert.repeatMatchError'));
+        } finally {
+          setCloningMatch(false);
+        }
+      },
+      { confirmText: t('matchRoom.repeatNextWeekBtn'), cancelText: t('common.cancel') }
+    );
+  };
+
+  const handleRespondJoinRequest = async (req: MatchJoinRequest, accept: boolean) => {
+    if (respondingUid || !activeMatchId || activeMatchId === 'demo-match') return;
+    setRespondingUid(req.userId);
+    try {
+      await dbService.respondToMatchJoinRequest(activeMatchId, req.userId, accept);
+      appAlert.alert(
+        t(accept ? 'matchRoom.alert.joinApprovedTitle' : 'matchRoom.alert.joinRejectedTitle'),
+        t(accept ? 'matchRoom.alert.joinApprovedMsg' : 'matchRoom.alert.joinRejectedMsg', { name: req.name })
+      );
+    } catch (err: any) {
+      appAlert.alert(t('common.error'), err?.message || t('matchRoom.alert.joinRespondError'));
+    } finally {
+      setRespondingUid(null);
+    }
+  };
+
   const renderSlotItem = (keySuffix: string, roleName: string, numberStr: string) => {
     const slotKey = `${activeTeam}_${keySuffix}`;
     let resolvedSlotKey = slotKey;
@@ -2013,6 +2136,15 @@ export default function MatchRoomScreen() {
             <TouchableOpacity style={styles.iconBtnHover} onPress={handleShareMatch} accessibilityLabel={t('matchRoom.shareA11y')} accessibilityRole="button">
               <MaterialIcons name="share" size={20} color={theme.primary} />
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.iconBtnHover, addingToCalendar && { opacity: 0.5 }]}
+              onPress={handleAddToCalendar}
+              disabled={addingToCalendar}
+              accessibilityLabel={t('matchRoom.addToCalendarBtn')}
+              accessibilityRole="button"
+            >
+              <MaterialCommunityIcons name="calendar-plus" size={20} color={theme.primary} />
+            </TouchableOpacity>
             <TouchableOpacity style={styles.iconBtnHover} onPress={openVenueLocation} accessibilityLabel={t('matchRoom.locationA11y')} accessibilityRole="button">
               <MaterialIcons name="location-on" size={20} color={theme.primary} />
             </TouchableOpacity>
@@ -2086,21 +2218,17 @@ export default function MatchRoomScreen() {
           )}
 
           {/* 1. Saha & Maç Bilgi Kartı (Saha Adı, İlçe/Şehir, Tarih/Saat, Format ve Rezervasyon Durumu) */}
-          <TouchableOpacity 
-            style={styles.venueInfoCard} 
-            activeOpacity={0.88}
-            onPress={openVenueLocation}
-          >
+          <View style={styles.venueInfoCard}>
             <View style={styles.venueCardTop}>
-              <View style={styles.venueIconBadge}>
+              <TouchableOpacity style={styles.venueIconBadge} onPress={openVenueLocation} activeOpacity={0.85}>
                 <MaterialIcons name="stadium" size={24} color={theme.primary} />
-              </View>
+              </TouchableOpacity>
               <View style={styles.venueMainInfo}>
-                <View style={styles.venueTitleRow}>
+                <TouchableOpacity style={styles.venueTitleRow} onPress={openVenueLocation} activeOpacity={0.85}>
                   <Text style={styles.venueTitle} numberOfLines={2}>
                     {matchArena}
                   </Text>
-                </View>
+                </TouchableOpacity>
                 <View style={styles.venueLocationRow}>
                   <MaterialIcons name="location-on" size={13} color={theme.primary} />
                   <Text style={styles.venueLocationText}>
@@ -2157,7 +2285,47 @@ export default function MatchRoomScreen() {
                 <Text style={styles.venueMetaText}>₺{formatLocaleNumber(perPlayerFee)} / {t('matchRoom.perPersonShort')}</Text>
               </View>
             </View>
-          </TouchableOpacity>
+
+            <View style={styles.venueQuickActionsRow}>
+              <TouchableOpacity
+                style={styles.venueQuickBtn}
+                onPress={openVenueLocation}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel={t('matchRoom.directionsBtn')}
+              >
+                <MaterialIcons name="directions" size={15} color={theme.primary} />
+                <Text style={styles.venueQuickBtnText} numberOfLines={1}>{t('matchRoom.directionsBtn')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.venueQuickBtn}
+                onPress={handleShareMatch}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel={t('matchRoom.shareBtn')}
+              >
+                <MaterialIcons name="share" size={15} color={theme.primary} />
+                <Text style={styles.venueQuickBtnText} numberOfLines={1}>{t('matchRoom.shareBtn')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.venueQuickBtn, styles.venueQuickBtnPrimary, addingToCalendar && { opacity: 0.6 }]}
+                onPress={handleAddToCalendar}
+                disabled={addingToCalendar}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel={t('matchRoom.addToCalendarBtn')}
+              >
+                {addingToCalendar ? (
+                  <ActivityIndicator size="small" color={theme.onPrimary || theme.background} />
+                ) : (
+                  <MaterialCommunityIcons name="calendar-plus" size={15} color={theme.onPrimary || theme.background} />
+                )}
+                <Text style={styles.venueQuickBtnPrimaryText} numberOfLines={1}>{t('matchRoom.addToCalendarBtn')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
 
           {/* 2. Live Weather Forecast Alert (Tesis Konumu & Maç Günü/Saatine Özel Tahmin) */}
           <WeatherAlertCard 
@@ -2223,6 +2391,110 @@ export default function MatchRoomScreen() {
             </View>
           )}
         
+          {/* Katılım İstekleri (Organizatör / A Kaptanı) */}
+          {(isOrganizer || isCaptainA) && joinRequests.length > 0 && (
+            <View style={styles.joinRequestsCard}>
+              <View style={styles.joinRequestsHeader}>
+                <View style={styles.joinRequestsIconBox}>
+                  <MaterialIcons name="person-add-alt-1" size={18} color={theme.onPrimary || theme.background} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.joinRequestsTitle}>
+                    {t('matchRoom.joinRequestsTitle', { count: joinRequests.length })}
+                  </Text>
+                  <Text style={styles.joinRequestsSub}>{t('matchRoom.joinRequestsSub')}</Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                {joinRequests.map((req) => {
+                  const reqTeam = req.team || (req.slotKey.startsWith('B_') ? 'B' : 'A');
+                  const reqPos =
+                    translateSlotRole(req.position || req.slotKey) ||
+                    translatePosition(req.position || '') ||
+                    req.slotKey;
+                  const isBusy = respondingUid !== null;
+                  const isThisBusy = respondingUid === req.userId;
+
+                  return (
+                    <View key={req.userId} style={styles.joinRequestRow}>
+                      {req.avatar ? (
+                        <Image source={{ uri: req.avatar }} style={styles.joinRequestAvatar} />
+                      ) : (
+                        <View style={styles.joinRequestAvatarFallback}>
+                          <Text style={styles.joinRequestAvatarFallbackText}>
+                            {(req.name || '?').slice(0, 1).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={styles.joinRequestInfo}>
+                        <Text style={styles.joinRequestName} numberOfLines={1}>{req.name}</Text>
+                        <Text style={styles.joinRequestSlot} numberOfLines={1}>
+                          {t('matchRoom.joinRequestSlotInfo', { team: reqTeam, position: reqPos })}
+                        </Text>
+                      </View>
+                      <View style={styles.joinRequestActions}>
+                        <TouchableOpacity
+                          style={[styles.joinRequestRejectBtn, isBusy && { opacity: 0.5 }]}
+                          onPress={() => handleRespondJoinRequest(req, false)}
+                          disabled={isBusy}
+                          activeOpacity={0.8}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('matchRoom.rejectBtn')}
+                        >
+                          {isThisBusy ? (
+                            <ActivityIndicator size="small" color={theme.error} />
+                          ) : (
+                            <>
+                              <MaterialIcons name="close" size={14} color={theme.error} />
+                              <Text style={styles.joinRequestRejectText}>{t('matchRoom.rejectBtn')}</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[styles.joinRequestApproveBtn, isBusy && { opacity: 0.5 }]}
+                          onPress={() => handleRespondJoinRequest(req, true)}
+                          disabled={isBusy}
+                          activeOpacity={0.8}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('matchRoom.approveBtn')}
+                        >
+                          {isThisBusy ? (
+                            <ActivityIndicator size="small" color={theme.onPrimary || theme.background} />
+                          ) : (
+                            <>
+                              <MaterialIcons name="check" size={14} color={theme.onPrimary || theme.background} />
+                              <Text style={styles.joinRequestApproveText}>{t('matchRoom.approveBtn')}</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {/* Bekleyen Katılım İsteği Rozeti (Oyuncu) */}
+          {!isOrganizer && !isCaptainA && myPendingJoinRequest && !userSlot && (
+            <View style={styles.pendingJoinBanner}>
+              <MaterialIcons name="hourglass-top" size={18} color="#ffb703" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pendingJoinTitle}>{t('matchRoom.pendingJoinBannerTitle')}</Text>
+                <Text style={styles.pendingJoinSub}>
+                  {t('matchRoom.pendingJoinBannerSub', {
+                    position:
+                      translateSlotRole(myPendingJoinRequest.position || myPendingJoinRequest.slotKey) ||
+                      translatePosition(myPendingJoinRequest.position || '') ||
+                      myPendingJoinRequest.slotKey,
+                  })}
+                </Text>
+              </View>
+            </View>
+          )}
+
         {/* Strategy & Field */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
@@ -2557,18 +2829,19 @@ export default function MatchRoomScreen() {
           </View>
 
           {/* ⚡ KULLANICININ MEVKİ & AYRILMA / İPTAL AKSİYON KARTI */}
-          {(userSlot || isOrganizer) && (
+          {(userSlot || isOrganizer || isCaptainA) && (
             <View style={{
               marginHorizontal: 16,
               marginTop: 12,
               marginBottom: 10,
               backgroundColor: theme.surfaceContainer,
               borderWidth: 1,
-              borderColor: userSlot ? `${theme.primary}50` : 'rgba(239, 68, 68, 0.4)',
+              borderColor: userSlot ? `${theme.primary}50` : `${theme.primary}40`,
               borderRadius: 16,
               padding: 14,
+              gap: 8,
             }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                   <MaterialIcons 
                     name={userSlot ? "sports-soccer" : "admin-panel-settings"} 
@@ -2590,68 +2863,90 @@ export default function MatchRoomScreen() {
                 )}
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {userSlot && (
-                  <TouchableOpacity
-                    style={{
-                      flex: 1,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      height: 42,
-                      borderRadius: 10,
-                      backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                      borderWidth: 1,
-                      borderColor: 'rgba(239, 68, 68, 0.3)',
-                    }}
-                    onPress={() => {
-                      const hoursLeft = calculateHoursUntilMatch(matchDateTime);
-                      let penalty = 0;
-                      if (hoursLeft <= 2) penalty = 15;
-                      else if (hoursLeft <= 6) penalty = 8;
-                      else if (hoursLeft <= 24) penalty = 3;
-                      setSlotActionData({
-                        slotKey: userSlot,
-                        slotLabel: activeMatch?.slots?.[userSlot]?.position || userSlot.replace(/^[AB]_/, ''),
-                        penalty,
-                      });
-                      setSlotActionModalVisible(true);
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialIcons name="logout" size={16} color="#ef4444" />
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: "#ef4444" }}>
-                      {t('matchRoom.leaveSlotOrMatchBtn')}
-                    </Text>
-                  </TouchableOpacity>
-                )}
+              {(userSlot || isOrganizer) && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {userSlot && (
+                    <TouchableOpacity
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        height: 42,
+                        borderRadius: 10,
+                        backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                        borderWidth: 1,
+                        borderColor: 'rgba(239, 68, 68, 0.3)',
+                      }}
+                      onPress={() => {
+                        const hoursLeft = calculateHoursUntilMatch(matchDateTime);
+                        let penalty = 0;
+                        if (hoursLeft <= 2) penalty = 15;
+                        else if (hoursLeft <= 6) penalty = 8;
+                        else if (hoursLeft <= 24) penalty = 3;
+                        setSlotActionData({
+                          slotKey: userSlot,
+                          slotLabel: activeMatch?.slots?.[userSlot]?.position || userSlot.replace(/^[AB]_/, ''),
+                          penalty,
+                        });
+                        setSlotActionModalVisible(true);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialIcons name="logout" size={16} color="#ef4444" />
+                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: "#ef4444" }}>
+                        {t('matchRoom.leaveSlotOrMatchBtn')}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
 
-                {isOrganizer && (
-                  <TouchableOpacity
-                    style={{
-                      flex: userSlot ? 1 : undefined,
-                      width: userSlot ? undefined : '100%',
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      height: 42,
-                      borderRadius: 10,
-                      backgroundColor: 'rgba(239, 68, 68, 0.18)',
-                      borderWidth: 1,
-                      borderColor: '#ef4444',
-                    }}
-                    onPress={handleCancelMatch}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialIcons name="delete-forever" size={17} color="#ef4444" />
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: "#ef4444" }}>
-                      {t('matchRoom.cancelMatchFullBtn')}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+                  {isOrganizer && (
+                    <TouchableOpacity
+                      style={{
+                        flex: userSlot ? 1 : undefined,
+                        width: userSlot ? undefined : '100%',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        height: 42,
+                        borderRadius: 10,
+                        backgroundColor: 'rgba(239, 68, 68, 0.18)',
+                        borderWidth: 1,
+                        borderColor: '#ef4444',
+                      }}
+                      onPress={handleCancelMatch}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialIcons name="delete-forever" size={17} color="#ef4444" />
+                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 12, color: "#ef4444" }}>
+                        {t('matchRoom.cancelMatchFullBtn')}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
+              {(isOrganizer || isCaptainA) && (
+                <TouchableOpacity
+                  style={[styles.repeatMatchBtn, cloningMatch && { opacity: 0.6 }]}
+                  onPress={handleRepeatNextWeek}
+                  disabled={cloningMatch}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('matchRoom.repeatNextWeekBtn')}
+                >
+                  {cloningMatch ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <MaterialCommunityIcons name="calendar-sync" size={18} color={theme.primary} />
+                  )}
+                  <Text style={styles.repeatMatchBtnText}>
+                    {cloningMatch ? t('matchRoom.repeatingMatchText') : t('matchRoom.repeatNextWeekBtn')}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -6182,5 +6477,195 @@ const createStyles = (theme: any) => StyleSheet.create({
     fontSize: 11,
     color: theme.textMuted,
     lineHeight: 15,
+  },
+  venueQuickActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  venueQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: theme.surfaceContainerHighest,
+    borderWidth: 1,
+    borderColor: `${theme.primary}40`,
+  },
+  venueQuickBtnPrimary: {
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
+  },
+  venueQuickBtnText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 11,
+    color: theme.primary,
+  },
+  venueQuickBtnPrimaryText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 11,
+    color: theme.onPrimary || theme.background,
+  },
+  joinRequestsCard: {
+    backgroundColor: theme.surfaceContainer,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: theme.primary,
+    padding: 14,
+    marginBottom: 16,
+    gap: 12,
+  },
+  joinRequestsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  joinRequestsIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  joinRequestsTitle: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 13,
+    color: theme.primary,
+    letterSpacing: 0.4,
+  },
+  joinRequestsSub: {
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    color: theme.textMuted,
+    marginTop: 1,
+  },
+  joinRequestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: theme.surfaceContainerHighest,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.borderSubtle,
+    padding: 10,
+  },
+  joinRequestAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: `${theme.primary}66`,
+  },
+  joinRequestAvatarFallback: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: `${theme.primary}22`,
+    borderWidth: 1,
+    borderColor: `${theme.primary}66`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  joinRequestAvatarFallbackText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 14,
+    color: theme.primary,
+  },
+  joinRequestInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  joinRequestName: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 13,
+    color: theme.text,
+  },
+  joinRequestSlot: {
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    color: theme.textMuted,
+    marginTop: 2,
+  },
+  joinRequestActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  joinRequestRejectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderWidth: 1,
+    borderColor: `${theme.error}66`,
+  },
+  joinRequestRejectText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 11,
+    color: theme.error,
+  },
+  joinRequestApproveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: theme.primary,
+  },
+  joinRequestApproveText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 11,
+    color: theme.onPrimary || theme.background,
+  },
+  pendingJoinBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(255, 183, 3, 0.12)',
+    borderWidth: 1,
+    borderColor: '#ffb703',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+  },
+  pendingJoinTitle: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 12,
+    color: '#ffb703',
+    letterSpacing: 0.4,
+  },
+  pendingJoinSub: {
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    color: theme.textMuted,
+    marginTop: 2,
+  },
+  repeatMatchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: `${theme.primary}18`,
+    borderWidth: 1,
+    borderColor: theme.primary,
+  },
+  repeatMatchBtnText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 12,
+    color: theme.primary,
+    letterSpacing: 0.3,
   },
 });

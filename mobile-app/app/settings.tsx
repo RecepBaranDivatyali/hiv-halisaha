@@ -41,11 +41,17 @@ export default function SettingsScreen() {
 
   const blockedUids = user?.blockedUsers || [];
 
+  const remoteNotificationsEnabled = (user as { notificationsEnabled?: boolean } | null)?.notificationsEnabled;
+
   useEffect(() => {
     AsyncStorage.getItem(NOTIFS_STORAGE_KEY).then((val) => {
-      if (val !== null) setNotificationsEnabled(val === 'true');
+      if (val !== null) {
+        setNotificationsEnabled(val === 'true');
+      } else if (typeof remoteNotificationsEnabled === 'boolean') {
+        setNotificationsEnabled(remoteNotificationsEnabled);
+      }
     }).catch(() => {});
-  }, []);
+  }, [remoteNotificationsEnabled]);
 
   const loadBlockedProfiles = useCallback(async (uids: string[]) => {
     const cleanUids = Array.from(new Set((uids || []).filter(Boolean)));
@@ -97,6 +103,9 @@ export default function SettingsScreen() {
       await AsyncStorage.setItem(NOTIFS_STORAGE_KEY, String(val));
     } catch (e) {
       console.warn('Bildirim tercihi kaydedilemedi:', e);
+    }
+    if (user?.uid) {
+      dbService.updateUserProfile(user.uid, { notificationsEnabled: val }).catch(() => {});
     }
   };
 

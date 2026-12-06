@@ -41,19 +41,36 @@ export interface BenchPlayer {
   paymentMethod?: 'iban' | 'cash';
 }
 
+export interface MatchJoinRequest {
+  userId: string;
+  name: string;
+  avatar?: string;
+  position?: string;
+  slotKey: string;
+  team?: 'A' | 'B';
+  createdAt: string;
+}
+
 export interface MatchModel {
   id?: string;
   arena: string;
+  subPitchName?: string;
   dateTime: string;
   mode: string;
   city: string;
   district?: string;
   fee: number;
+  pricePerPlayer?: number;
   totalFee: number;
+  maxPlayers?: number;
   totalRequiredPlayers: number;
   joinedPlayersCount: number;
   organizer: string;
+  organizerName?: string;
   organizerId?: string;
+  iban?: string;
+  bankName?: string;
+  ibanOwner?: string;
   organizerIban?: string;
   organizerIbanName?: string;
   organizerBankName?: string;
@@ -62,6 +79,12 @@ export interface MatchModel {
   captainAName?: string;
   captainBId?: string | null;
   captainBName?: string | null;
+  teamAName?: string;
+  teamBName?: string;
+  clubAId?: string;
+  clubBId?: string;
+  fromClubId?: string;
+  toClubId?: string;
   isSubscription?: boolean;
   isGkFree?: boolean;
   isRotatingGk?: boolean; // Kale dönmeli: kaleci slotundaki kişi kaleci değil, herkes ücret öder
@@ -74,6 +97,7 @@ export interface MatchModel {
   isTimeFlexible?: boolean; // Saat henüz kesin değil / esnek
   preferredPitch?: string; // İstenen veya hedeflenen halısaha
   preferredTimeSlot?: string; // İstenen veya hedeflenen saat
+  difficulty?: string;
   status: 'active' | 'completed' | 'cancelled';
   score?: string;
   formaGoluTeam?: 'A' | 'B' | null; // Forma (yelek) golünü atan takım; berabere biterse galip sayılır
@@ -86,8 +110,11 @@ export interface MatchModel {
     uid: string;
     name: string;
     avatar?: string;
+    position?: string;
     joinedAt?: any;
   }[];
+  joinRequests?: MatchJoinRequest[];
+  payments?: Record<string, any>;
   slots?: {
     [key: string]: {
       uid: string;
@@ -250,6 +277,7 @@ export interface UserProfile {
   availableDateUpdatedAt?: number;
   preferredDistrict?: string;
   availableNote?: string;
+  notificationsEnabled?: boolean;
   dismissedReviews?: string[];
   stats?: {
     goals?: number;
@@ -989,6 +1017,8 @@ export const dbService = {
       let playerName = t('common.player');
       let delegatedNewOrganizer: { uid: string; name: string } | null = null;
       let matchCancelled = false;
+      let promotedPlayer: { uid: string; name: string } | null = null;
+      let matchArena = t('common.pitch');
 
       await runTransaction(db, async (transaction) => {
         const matchDoc = await transaction.get(matchRef);
@@ -996,6 +1026,7 @@ export const dbService = {
           throw new Error(t('db.matchNotFound'));
         }
         const data = matchDoc.data();
+        matchArena = data.arena || t('common.pitch');
         if (!data.slots) {
           throw new Error(t('db.slotAlreadyEmpty'));
         }
@@ -1025,23 +1056,71 @@ export const dbService = {
         playerName = slotData?.name || t('common.player');
 
         const updates: Record<string, any> = {
-          [`slots.${targetKey}`]: deleteField(),
           updatedAt: serverTimestamp()
         };
 
+        const updatedSlots: Record<string, any> = { ...(data.slots || {}) };
+        delete updatedSlots[targetKey];
+
+        const updatedBenchA: any[] = Array.isArray(data.benchA) ? [...data.benchA] : [];
+        const updatedBenchB: any[] = Array.isArray(data.benchB) ? [...data.benchB] : [];
+        const updatedReserves: any[] = Array.isArray(data.reserves) ? [...data.reserves] : [];
+
+        // Yedek kulübesi (ilgili takım) veya genel yedek listesinden otomatik terfi kontrolü
+        let promotedCandidate: any = null;
+        if (targetKey.startsWith('A_')) {
+          const idx = updatedBenchA.findIndex((p: any) => p && p.uid && p.uid !== leavingPlayerUid);
+          if (idx !== -1) {
+            promotedCandidate = updatedBenchA.splice(idx, 1)[0];
+            updates.benchA = updatedBenchA;
+          }
+        } else if (targetKey.startsWith('B_')) {
+          const idx = updatedBenchB.findIndex((p: any) => p && p.uid && p.uid !== leavingPlayerUid);
+          if (idx !== -1) {
+            promotedCandidate = updatedBenchB.splice(idx, 1)[0];
+            updates.benchB = updatedBenchB;
+          }
+        }
+
+        if (!promotedCandidate) {
+          const idx = updatedReserves.findIndex((r: any) => r && r.uid && r.uid !== leavingPlayerUid);
+          if (idx !== -1) {
+            promotedCandidate = updatedReserves.splice(idx, 1)[0];
+            updates.reserves = updatedReserves;
+          }
+        }
+
+        if (promotedCandidate) {
+          const promotedSlot = stripUndefined({
+            uid: promotedCandidate.uid,
+            name: promotedCandidate.name || t('common.player'),
+            avatar: sanitizeEmbeddedAvatar(promotedCandidate.avatar),
+            position: slotData?.position || promotedCandidate.position || targetKey,
+            paid: false,
+            paymentStatus: 'unpaid' as const,
+            joinedAt: new Date().toISOString(),
+          });
+          updatedSlots[targetKey] = promotedSlot;
+          updates[`slots.${targetKey}`] = promotedSlot;
+          promotedPlayer = { uid: promotedSlot.uid, name: promotedSlot.name };
+        } else {
+          updates[`slots.${targetKey}`] = deleteField();
+        }
+
         // Kalan oyuncuları tespit et (slots, benchA, benchB)
-        const remainingSlotPlayers = Object.entries(data.slots || {})
-          .filter(([k, s]: [string, any]) => k !== targetKey && s?.uid && s.uid !== leavingPlayerUid)
-          .map(([_, s]: [string, any]) => ({ uid: s.uid, name: s.name || t('common.player') }));
-        const remainingBenchA = (data.benchA || [])
+        const remainingSlotPlayers = Object.entries(updatedSlots)
+          .filter(([, s]: [string, any]) => s?.uid && s.uid !== leavingPlayerUid)
+          .map(([, s]: [string, any]) => ({ uid: s.uid, name: s.name || t('common.player') }));
+        const remainingBenchA = updatedBenchA
           .filter((p: any) => p && p.uid && p.uid !== leavingPlayerUid)
           .map((p: any) => ({ uid: p.uid, name: p.name || t('common.player') }));
-        const remainingBenchB = (data.benchB || [])
+        const remainingBenchB = updatedBenchB
           .filter((p: any) => p && p.uid && p.uid !== leavingPlayerUid)
           .map((p: any) => ({ uid: p.uid, name: p.name || t('common.player') }));
 
         const allRemainingPlayers = [...remainingSlotPlayers, ...remainingBenchA, ...remainingBenchB];
-        updates.joinedPlayersCount = allRemainingPlayers.length;
+        const activeSlotsCount = Object.keys(updatedSlots).filter((k) => Boolean(updatedSlots[k]?.uid)).length;
+        updates.joinedPlayersCount = activeSlotsCount + updatedBenchA.length + updatedBenchB.length;
 
         // Ayrılan oyuncu B takımı kaptanı ise B kaptanlığını temizle
         if (data.captainBId === leavingPlayerUid || (userId && data.captainBId === userId)) {
@@ -1067,6 +1146,33 @@ export const dbService = {
 
         transaction.update(matchRef, updates);
       });
+
+      if (promotedPlayer) {
+        const promotedInfo = promotedPlayer as { uid: string; name: string };
+        dbService.sendMessage(`match_${matchId}`, {
+          text: t('db.sys.reservePromoted', { name: promotedInfo.name }),
+          i18nKey: 'db.sys.reservePromoted',
+          i18nParams: { name: promotedInfo.name },
+          senderId: 'system',
+          senderName: t('common.system'),
+          type: 'system',
+        }).catch(() => {});
+
+        const notifRef = doc(collection(db, 'users', promotedInfo.uid, 'notifications'));
+        setDoc(notifRef, {
+          userId: promotedInfo.uid,
+          type: 'match_reserve_promoted',
+          title: t('db.notif.promotedTitle'),
+          body: t('db.notif.promotedBody', { arena: matchArena }),
+          i18nKey: 'db.notif.promotedBody',
+          i18nTitleKey: 'db.notif.promotedTitle',
+          i18nBodyKey: 'db.notif.promotedBody',
+          i18nParams: { arena: matchArena },
+          matchId,
+          read: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
 
       if (delegatedNewOrganizer) {
         const newOrgName = (delegatedNewOrganizer as any).name;
@@ -1100,9 +1206,331 @@ export const dbService = {
         }).catch(() => {});
       }
 
-      return { success: true, wasPaid, playerName };
+      return { success: true, wasPaid, playerName, promotedPlayer };
     } catch (error) {
       console.error("Mevkiden ayrılma hatası:", error);
+      throw error;
+    }
+  },
+
+  cloneMatchForNextWeek: async (matchId: string, callerUid: string): Promise<string> => {
+    try {
+      const source = await dbService.getMatchById(matchId);
+      if (!source) {
+        throw new Error(t('db.matchNotFound'));
+      }
+      const isAuthorized = Boolean(
+        callerUid && (source.organizerId === callerUid || source.captainAId === callerUid)
+      );
+      if (!isAuthorized) {
+        throw new Error(t('db.matchCloneUnauthorized'));
+      }
+
+      const parsedTs = source.dateTime ? parseTargetTimestamp(source.dateTime) : Date.now();
+      const baseTs = Number.isFinite(parsedTs) ? parsedTs : Date.now();
+      const nextWeekDate = new Date(baseTs + 7 * 24 * 60 * 60 * 1000);
+
+      const times = (source.dateTime || '').match(/(\d{1,2}):(\d{2})/g);
+      let endHour: number | undefined;
+      let endMinute: number | undefined;
+      if (times && times.length >= 2) {
+        const parts = times[1].split(':');
+        const parsedEndH = parseInt(parts[0], 10);
+        const parsedEndM = parseInt(parts[1], 10);
+        if (parsedEndH >= 0 && parsedEndH <= 23 && parsedEndM >= 0 && parsedEndM <= 59) {
+          endHour = parsedEndH;
+          endMinute = parsedEndM;
+        }
+      }
+      const nextDateTime = formatFullMatchDateTime(nextWeekDate, endHour, endMinute);
+
+      const nextSlots: NonNullable<MatchModel['slots']> = {};
+      if (source.slots && typeof source.slots === 'object') {
+        for (const [k, s] of Object.entries(source.slots)) {
+          if (s && s.uid === callerUid) {
+            nextSlots[k] = stripUndefined({
+              uid: s.uid,
+              name: s.name || source.organizerName || source.organizer || t('common.organizer'),
+              avatar: sanitizeEmbeddedAvatar(s.avatar),
+              position: s.position,
+              paid: false,
+              paymentStatus: 'unpaid' as const,
+              joinedAt: new Date().toISOString(),
+            });
+            break;
+          }
+        }
+      }
+
+      const resolvedOrganizerName =
+        source.organizerName || source.organizer || source.captainAName || t('common.organizer');
+      const modePlayers = parseInt((source.mode || '7v7').split('v')[0], 10) || 7;
+      const resolvedTotalRequired = source.totalRequiredPlayers || source.maxPlayers || modePlayers * 2;
+      const resolvedFee = source.fee ?? source.pricePerPlayer ?? 0;
+
+      const clonedPayload: Omit<MatchModel, 'id'> = stripUndefined({
+        arena: source.arena || t('common.pitch'),
+        subPitchName: source.subPitchName,
+        city: source.city || t('common.defaultCity'),
+        district: source.district,
+        dateTime: nextDateTime,
+        mode: source.mode || '7v7',
+        maxPlayers: source.maxPlayers ?? resolvedTotalRequired,
+        totalRequiredPlayers: resolvedTotalRequired,
+        joinedPlayersCount: Object.keys(nextSlots).length,
+        fee: resolvedFee,
+        pricePerPlayer: source.pricePerPlayer ?? resolvedFee,
+        totalFee: source.totalFee ?? resolvedFee * resolvedTotalRequired,
+        difficulty: source.difficulty,
+        joinTerms: source.joinTerms ?? 0,
+        teamAJoinTerms: source.teamAJoinTerms,
+        teamBJoinTerms: source.teamBJoinTerms,
+        iban: source.iban ?? source.organizerIban,
+        bankName: source.bankName ?? source.organizerBankName,
+        ibanOwner: source.ibanOwner ?? source.organizerIbanName,
+        organizerIban: source.organizerIban ?? source.iban,
+        organizerBankName: source.organizerBankName ?? source.bankName,
+        organizerIbanName: source.organizerIbanName ?? source.ibanOwner,
+        teamAName: source.teamAName,
+        teamBName: source.teamBName,
+        clubAId: source.clubAId ?? source.fromClubId,
+        clubBId: source.clubBId ?? source.toClubId,
+        fromClubId: source.fromClubId ?? source.clubAId,
+        toClubId: source.toClubId ?? source.clubBId,
+        organizerId: callerUid,
+        organizer: resolvedOrganizerName,
+        organizerName: resolvedOrganizerName,
+        captainAId: callerUid,
+        captainAName: source.captainAName || resolvedOrganizerName,
+        matchFormatType: source.matchFormatType || 'single_organizer',
+        teamAFormation: source.teamAFormation,
+        teamBFormation: source.teamBFormation,
+        isSubscription: source.isSubscription,
+        isGkFree: source.isGkFree,
+        isRotatingGk: source.isRotatingGk,
+        hasReservation: source.hasReservation,
+        isPitchFlexible: source.isPitchFlexible,
+        isTimeFlexible: source.isTimeFlexible,
+        preferredPitch: source.preferredPitch,
+        preferredTimeSlot: source.preferredTimeSlot,
+        status: 'active',
+        slots: nextSlots,
+        benchA: [],
+        benchB: [],
+        reserves: [],
+        joinRequests: [],
+        payments: {},
+      });
+
+      const created = await dbService.createMatch(clonedPayload);
+      return created.id;
+    } catch (error) {
+      console.error('Maçı haftaya tekrarlama hatası:', error);
+      throw error;
+    }
+  },
+
+  requestJoinMatch: async (
+    matchId: string,
+    slotKey: string,
+    player: { id: string; name: string; avatar?: string; position?: string }
+  ): Promise<void> => {
+    try {
+      const matchRef = doc(db, 'matches', matchId);
+      let organizerIdToNotify: string | undefined;
+      let matchArena = t('common.pitch');
+      const playerName = player.name || t('common.player');
+
+      await runTransaction(db, async (transaction) => {
+        const matchDoc = await transaction.get(matchRef);
+        if (!matchDoc.exists()) {
+          throw new Error(t('db.matchNotFound'));
+        }
+        const data = matchDoc.data();
+        matchArena = data.arena || t('common.pitch');
+
+        if (data.status && data.status !== 'active') {
+          throw new Error(t('db.matchNotActive'));
+        }
+        if (data.slots && data.slots[slotKey] && data.slots[slotKey].uid) {
+          throw new Error(t('db.slotAlreadyTaken'));
+        }
+
+        const inSlots = Object.values(data.slots || {}).some((s: any) => s && s.uid === player.id);
+        const inBenchA = Array.isArray(data.benchA) && data.benchA.some((p: any) => p && p.uid === player.id);
+        const inBenchB = Array.isArray(data.benchB) && data.benchB.some((p: any) => p && p.uid === player.id);
+        const inReserves = Array.isArray(data.reserves) && data.reserves.some((r: any) => r && r.uid === player.id);
+        if (inSlots || inBenchA || inBenchB || inReserves) {
+          throw new Error(t('db.joinReqAlreadyInSquad'));
+        }
+
+        const existingRequests: MatchJoinRequest[] = Array.isArray(data.joinRequests) ? data.joinRequests : [];
+        if (existingRequests.some((r) => r && r.userId === player.id)) {
+          throw new Error(t('db.joinReqAlreadyPending'));
+        }
+        if (existingRequests.length >= 50) {
+          throw new Error(t('db.joinReqLimitReached'));
+        }
+
+        const team: 'A' | 'B' | undefined = slotKey.startsWith('A_')
+          ? 'A'
+          : slotKey.startsWith('B_')
+          ? 'B'
+          : undefined;
+
+        const newReq: MatchJoinRequest = stripUndefined({
+          userId: player.id,
+          name: playerName,
+          avatar: sanitizeEmbeddedAvatar(player.avatar),
+          position: player.position,
+          slotKey,
+          team,
+          createdAt: new Date().toISOString(),
+        });
+
+        transaction.update(matchRef, {
+          joinRequests: [...existingRequests, newReq],
+          updatedAt: serverTimestamp(),
+        });
+
+        organizerIdToNotify = data.organizerId || data.captainAId;
+      });
+
+      if (organizerIdToNotify && organizerIdToNotify !== player.id) {
+        const notifRef = doc(collection(db, 'users', organizerIdToNotify, 'notifications'));
+        await setDoc(notifRef, {
+          userId: organizerIdToNotify,
+          type: 'match_join_request',
+          title: t('db.notif.joinReqTitle'),
+          body: t('db.notif.joinReqBody', { name: playerName, arena: matchArena }),
+          i18nKey: 'db.notif.joinReqBody',
+          i18nTitleKey: 'db.notif.joinReqTitle',
+          i18nBodyKey: 'db.notif.joinReqBody',
+          i18nParams: { name: playerName, arena: matchArena },
+          matchId,
+          read: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      await dbService.sendMessage(`match_${matchId}`, {
+        senderId: player.id || 'system',
+        senderName: t('common.system'),
+        text: t('db.sys.joinRequested', { name: playerName }),
+        i18nKey: 'db.sys.joinRequested',
+        i18nParams: { name: playerName },
+        type: 'system',
+      }).catch(() => {});
+    } catch (error) {
+      console.error('Maç katılım isteği gönderme hatası:', error);
+      throw error;
+    }
+  },
+
+  respondToMatchJoinRequest: async (
+    matchId: string,
+    requesterId: string,
+    accept: boolean
+  ): Promise<void> => {
+    try {
+      const matchRef = doc(db, 'matches', matchId);
+      let matchArena = t('common.pitch');
+      let requesterName = t('common.player');
+
+      await runTransaction(db, async (transaction) => {
+        const matchDoc = await transaction.get(matchRef);
+        if (!matchDoc.exists()) {
+          throw new Error(t('db.matchNotFound'));
+        }
+        const data = matchDoc.data();
+        matchArena = data.arena || t('common.pitch');
+
+        const existingRequests: MatchJoinRequest[] = Array.isArray(data.joinRequests) ? data.joinRequests : [];
+        const targetReq = existingRequests.find((r) => r && r.userId === requesterId);
+        if (!targetReq) {
+          throw new Error(t('db.joinReqNotFound'));
+        }
+        requesterName = targetReq.name || t('common.player');
+
+        const filteredRequests = existingRequests.filter((r) => r && r.userId !== requesterId);
+        const updates: Record<string, any> = {
+          joinRequests: filteredRequests,
+          updatedAt: serverTimestamp(),
+        };
+
+        if (accept) {
+          if (data.status && data.status !== 'active') {
+            throw new Error(t('db.matchNotActive'));
+          }
+          const currentOccupant = data.slots?.[targetReq.slotKey];
+          if (currentOccupant && currentOccupant.uid && currentOccupant.uid !== requesterId) {
+            throw new Error(t('db.slotAlreadyTaken'));
+          }
+
+          const isGkSlot = targetReq.slotKey.includes('KALECI');
+          const isTargetExempt = Boolean(data.isGkFree && isGkSlot && !data.isRotatingGk);
+          const approvedSlotPlayer = stripUndefined({
+            uid: targetReq.userId,
+            name: requesterName,
+            avatar: sanitizeEmbeddedAvatar(targetReq.avatar),
+            position: targetReq.position || targetReq.slotKey,
+            paid: false,
+            paymentStatus: isTargetExempt ? ('exempt' as const) : ('unpaid' as const),
+            joinedAt: new Date().toISOString(),
+          });
+
+          const currentSlots: Record<string, any> = { ...(data.slots || {}) };
+          Object.entries(currentSlots).forEach(([k, s]: [string, any]) => {
+            if (s && s.uid === requesterId && k !== targetReq.slotKey) {
+              delete currentSlots[k];
+              updates[`slots.${k}`] = deleteField();
+            }
+          });
+          currentSlots[targetReq.slotKey] = approvedSlotPlayer;
+          updates[`slots.${targetReq.slotKey}`] = approvedSlotPlayer;
+
+          const cleanReserves = (data.reserves || []).filter((r: any) => r && r.uid !== requesterId);
+          const cleanBenchA = (data.benchA || []).filter((p: any) => p && p.uid !== requesterId);
+          const cleanBenchB = (data.benchB || []).filter((p: any) => p && p.uid !== requesterId);
+
+          if (cleanReserves.length !== (data.reserves || []).length) updates.reserves = cleanReserves;
+          if (cleanBenchA.length !== (data.benchA || []).length) updates.benchA = cleanBenchA;
+          if (cleanBenchB.length !== (data.benchB || []).length) updates.benchB = cleanBenchB;
+
+          const activeSlotsCount = Object.keys(currentSlots).filter((k) => Boolean(currentSlots[k]?.uid)).length;
+          updates.joinedPlayersCount = activeSlotsCount + cleanBenchA.length + cleanBenchB.length;
+        }
+
+        transaction.update(matchRef, updates);
+      });
+
+      const notifRef = doc(collection(db, 'users', requesterId, 'notifications'));
+      await setDoc(notifRef, {
+        userId: requesterId,
+        type: accept ? 'match_join_approved' : 'match_join_rejected',
+        title: t(accept ? 'db.notif.joinApprovedTitle' : 'db.notif.joinRejectedTitle'),
+        body: t(accept ? 'db.notif.joinApprovedBody' : 'db.notif.joinRejectedBody', { arena: matchArena }),
+        i18nKey: accept ? 'db.notif.joinApprovedBody' : 'db.notif.joinRejectedBody',
+        i18nTitleKey: accept ? 'db.notif.joinApprovedTitle' : 'db.notif.joinRejectedTitle',
+        i18nBodyKey: accept ? 'db.notif.joinApprovedBody' : 'db.notif.joinRejectedBody',
+        i18nParams: { arena: matchArena },
+        matchId,
+        read: false,
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+
+      if (accept) {
+        await dbService.sendMessage(`match_${matchId}`, {
+          senderId: 'system',
+          senderName: t('common.system'),
+          text: t('db.sys.joinApproved', { name: requesterName }),
+          i18nKey: 'db.sys.joinApproved',
+          i18nParams: { name: requesterName },
+          type: 'system',
+        }).catch(() => {});
+      }
+    } catch (error) {
+      console.error('Maç katılım isteği yanıtlama hatası:', error);
       throw error;
     }
   },

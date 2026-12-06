@@ -12,6 +12,7 @@ service cloud.firestore {
     //   - isBanned, banReason, isDeleted, status, deletedAt (admin-only)
     //   - blockedUsers: list<string> (max 500, owner-editable)
     //   - dismissedReviews: list<string> (max 500, owner-editable)
+    //   - notificationsEnabled: bool (optional, owner-editable)
     //   - clubId, clubName, clubLogo (owner or verified captain of that club)
     //   - rating: number (0..10), reliability: number (0..100), stats: map (reliabilityScore 0..100)
     //
@@ -23,7 +24,7 @@ service cloud.firestore {
     //
     // Collection: matches/{matchId}
     //   - organizerId == request.auth.uid (or captainBId == request.auth.uid via valid club_challenge)
-    //   - organizer/captainA full update; captainB team/score/payment update; players squad/bench/reserve/payment update
+    //   - organizer/captainA full update; captainB team/score/payment/joinRequests update; players squad/bench/reserve/payment/joinRequests update
     //
     // Collection: clubs/{clubId}
     //   - captainId == request.auth.uid, points <= 100 on create
@@ -164,6 +165,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'availableDate', 0, 150) &&
         isValidOptionalString(data, 'availableNote', 0, 500) &&
         isValidOptionalBool(data, 'isLookingForMatch') &&
+        isValidOptionalBool(data, 'notificationsEnabled') &&
         isValidOptionalNumber(data, 'rating', 0, 10) &&
         isValidOptionalNumber(data, 'reliability', 0, 100) &&
         isValidOptionalList(data, 'blockedUsers', 500) &&
@@ -362,6 +364,7 @@ service cloud.firestore {
         isValidOptionalList(data, 'benchA', 50) &&
         isValidOptionalList(data, 'benchB', 50) &&
         isValidOptionalList(data, 'reserves', 50) &&
+        isValidOptionalList(data, 'joinRequests', 50) &&
         (!('status' in data) || data.status in ['active', 'completed', 'cancelled', 'deleted']) &&
         (!('matchFormatType' in data) || data.matchFormatType == null || data.matchFormatType in ['single_organizer', 'two_captains']) &&
         (!('formaGoluTeam' in data) || data.formaGoluTeam == null || data.formaGoluTeam in ['A', 'B']);
@@ -597,7 +600,8 @@ service cloud.firestore {
             'formaGoluTeam',
             'updatedAt',
             'payments',
-            'paymentStatus'
+            'paymentStatus',
+            'joinRequests'
           ])
         ) ||
         (
@@ -610,7 +614,8 @@ service cloud.firestore {
             'benchB',
             'updatedAt',
             'payments',
-            'paymentStatus'
+            'paymentStatus',
+            'joinRequests'
           ])
         )
       );

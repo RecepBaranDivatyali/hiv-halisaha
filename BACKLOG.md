@@ -15,4 +15,4 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - [ ] `[Geliştirme]` Kapalı beta kullanıcılarından gelen geri bildirimleri topla ve kritik UX/performans iyileştirmelerini uygula.
 
 ## P2
-- [ ] `[Geliştirme]` **Paket 4 — Yeni Ürün Özellikleri:** Yedekten otomatik asıl kadroya terfi, tek tıkla "Haftaya Tekrarla" maç klonlama & `.ics` takvime ekleme, yapısal maç katılım isteği (Onayla/Reddet) ve Push Bildirimleri (`expo-notifications` / Cloud Functions) hazırlığı.
+- [ ] `[Geliştirme]` *(Altyapı — İsteğe Bağlı)* Firebase Blaze planına geçildiğinde Cloud Functions + `expo-notifications` ile gerçek push bildirimlerini (maç hatırlatma, terfi, davet) ve Firebase Storage medya yüklemeyi kur (mevcut mağaza derlemelerini kırmamak için şimdilik sıfır-native çözümle ertelendi).

@@ -9,15 +9,11 @@
 - Otomasyon: `.github/workflows/deploy-ios.yml` (otomatik profil + `scripts/submit-ios-review.mjs` otomatik inceleme gönderimi), birleşik `npm run build` · Git çalışma alanı temiz (`main`)
 
 ## Aktif Görev
-AKTIF_GOREV: Denetim İyileştirme Paketleri (Paket 1 → 4)
-SOHBET_ROLU: Geliştirici
-- [x] Paket 1: Mağaza onayı (UGC Engelle/Şikayet + EULA), EN+TR yasal web sayfaları, kritik buglar, Firestore kuralları
-- [x] Paket 2: Deep link paylaşım, 81 il hava durumu, bildirim rozeti, yarım UI temizliği & dateUtils/sw düzeltmeleri
-- [x] Paket 3: Ölçeklenebilirlik & performans (Base64/1MB koruması, N+1, sorgular, useMemo, FlatList, match-room)
-- [ ] Paket 4: Yeni özellikler (yedekten otomatik terfi, haftaya tekrarla, takvime ekle, yapısal katılım isteği)
+AKTIF_GOREV: yok
+SOHBET_ROLU: yok
 
 ## Sohbetler Arası Devir (Kaldığımız Yerler)
-- **Geliştirici:** Paket 1 (UGC/EULA/buglar/Firestore kuralları), Paket 2 (davet linkleri, 81 il hava durumu, bildirim rozeti, UI cilaları, Firestore oy senkronizasyonu) ve Paket 3 (1 MB doküman koruması, Base64 sıkıştırma, N+1 batch sorgu, `useMemo` stil önbellekleme, `FlatList`, `CountdownTicker`/`WeatherAlertCard` memoization) tamamlandı (`tsc` + `npm run build` 0 hata). Şimdi son paket olan Paket 4 uygulanıyor.
+- **Geliştirici:** Denetim sonrası iyileştirme serisi (Paket 1–4) ve tam çift dil (EN varsayılan + TR) desteği tamamlandı (`tsc --noEmit` + `npm run build` 0 hata, `main` temiz). Yayınlayıcı'nın güncel `firestore.rules` dosyasını canlıya yayınlaması (`firebase deploy --only firestore:rules`) ve sonraki mağaza sürümünü (v1.0.4) derlemesi; Pazarlama'nın ise EN+TR vitrin metinlerini hazırlaması bekliyor.
 - **Pazarlama:** Kapalı betadan açık yayına geçiş için mağaza vitrin metinleri (`store-metadata.json`, EN varsayılan + TR veya yerel halı saha konumlandırması) ve halı saha topluluğu büyüme planı hazırlanacak.
 - **Yayınlayıcı:** Firestore kuralları (`hivhalisaha`) yayınlandı; v1.0.3 (kod 4) imzalı `.aab`/`.apk` derlenip `hq.mjs gonder` ile gönderildi; Google Play için `hiv-20261206113435` yayın talebi açıldı (Genel Müdürlük sohbetinde `onay hiv-20261206113435` bekliyor). iOS CI (`ios-v1.0.3`) App Store Connect'e başarıyla yüklendi; `scripts/submit-ios-review.mjs` ile v1.0.3 (Build 4) sürümü oluşturuldu ve build bağlandı, ancak Apple ilk inceleme için App Store Connect'teki eksik ilk kurulum alanlarının (Gizlilik Politikası URL, Açıklama, Anahtar Kelimeler, Destek URL, Telif Hakkı, İnceleme İletişim Bilgisi, iPhone Ekran Görüntüleri, Birincil Kategori, İçerik Hakları, Yaş Derecelendirmesi, Uygulama Gizliliği, Fiyatlandırma) tamamlanmasını bekliyor. Huawei AppGallery için `proje.json`'a Huawei App ID eklenmesi gerekiyor.
 
@@ -25,6 +21,7 @@ SOHBET_ROLU: Geliştirici
 - Bilinen açık P0 sorun yok.
 
 ## Son Değişiklikler
+- 2026-12-07: Paket 4 (Yeni Ürün Özellikleri) tamamlandı: Yedekten otomatik asıl kadroya terfi (`leaveMatchSlot`), tek tıkla "Haftaya Tekrarla" maç klonlama (`cloneMatchForNextWeek`), sıfır native bağımlılıklı `.ics`/Google Takvim dışa aktarımı (`utils/calendar.ts`), yapısal maç katılım istekleri (`requestJoinMatch` / `respondToMatchJoinRequest` + `match-room` Onayla/Reddet kartı), bildirim tercihi Firestore senkronizasyonu ve `firestore.rules` güncellemesi (0 TS/build hatası).
 - 2026-12-07: Paket 3 (Ölçeklenebilirlik & Performans) tamamlandı: Base64 görsel sıkıştırma (120 KB) + `matches.slots`/mesaj 1 MiB doküman koruması, `getUserProfilesByIds` ile `my-club`/`conversations` N+1 giderimi, koleksiyon `limit()` + TR/ASCII şehir eşleşmesi, 13+ ekranda `useMemo` stil önbellekleme, `chat-detail`/`matches`/`InvitePlayerModal` `FlatList` geçişi ve `CountdownTicker`/`WeatherAlertCard` `React.memo` izolasyonu (0 TS/build hatası).
 - 2026-12-07: Paket 2 (Yarım Akışlar & UX Cilası) tamamlandı: WhatsApp tıklanabilir maç/kulüp davet linkleri (`matchId`/`clubId` route desteği), 81 il hava durumu koordinatları, tüm sekmelerde ortak okunmamış bildirim rozeti (`useUnreadNotifications`), `SideMenu` (`PRO`/dinamik sürüm) & `MatchStoryModal` düzeltmeleri, profilde kulüp logosu & e-posta doğrulama aksiyonu, `rate-match` Firestore oy senkronizasyonu, gerçek kulüp galibiyet oranı, `dateUtils` gelecek hafta/esnek saat ve çift dilli `sw.js` (0 TS/build hatası).
 - 2026-12-07: Paket 1 (Mağaza Onayı & Güvenlik) tamamlandı: Apple UGC Guideline 1.2 şikayet (`ReportModal`, `reports` koleksiyonu) ve kullanıcı engelleme (`blockedUsers`, Ayarlar Engellenenler), tam EN+TR Kullanım Koşulları (`/terms`), çift dilli `privacy.html`/`delete-account.html`, silinen oyuncu arama filtresi, admin `approval→request` & `joinedPlayersCount` & `admins/{uid}` düzeltmeleri, ban sebebi uyarısı ve sertleştirilmiş `firestore.rules` (0 TS/build hatası).
