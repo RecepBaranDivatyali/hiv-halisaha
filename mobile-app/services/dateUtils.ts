@@ -59,12 +59,12 @@ export const ALL_MONTHS: Record<string, number> = {
 const SORTED_MONTH_KEYS = Object.keys(ALL_MONTHS).sort((a, b) => b.length - a.length);
 
 const DAY_MONTH_REGEX = new RegExp(
-  '(\\d{1,2})\\s+(' + SORTED_MONTH_KEYS.join('|') + ')(?:\\s+(\\d{4}))?(?=$|[\\s,;:])',
+  '(\\d{1,2})\\s+(' + SORTED_MONTH_KEYS.join('|') + ')(?:\\s+(\\d{4}))?(?=$|[\\s,;:-])',
   'i'
 );
 
 const MONTH_DAY_REGEX = new RegExp(
-  '(?:^|[\\s,;:])(' + SORTED_MONTH_KEYS.join('|') + ')\\s+(\\d{1,2})(?:\\s*,?\\s*(\\d{4}))?(?=$|[\\s,;:])',
+  '(?:^|[\\s,;:])(' + SORTED_MONTH_KEYS.join('|') + ')\\s+(\\d{1,2})(?:\\s*,?\\s*(\\d{4}))?(?=$|[\\s,;:-])',
   'i'
 );
 
@@ -141,11 +141,23 @@ export function formatFullMatchDateTime(
   return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${pad(startH)}:${pad(startM)} - ${pad(resolvedEndH)}:${pad(resolvedEndM)}`;
 }
 
+function isFlexibleTimeString(dateTime: string): boolean {
+  if (/(\d{1,2}):(\d{2})/.test(dateTime)) return false;
+  const lower = dateTime.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '').trim();
+  return (
+    lower.includes('esnek saat') ||
+    lower.includes('saat esnek') ||
+    /\bflexible(\s+time)?\b/.test(lower) ||
+    /\besnek\b/.test(lower)
+  );
+}
+
 /**
  * Verilen serbest metinli halısaha tarih/saat bilgisini timestamp değerine dönüştürür.
  * Türkçe ve İngilizce tarih/saat ifadelerini destekler:
  * - "Salı, 15 Eylül 2026, 22:00 - 23:00" / "Tuesday, 15 September 2026, 22:00 - 23:00"
  * - "15 Eylül 2026, 21:00" / "September 15, 2026, 21:00"
+ * - "15 Eylül 2026 - Esnek Saat" / "15 September 2026 - Flexible Time" (saati 23:59 kabul edilir)
  * - "15.11.2026, 21:00"
  * - "Bugün, 22:00" / "Today, 22:00"
  * - "Yarın, 19:00" / "Tomorrow, 19:00"
@@ -157,20 +169,22 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
   if (!dateTime || typeof dateTime !== 'string') return defaultFuture;
 
   const now = new Date();
-  const lower = dateTime.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '').trim();
+  const trimmed = dateTime.trim();
+  const lower = trimmed.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
 
-  // Saat bilgisini çek (HH:mm) ve doğrula
-  const timeMatch = dateTime.match(/(\d{1,2}):(\d{2})/);
-  const rawHour = timeMatch ? parseInt(timeMatch[1], 10) : 21;
-  const rawMinute = timeMatch ? parseInt(timeMatch[2], 10) : 0;
+  // Saat bilgisini çek (HH:mm) ve doğrula; esnek saatlerde gün sonu (23:59) kullan
+  const timeMatch = trimmed.match(/(\d{1,2}):(\d{2})/);
+  const isFlexible = isFlexibleTimeString(trimmed);
+  const rawHour = timeMatch ? parseInt(timeMatch[1], 10) : (isFlexible ? 23 : 21);
+  const rawMinute = timeMatch ? parseInt(timeMatch[2], 10) : (isFlexible ? 59 : 0);
   const isValidTime = rawHour >= 0 && rawHour <= 23 && rawMinute >= 0 && rawMinute <= 59;
-  const hour = isValidTime ? rawHour : 21;
-  const minute = isValidTime ? rawMinute : 0;
+  const hour = isValidTime ? rawHour : (isFlexible ? 23 : 21);
+  const minute = isValidTime ? rawMinute : (isFlexible ? 59 : 0);
 
   // 1. Standart Türk noktalı/tireli/eğik çizgili tarih formatı (GG.AA.YYYY, GG/AA/YYYY veya GG-AA-YYYY)
   // ABD MM/DD/YYYY yorumlamasını önlemek için new Date(dateTime) kontrolünden ÖNCE çalışır.
-  if (!/^\d{4}-\d{2}-\d{2}/.test(dateTime.trim())) {
-    const dotDateMatch = dateTime.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const dotDateMatch = trimmed.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
     if (dotDateMatch) {
       if (!isValidTime) return defaultFuture;
       const day = parseInt(dotDateMatch[1], 10);
@@ -189,9 +203,9 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     }
   }
 
-  // 2. Katı ISO 8601 formatı kontrolü (YYYY-MM-DD veya YYYY-MM-DDTHH:mm)
-  if (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})/.test(dateTime.trim())) {
-    const isoMatch = dateTime.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  // 2. Katı ISO 8601 formatı kontrolü (YYYY-MM-DDTHH:mm veya YYYY-MM-DD)
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (isoMatch) {
       const year = parseInt(isoMatch[1], 10);
       const month = parseInt(isoMatch[2], 10) - 1;
@@ -203,9 +217,16 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
         checkDate.getDate() === day &&
         isValidTime
       ) {
-        const directDate = new Date(dateTime.trim());
-        if (!isNaN(directDate.getTime()) && directDate.getFullYear() > 2020) {
-          return directDate.getTime();
+        if (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})/.test(trimmed)) {
+          const directDate = new Date(trimmed);
+          if (!isNaN(directDate.getTime()) && directDate.getFullYear() > 2020) {
+            return directDate.getTime();
+          }
+        } else if (/^\d{4}-\d{2}-\d{2}(?:$|[\s,;:-])/.test(trimmed)) {
+          const d = new Date(year, month, day, hour, minute, 0, 0);
+          if (!isNaN(d.getTime()) && d.getFullYear() > 2020) {
+            return d.getTime();
+          }
         }
       }
     }
@@ -381,10 +402,8 @@ export function parseTargetTimestamp(dateTime?: string, targetHours: number = 2)
     /\bweekdays?\b/.test(lower)
   ) {
     const d = new Date();
-    d.setDate(d.getDate() + 3);
-    // Hafta sonuna denk gelirse Pazartesiye kaydır
-    if (d.getDay() === 6) d.setDate(d.getDate() + 2);
-    if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+    const daysUntilMonday = (8 - d.getDay()) % 7 || 7;
+    d.setDate(d.getDate() + daysUntilMonday);
     d.setHours(hour, minute, 0, 0);
     return d.getTime();
   }
@@ -422,6 +441,15 @@ export function getMatchEndTimestamp(dateTime?: string): number {
         d.setDate(d.getDate() + 1);
       }
       d.setHours(endH, endM, 0, 0);
+      return d.getTime();
+    }
+  }
+
+  // Esnek saatli ve tarih içeren ifadelerde gün bitimine (23:59:59.999) kadar aktif say
+  if (isFlexibleTimeString(dateTime)) {
+    const d = new Date(startTs);
+    if (d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 0 && d.getMilliseconds() === 0) {
+      d.setSeconds(59, 999);
       return d.getTime();
     }
   }

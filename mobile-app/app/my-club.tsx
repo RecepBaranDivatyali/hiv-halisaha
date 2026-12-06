@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, Text, ScrollView, Image, TouchableOpacity, RefreshControl, ActivityIndicator, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, Image, TouchableOpacity, RefreshControl, ActivityIndicator, TextInput, Platform, KeyboardAvoidingView, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -25,8 +25,8 @@ export default function MyClubScreen() {
   const { t } = useTranslation();
   const styles = useStyles(theme);
   const router = useRouter();
-  const params = useLocalSearchParams<{ clubId?: string }>();
-  const paramClubId = pickParam(params.clubId);
+  const params = useLocalSearchParams<{ clubId?: string | string[]; id?: string | string[] }>();
+  const paramClubId = pickParam(params.clubId) || pickParam(params.id);
   const { user, saveUser } = useAuth();
   const userRef = useRef(user);
   userRef.current = user;
@@ -520,12 +520,52 @@ export default function MyClubScreen() {
     }
   };
 
+  const getClubShareLink = () =>
+    clubData?.id
+      ? `https://hiv-halisaha.vercel.app/my-club?clubId=${encodeURIComponent(clubData.id)}`
+      : 'https://hiv-halisaha.vercel.app/clubs';
+
   const copyInviteCode = async () => {
     if (clubData?.inviteCode) {
-      await Clipboard.setStringAsync(clubData.inviteCode);
-      appAlert.alert(t('myClub.copiedTitle'), t('myClub.copiedMsg', { code: clubData.inviteCode }));
+      const clubLink = getClubShareLink();
+      const invitePayload = `${clubData.inviteCode}\n${clubLink}`;
+      await Clipboard.setStringAsync(invitePayload);
+      appAlert.alert(t('myClub.copiedTitle'), t('myClub.copiedMsg', { code: invitePayload }));
     }
   };
+
+  const shareInviteCode = async () => {
+    if (!clubData?.inviteCode) return;
+    const clubLink = getClubShareLink();
+    const clubLabel = clubData.name || t('myClub.defaultClubName');
+    const shareText = `${clubLabel} — ${t('myClub.inviteCodeLabel')} ${clubData.inviteCode}\n${clubLink}`;
+    try {
+      if (Platform.OS === 'web') {
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+          try {
+            await navigator.share({ title: clubLabel, text: shareText });
+            return;
+          } catch (err: any) {
+            if (err?.name === 'AbortError') return;
+          }
+        }
+        await Clipboard.setStringAsync(shareText);
+        appAlert.alert(t('myClub.copiedTitle'), t('myClub.copiedMsg', { code: shareText }));
+        return;
+      }
+      await Share.share({ message: shareText, title: clubLabel });
+    } catch {}
+  };
+
+  const clubWins = typeof (clubData as any)?.wins === 'number' ? (clubData as any).wins : undefined;
+  const clubLosses = typeof (clubData as any)?.losses === 'number' ? (clubData as any).losses : undefined;
+  const clubDraws = typeof (clubData as any)?.draws === 'number' ? (clubData as any).draws : 0;
+  const clubMatchesPlayed = typeof (clubData as any)?.matchesPlayed === 'number'
+    ? (clubData as any).matchesPlayed
+    : (clubWins !== undefined && clubLosses !== undefined ? clubWins + clubLosses + clubDraws : undefined);
+  const realWinRate = clubWins !== undefined && clubMatchesPlayed !== undefined && clubMatchesPlayed > 0
+    ? Math.min(100, Math.max(0, Math.round((clubWins / clubMatchesPlayed) * 100)))
+    : null;
 
   const getPolicyInfo = (policy?: string) => {
     const resolvedPolicy = policy || 'open';
@@ -633,11 +673,7 @@ export default function MyClubScreen() {
                 <Text style={styles.statLabel}>{t('myClub.winRateLabel')}</Text>
                 <View style={styles.statValueRow}>
                   <Text style={[styles.statValue, { color: theme.primary }]}>
-                    {t('myClub.winRateValue', {
-                      rate: clubData?.points && clubData.points > 100
-                        ? Math.min(100, Math.round(((clubData.points - 100) / Math.max(20, clubData.points - 80)) * 100))
-                        : 0,
-                    })}
+                    {realWinRate !== null ? t('myClub.winRateValue', { rate: realWinRate }) : '—'}
                   </Text>
                   <MaterialIcons name="trending-up" size={16} color={theme.primary} />
                 </View>
@@ -699,10 +735,15 @@ export default function MyClubScreen() {
                     <Text style={{ fontFamily: Fonts.bodySemiBold, fontSize: 12, color: theme.textMuted }}>{t('myClub.inviteCodeLabel')}</Text>
                     <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 13, color: theme.primary, letterSpacing: 1 }}>{clubData.inviteCode}</Text>
                   </View>
-                  <TouchableOpacity onPress={copyInviteCode} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 6 }} activeOpacity={0.7}>
-                    <MaterialIcons name="content-copy" size={14} color={theme.primary} />
-                    <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>{t('myClub.copyBtn')}</Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity onPress={copyInviteCode} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 6 }} activeOpacity={0.7}>
+                      <MaterialIcons name="content-copy" size={14} color={theme.primary} />
+                      <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.primary }}>{t('myClub.copyBtn')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={shareInviteCode} style={{ paddingVertical: 2, paddingHorizontal: 4 }} activeOpacity={0.7} accessibilityLabel={t('myClub.inviteCodeLabel')} accessibilityRole="button">
+                      <MaterialIcons name="share" size={15} color={theme.primary} />
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ) : null}
             </View>

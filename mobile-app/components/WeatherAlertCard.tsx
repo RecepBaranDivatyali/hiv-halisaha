@@ -20,18 +20,97 @@ interface WeatherAlertCardProps {
 }
 
 const CITY_COORDS: Record<string, { lat: number; lon: number }> = {
-  'istanbul': { lat: 41.0082, lon: 28.9784 },
-  'ankara': { lat: 39.9334, lon: 32.8597 },
-  'izmir': { lat: 38.4192, lon: 27.1287 },
-  'bursa': { lat: 40.1828, lon: 29.0667 },
-  'antalya': { lat: 36.8841, lon: 30.7056 },
+  // 81 İl (Plaka sırasına göre tüm Türkiye illeri)
   'adana': { lat: 37.0000, lon: 35.3213 },
-  'trabzon': { lat: 41.0027, lon: 39.7168 },
+  'adıyaman': { lat: 37.7648, lon: 38.2786 },
+  'afyonkarahisar': { lat: 38.7507, lon: 30.5567 },
+  'afyon': { lat: 38.7507, lon: 30.5567 },
+  'ağrı': { lat: 39.7191, lon: 43.0503 },
+  'amasya': { lat: 40.6499, lon: 35.8353 },
+  'ankara': { lat: 39.9334, lon: 32.8597 },
+  'antalya': { lat: 36.8841, lon: 30.7056 },
+  'artvin': { lat: 41.1828, lon: 41.8183 },
+  'aydın': { lat: 37.8560, lon: 27.8416 },
+  'balıkesir': { lat: 39.6484, lon: 27.8826 },
+  'bilecik': { lat: 40.1451, lon: 29.9799 },
+  'bingöl': { lat: 38.8855, lon: 40.4966 },
+  'bitlis': { lat: 38.4006, lon: 42.1095 },
+  'bolu': { lat: 40.7350, lon: 31.6061 },
+  'burdur': { lat: 37.7203, lon: 30.2908 },
+  'bursa': { lat: 40.1828, lon: 29.0667 },
+  'çanakkale': { lat: 40.1553, lon: 26.4142 },
+  'çankırı': { lat: 40.6013, lon: 33.6134 },
+  'çorum': { lat: 40.5506, lon: 34.9556 },
+  'denizli': { lat: 37.7765, lon: 29.0864 },
+  'diyarbakır': { lat: 37.9144, lon: 40.2306 },
+  'edirne': { lat: 41.6771, lon: 26.5557 },
+  'elazığ': { lat: 38.6810, lon: 39.2264 },
+  'erzincan': { lat: 39.7500, lon: 39.5000 },
+  'erzurum': { lat: 39.9000, lon: 41.2700 },
   'eskişehir': { lat: 39.7767, lon: 30.5206 },
-  'eskisehir': { lat: 39.7767, lon: 30.5206 },
-  'samsun': { lat: 41.2867, lon: 36.3300 },
   'gaziantep': { lat: 37.0662, lon: 37.3833 },
+  'antep': { lat: 37.0662, lon: 37.3833 },
+  'giresun': { lat: 40.9128, lon: 38.3895 },
+  'gümüşhane': { lat: 40.4600, lon: 39.4814 },
+  'hakkari': { lat: 37.5744, lon: 43.7408 },
+  'hakkâri': { lat: 37.5744, lon: 43.7408 },
+  'hatay': { lat: 36.2023, lon: 36.1613 },
+  'antakya': { lat: 36.2023, lon: 36.1613 },
+  'ısparta': { lat: 37.7648, lon: 30.5566 },
+  'mersin': { lat: 36.8121, lon: 34.6415 },
+  'içel': { lat: 36.8121, lon: 34.6415 },
+  'istanbul': { lat: 41.0082, lon: 28.9784 },
+  'izmir': { lat: 38.4192, lon: 27.1287 },
+  'kars': { lat: 40.6013, lon: 43.0975 },
+  'kastamonu': { lat: 41.3887, lon: 33.7827 },
+  'kayseri': { lat: 38.7312, lon: 35.4787 },
+  'kırklareli': { lat: 41.7333, lon: 27.2167 },
+  'kırşehir': { lat: 39.1425, lon: 34.1709 },
+  'kocaeli': { lat: 40.7654, lon: 29.9408 },
+  'izmit': { lat: 40.7654, lon: 29.9408 },
   'konya': { lat: 37.8667, lon: 32.4833 },
+  'kütahya': { lat: 39.4167, lon: 29.9833 },
+  'malatya': { lat: 38.3552, lon: 38.3095 },
+  'manisa': { lat: 38.6191, lon: 27.4289 },
+  'kahramanmaraş': { lat: 37.5858, lon: 36.9371 },
+  'maraş': { lat: 37.5858, lon: 36.9371 },
+  'mardin': { lat: 37.3212, lon: 40.7245 },
+  'muğla': { lat: 37.2153, lon: 28.3636 },
+  'muş': { lat: 38.7432, lon: 41.5064 },
+  'nevşehir': { lat: 38.6244, lon: 34.7239 },
+  'niğde': { lat: 37.9667, lon: 34.6833 },
+  'ordu': { lat: 40.9839, lon: 37.8764 },
+  'rize': { lat: 41.0201, lon: 40.5234 },
+  'sakarya': { lat: 40.7569, lon: 30.3783 },
+  'adapazarı': { lat: 40.7569, lon: 30.3783 },
+  'samsun': { lat: 41.2867, lon: 36.3300 },
+  'siirt': { lat: 37.9333, lon: 41.9500 },
+  'sinop': { lat: 42.0231, lon: 35.1531 },
+  'sivas': { lat: 39.7477, lon: 37.0179 },
+  'tekirdağ': { lat: 40.9833, lon: 27.5167 },
+  'tokat': { lat: 40.3167, lon: 36.5500 },
+  'trabzon': { lat: 41.0027, lon: 39.7168 },
+  'tunceli': { lat: 39.1079, lon: 39.5401 },
+  'şanlıurfa': { lat: 37.1674, lon: 38.7955 },
+  'urfa': { lat: 37.1674, lon: 38.7955 },
+  'uşak': { lat: 38.6823, lon: 29.4082 },
+  'van': { lat: 38.4891, lon: 43.4089 },
+  'yozgat': { lat: 39.8181, lon: 34.8147 },
+  'zonguldak': { lat: 41.4564, lon: 31.7987 },
+  'aksaray': { lat: 38.3687, lon: 34.0370 },
+  'bayburt': { lat: 40.2552, lon: 40.2249 },
+  'karaman': { lat: 37.1759, lon: 33.2287 },
+  'kırıkkale': { lat: 39.8468, lon: 33.5153 },
+  'batman': { lat: 37.8812, lon: 41.1351 },
+  'şırnak': { lat: 37.5164, lon: 42.4611 },
+  'bartın': { lat: 41.6344, lon: 32.3375 },
+  'ardahan': { lat: 41.1105, lon: 42.7022 },
+  'ığdır': { lat: 39.9167, lon: 44.0333 },
+  'yalova': { lat: 40.6500, lon: 29.2667 },
+  'karabük': { lat: 41.2061, lon: 32.6204 },
+  'kilis': { lat: 36.7184, lon: 37.1212 },
+  'osmaniye': { lat: 37.0742, lon: 36.2478 },
+  'düzce': { lat: 40.8438, lon: 31.1565 },
 };
 
 const DISTRICT_COORDS: Record<string, { lat: number; lon: number }> = {
@@ -111,6 +190,25 @@ const DISTRICT_COORDS: Record<string, { lat: number; lon: number }> = {
   'tepebasi': { lat: 39.7917, lon: 30.5083 },
   'odunpazarı': { lat: 39.7583, lon: 30.5250 },
   'odunpazari': { lat: 39.7583, lon: 30.5250 },
+
+  // Diğer Büyük İllerin Popüler İlçeleri
+  'seyhan': { lat: 36.9862, lon: 35.3253 },
+  'çukurova': { lat: 37.0439, lon: 35.2806 },
+  'mezitli': { lat: 36.7594, lon: 34.5394 },
+  'melikgazi': { lat: 38.7322, lon: 35.5186 },
+  'kocasinan': { lat: 38.7519, lon: 35.4686 },
+  'şahinbey': { lat: 37.0583, lon: 37.3750 },
+  'şehitkamil': { lat: 37.0819, lon: 37.3672 },
+  'selçuklu': { lat: 37.8961, lon: 32.4833 },
+  'meram': { lat: 37.8556, lon: 32.4631 },
+  'kayapınar': { lat: 37.9436, lon: 40.1819 },
+  'gebze': { lat: 40.8028, lon: 29.4307 },
+  'serdivan': { lat: 40.7611, lon: 30.3547 },
+  'atakum': { lat: 41.3311, lon: 36.2650 },
+  'ortahisar': { lat: 41.0014, lon: 39.7178 },
+  'bodrum': { lat: 37.0344, lon: 27.4305 },
+  'fethiye': { lat: 36.6217, lon: 29.1164 },
+  'alanya': { lat: 36.5444, lon: 31.9954 },
 };
 
 const SPECIFIC_VENUE_COORDS: Record<string, { lat: number; lon: number }> = {
@@ -129,12 +227,41 @@ const SPECIFIC_VENUE_COORDS: Record<string, { lat: number; lon: number }> = {
 
 const normalizeTR = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '').trim();
 
+const toAsciiTR = (s: string) =>
+  s
+    .replace(/ç/g, 'c')
+    .replace(/ğ/g, 'g')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ş/g, 's')
+    .replace(/ü/g, 'u')
+    .replace(/â/g, 'a');
+
+const NORMALIZED_CITY_COORDS: Record<string, { lat: number; lon: number }> = Object.entries(CITY_COORDS).reduce(
+  (acc, [key, coords]) => {
+    acc[key] = coords;
+    acc[toAsciiTR(key)] = coords;
+    return acc;
+  },
+  {} as Record<string, { lat: number; lon: number }>
+);
+
+const NORMALIZED_DISTRICT_COORDS: Record<string, { lat: number; lon: number }> = Object.entries(DISTRICT_COORDS).reduce(
+  (acc, [key, coords]) => {
+    acc[key] = coords;
+    acc[toAsciiTR(key)] = coords;
+    return acc;
+  },
+  {} as Record<string, { lat: number; lon: number }>
+);
+
 function resolveCoordinates(arenaStr?: string, distStr?: string, cityStr?: string): { lat: number; lon: number; locationName: string } {
   // 1. Belirli bilinen tesis eşleşmesi (Örn: ODTÜ, Çilekli vb.)
   if (arenaStr) {
     const aLower = normalizeTR(arenaStr);
+    const aAscii = toAsciiTR(aLower);
     for (const [key, coords] of Object.entries(SPECIFIC_VENUE_COORDS)) {
-      if (aLower.includes(key)) {
+      if (aLower.includes(key) || aAscii.includes(toAsciiTR(key))) {
         return { ...coords, locationName: arenaStr.split('—')[0].trim() };
       }
     }
@@ -143,16 +270,25 @@ function resolveCoordinates(arenaStr?: string, distStr?: string, cityStr?: strin
   // 2. İlçe koordinatı eşleşmesi (Örn: Çankaya, Beşiktaş, Bornova, Nilüfer)
   if (distStr) {
     const dLower = normalizeTR(distStr);
-    if (DISTRICT_COORDS[dLower]) {
-      return { ...DISTRICT_COORDS[dLower], locationName: `${distStr}, ${cityStr || ''}`.trim() };
+    const districtCoords = NORMALIZED_DISTRICT_COORDS[dLower] || NORMALIZED_DISTRICT_COORDS[toAsciiTR(dLower)];
+    if (districtCoords) {
+      return { ...districtCoords, locationName: `${distStr}, ${cityStr || ''}`.trim() };
     }
   }
 
-  // 3. Şehir merkez koordinatı eşleşmesi
+  // 3. Şehir merkez koordinatı eşleşmesi (81 il + ASCII varyantları + "İl / İlçe" biçimleri)
   if (cityStr) {
     const cLower = normalizeTR(cityStr);
-    if (CITY_COORDS[cLower]) {
-      return { ...CITY_COORDS[cLower], locationName: cityStr };
+    const directCoords = NORMALIZED_CITY_COORDS[cLower] || NORMALIZED_CITY_COORDS[toAsciiTR(cLower)];
+    if (directCoords) {
+      return { ...directCoords, locationName: cityStr };
+    }
+    const parts = cLower.split(/[/,-]/).map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      const partCoords = NORMALIZED_CITY_COORDS[part] || NORMALIZED_CITY_COORDS[toAsciiTR(part)];
+      if (partCoords) {
+        return { ...partCoords, locationName: cityStr };
+      }
     }
   }
 

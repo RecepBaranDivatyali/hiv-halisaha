@@ -8,6 +8,7 @@ import { SideMenu } from '@/components/SideMenu';
 import { CreateMatchModal } from '@/components/CreateMatchModal';
 import { useMatches, isUserInMatchItem } from '@/hooks/use-matches';
 import { useAuth } from '@/hooks/use-auth';
+import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { NotificationCenterModal } from '@/components/NotificationCenterModal';
 import { Skeleton } from '@/components/Skeleton';
@@ -20,6 +21,7 @@ import { formatMatchDateDisplay, translateMatchStatus, formatLocaleNumber, toLoc
 export default function MatchesScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { unreadCount } = useUnreadNotifications();
   const { matches, pastMatches, loading, reloadMatches } = useMatches();
   const { theme } = useTheme();
   const { t } = useTranslation();
@@ -118,6 +120,13 @@ export default function MatchesScreen() {
           accessibilityRole="button"
         >
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
+          {unreadCount > 0 && (
+            <View style={styles.notifBadge}>
+              <Text style={styles.notifBadgeText}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -407,7 +416,29 @@ const useStyles = (theme: any) => StyleSheet.create({
   },
   iconBtnHover: {
     padding: 8,
-    borderRadius: 8
+    borderRadius: 8,
+    position: 'relative',
+  },
+  notifBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: theme.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.background,
+  },
+  notifBadgeText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 9,
+    color: '#ffffff',
+    lineHeight: 11,
+    textAlign: 'center',
   },
   brandTitle: {
     fontFamily: Fonts.headlineBold,

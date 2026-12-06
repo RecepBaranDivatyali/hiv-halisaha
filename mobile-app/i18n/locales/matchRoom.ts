@@ -388,7 +388,7 @@ export const matchRoomEn = {
   'matchRoom.share.opponentFallback': 'Opponent',
   'matchRoom.share.generalNeeds': '{{count}} player(s) needed!',
   'matchRoom.share.generalFullSoon': 'Roster is almost full!',
-  'matchRoom.share.message': '⚽ H.I.V. Pitch Match Invite!\n\n🏟️ Pitch: {{arena}} ({{city}})\n📅 Date: {{date}}\n👥 Format: {{mode}} ({{teamText}})\n💰 Fee: ₺{{fee}} / player\n\nJoin the match now to pick your position!',
+  'matchRoom.share.message': '⚽ H.I.V. Pitch Match Invite!\n\n🏟️ Pitch: {{arena}} ({{city}})\n📅 Date: {{date}}\n👥 Format: {{mode}} ({{teamText}})\n💰 Fee: ₺{{fee}} / player\n\n🔗 Join the match & pick your position:\n{{link}}',
 
   // System Chat Messages (also used via i18nKey + translateDynamic)
   'matchRoom.sys.pitchSelected': '🏟️ Match pitch confirmed: {{pitchName}} ({{location}})',
@@ -799,7 +799,7 @@ export const matchRoomTr: Record<keyof typeof matchRoomEn, string> = {
   'matchRoom.share.opponentFallback': 'Rakip',
   'matchRoom.share.generalNeeds': '{{count}} oyuncu aranıyor!',
   'matchRoom.share.generalFullSoon': 'Kadro dolmak üzere!',
-  'matchRoom.share.message': '⚽ H.İ.V. Halısaha Maç Daveti!\n\n🏟️ Saha: {{arena}} ({{city}})\n📅 Tarih: {{date}}\n👥 Format: {{mode}} ({{teamText}})\n💰 Ücret: ₺{{fee}} / Kişi\n\nKadroya katılıp mevkini seçmek için hemen maça katıl!',
+  'matchRoom.share.message': '⚽ H.İ.V. Halısaha Maç Daveti!\n\n🏟️ Saha: {{arena}} ({{city}})\n📅 Tarih: {{date}}\n👥 Format: {{mode}} ({{teamText}})\n💰 Ücret: ₺{{fee}} / Kişi\n\n🔗 Kadroya katılıp mevkini seçmek için hemen tıkla:\n{{link}}',
 
   // System Chat Messages
   'matchRoom.sys.pitchSelected': '🏟️ Maç sahası belirlendi: {{pitchName}} ({{location}})',

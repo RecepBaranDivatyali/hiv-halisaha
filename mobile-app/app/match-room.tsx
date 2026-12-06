@@ -104,8 +104,8 @@ export default function MatchRoomScreen() {
     },
     [t]
   );
-  const params = useLocalSearchParams<{ matchId?: string | string[] }>();
-  const matchIdParam = pickParam(params.matchId);
+  const params = useLocalSearchParams<{ id?: string | string[]; matchId?: string | string[] }>();
+  const matchIdParam = pickParam(params.matchId) || pickParam(params.id);
   const { matches, deleteMatch, reloadMatches } = useMatches();
   
   // Realtime match state
@@ -131,7 +131,7 @@ export default function MatchRoomScreen() {
 
   const matchTotalFee = activeMatch?.totalFee ?? 2100;
   const matchMode = activeMatch?.mode ?? '7v7';
-  const matchDateTime = activeMatch?.dateTime ?? 'Bugün, 21:00';
+  const matchDateTime = activeMatch?.dateTime ?? `${t('common.today')}, 21:00`;
   // Eğer saha veri tabanında bulunuyorsa sahanın gerçek şehri esastır (Örn: ODTÜ Halısaha her zaman Ankara'dır)
   const matchCity = dbPitch?.city || activeMatch?.city || t('common.defaultCity');
   const matchDistrict = dbPitch?.district || activeMatch?.district || '';
@@ -1570,6 +1570,10 @@ export default function MatchRoomScreen() {
           : t('matchRoom.share.generalFullSoon');
       }
 
+      const matchUrl = activeMatchId && activeMatchId !== 'demo-match'
+        ? `https://hiv-halisaha.vercel.app/match-room?matchId=${encodeURIComponent(activeMatchId)}`
+        : 'https://hiv-halisaha.vercel.app/';
+
       const shareMessage = t('matchRoom.share.message', {
         arena: matchArena,
         city: matchCity,
@@ -1577,6 +1581,7 @@ export default function MatchRoomScreen() {
         mode: matchMode,
         teamText,
         fee: formatLocaleNumber(perPlayerFee),
+        link: matchUrl,
       });
 
       const shareTitle = `${matchArena} ${t('matchRoom.shareTitleSuffix')}`;

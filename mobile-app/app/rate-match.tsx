@@ -13,6 +13,8 @@ import { useTranslation } from '@/context/LanguageContext';
 import { formatMatchDateDisplay, toLocaleUpper, translatePosition, TranslationKey } from '@/i18n';
 import { useAuth } from '@/hooks/use-auth';
 import { dbService } from '@/services/dbService';
+import { db } from '@/services/firebaseConfig';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { appAlert } from '@/services/appAlert';
 import { pickParam, safeBack } from '@/utils/navigation';
 import Slider from '@react-native-community/slider';
@@ -101,23 +103,86 @@ export default function RateMatchScreen() {
     if (matchId) {
       setLoading(true);
       setMatchNotFound(false);
-      // Önce bu maça ait değerlendirilen oyuncuları ve MVP oyunu depodan yükle
+
       const storageKey = `@hiv_evaluated_${matchId}`;
-      AsyncStorage.getItem(storageKey).then(raw => {
-        if (!isMounted || !raw) return;
+      const mvpStorageKey = `@hiv_mvp_${matchId}`;
+
+      const loadLocalCache = async () => {
+        let localEval: Record<string, number> = {};
+        let localMvp: string | null = null;
         try {
-          setEvaluatedPlayers(JSON.parse(raw));
+          const [rawEval, rawMvp] = await Promise.all([
+            AsyncStorage.getItem(storageKey),
+            AsyncStorage.getItem(mvpStorageKey),
+          ]);
+          if (rawEval) {
+            const parsed = JSON.parse(rawEval);
+            if (parsed && typeof parsed === 'object') {
+              localEval = parsed;
+            }
+          }
+          if (rawMvp) {
+            localMvp = rawMvp;
+          }
         } catch {}
-      }).catch(() => {});
+        return { localEval, localMvp };
+      };
 
-      AsyncStorage.getItem(`@hiv_mvp_${matchId}`).then(mvpId => {
-        if (isMounted && mvpId) {
-          setMvpGivenToId(mvpId);
+      const loadRemoteRatings = async () => {
+        if (!user?.uid) return { remoteEval: {} as Record<string, number>, remoteMvp: null as string | null };
+        try {
+          const ratingsQuery = query(
+            collection(db, 'ratings'),
+            where('matchId', '==', matchId),
+            where('userId', '==', user.uid)
+          );
+          const snap = await getDocs(ratingsQuery);
+          const remoteEval: Record<string, number> = {};
+          let remoteMvp: string | null = null;
+          snap.docs.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.ratedPlayerId && typeof data.rating === 'number') {
+              remoteEval[data.ratedPlayerId] = data.rating;
+            }
+            if (data.isMvp && data.ratedPlayerId) {
+              remoteMvp = data.ratedPlayerId;
+            } else if (typeof data.mvpNominee === 'string' && data.mvpNominee) {
+              remoteMvp = data.mvpNominee;
+            }
+          });
+          return { remoteEval, remoteMvp };
+        } catch (err) {
+          console.warn('Firestore değerlendirmeleri yüklenemedi:', err);
+          return { remoteEval: {} as Record<string, number>, remoteMvp: null as string | null };
         }
-      }).catch(() => {});
+      };
 
-      dbService.getMatchById(matchId).then((match) => {
+      Promise.all([
+        dbService.getMatchById(matchId),
+        loadLocalCache(),
+        loadRemoteRatings(),
+      ]).then(([match, localCache, remoteRatings]) => {
         if (!isMounted) return;
+
+        const mergedEval: Record<string, number> = {
+          ...localCache.localEval,
+          ...remoteRatings.remoteEval,
+        };
+        const resolvedMvp = remoteRatings.remoteMvp || localCache.localMvp || null;
+
+        if (Object.keys(mergedEval).length > 0) {
+          setEvaluatedPlayers(mergedEval);
+          if (Object.keys(remoteRatings.remoteEval).length > 0) {
+            AsyncStorage.setItem(storageKey, JSON.stringify(mergedEval)).catch(() => {});
+          }
+        }
+        if (resolvedMvp) {
+          setMvpGivenToId(resolvedMvp);
+          if (remoteRatings.remoteMvp) {
+            AsyncStorage.setItem(mvpStorageKey, resolvedMvp).catch(() => {});
+          }
+        }
+
         if (!match) {
           setMatchNotFound(true);
           return;
@@ -199,6 +264,12 @@ export default function RateMatchScreen() {
                           deduplicated.find(p => p.id !== user?.uid) ||
                           deduplicated[0];
             setSelectedPlayer(found);
+            if (found && mergedEval[found.id] !== undefined) {
+              setRating(mergedEval[found.id]);
+            }
+            if (found && resolvedMvp) {
+              setIsMvp(resolvedMvp === found.id);
+            }
           }
         }
       }).catch((err) => {

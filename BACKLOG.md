@@ -12,7 +12,6 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - [ ] `[Yayınlama]` Huawei AppGallery Connect'te H.İ.V. App ID'sini oluşturup `proje.json` → `yayin.huawei.appId` alanına ekle ve Huawei yayınını aç.
 - [ ] `[Pazarlama]` Açık yayın için mağaza vitrin metinlerini, ekran görüntüsü senaryolarını (`store-metadata.json`) ve halı saha oyuncuları/kulüpleri büyüme planını hazırla.
 - [ ] `[Yayınlama]` Sertleştirilmiş `firestore.rules` (`reports`, `blockedUsers`, kulüp/sohbet kuralları) dosyasını `firebase deploy --only firestore:rules` ile canlıya yayınla.
-- [ ] `[Geliştirme]` **Paket 2 — Yarım Akışlar & UX Cilası:** Tıklanabilir WhatsApp maç/kulüp deep link paylaşımı, 81 il hava durumu koordinatları, tüm sekmelerde ortak okunmamış bildirim rozeti, sahte butonların (`PRO`, sabit sürüm, sesli arama) temizlenmesi, `dateUtils.ts` ve `sw.js` düzeltmeleri, Firestore tabanlı değerlendirme/MVP durumu.
 - [ ] `[Geliştirme]` Kapalı beta kullanıcılarından gelen geri bildirimleri topla ve kritik UX/performans iyileştirmelerini uygula.
 
 ## P2

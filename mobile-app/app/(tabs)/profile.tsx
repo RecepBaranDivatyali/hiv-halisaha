@@ -16,6 +16,8 @@ import { AppGuideModal } from '@/components/AppGuideModal';
 import { isMatchEnded, parseTargetTimestamp } from '@/services/dateUtils';
 import { appAlert } from '@/services/appAlert';
 import { auth } from '@/services/firebaseConfig';
+import { sendEmailVerification } from 'firebase/auth';
+import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { useTranslation } from '@/context/LanguageContext';
 import { translatePosition, translateLevel, formatMatchDateDisplay, toLocaleUpper, formatLocaleNumber } from '@/i18n';
 
@@ -26,10 +28,12 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { matches, reloadMatches } = useMatches();
   const { user, saveUser, refreshUser } = useAuth();
+  const { unreadCount } = useUnreadNotifications();
   const { promptPicker } = useImagePicker();
   const [menuVisible, setMenuVisible] = useState(false);
   const [selectedBadge, setSelectedBadge] = useState<BadgeData | null>(null);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
 
   const userMatches = matches
     .filter(m => isUserInMatchItem(m, user?.uid, user?.name))
@@ -181,6 +185,36 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleResendVerification = async () => {
+    if (isVerifiedAccount || sendingVerification) return;
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      appAlert.alert(t('common.error'), t('auth.error.noSession'));
+      return;
+    }
+    setSendingVerification(true);
+    try {
+      await currentUser.reload();
+      if (currentUser.emailVerified) {
+        await refreshUser();
+        appAlert.alert(t('common.success'), t('profile.alreadyVerifiedMsg'));
+        return;
+      }
+      await sendEmailVerification(currentUser);
+      appAlert.alert(
+        t('profile.verificationSentTitle'),
+        t('profile.verificationSentMsg', { email: currentUser.email || user?.email || '' })
+      );
+    } catch (error: any) {
+      const msg = error?.code === 'auth/too-many-requests'
+        ? t('auth.error.tooManyRequests')
+        : (error?.message || t('profile.verificationSendError'));
+      appAlert.alert(t('common.error'), msg);
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <SideMenu 
@@ -211,6 +245,13 @@ export default function ProfileScreen() {
           </TouchableOpacity>
           <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifModalVisible(true)} accessibilityLabel={t('profile.a11y.notifications')} accessibilityRole="button">
             <MaterialIcons name="notifications" size={24} color={theme.primary} />
+            {unreadCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -289,14 +330,26 @@ export default function ProfileScreen() {
                   {user?.district ? `${user.city || t('profile.defaultCityUpper')} / ${user.district}` : (user?.city || t('profile.defaultCityUpper'))}
                 </Text>
               </View>
-              <View style={styles.tagItem}>
-                <MaterialIcons
-                  name={isVerifiedAccount ? 'verified' : 'mark-email-unread'}
-                  size={14}
-                  color={isVerifiedAccount ? theme.primary : theme.warning}
-                />
-                <Text style={styles.tagText}>{isVerifiedAccount ? t('profile.verified') : t('profile.pendingApproval')}</Text>
-              </View>
+              {isVerifiedAccount ? (
+                <View style={styles.tagItem}>
+                  <MaterialIcons name="verified" size={14} color={theme.primary} />
+                  <Text style={styles.tagText}>{t('profile.verified')}</Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.tagItem, { borderWidth: 1, borderColor: `${theme.warning}66`, opacity: sendingVerification ? 0.65 : 1 }]}
+                  onPress={handleResendVerification}
+                  disabled={sendingVerification}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('profile.resendVerificationA11y')}
+                >
+                  <MaterialIcons name="mark-email-unread" size={14} color={theme.warning} />
+                  <Text style={[styles.tagText, { color: theme.warning }]}>
+                    {sendingVerification ? t('profile.sendingVerification') : t('profile.pendingApproval')}
+                  </Text>
+                </TouchableOpacity>
+              )}
               {isAdminUser && (
                 <View style={[styles.tagItem, { backgroundColor: `${theme.primary}20`, borderColor: theme.primary, borderWidth: 1 }]}>
                   <MaterialIcons name="admin-panel-settings" size={14} color={theme.primary} />
@@ -371,18 +424,32 @@ export default function ProfileScreen() {
               onPress={() => router.push('/my-club')}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
-                <View style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  backgroundColor: `${theme.secondary}20`,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 1,
-                  borderColor: theme.secondary,
-                }}>
-                  <MaterialIcons name="shield" size={24} color={theme.secondary} />
-                </View>
+                {user?.clubLogo ? (
+                  <Image
+                    source={{ uri: user.clubLogo }}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      backgroundColor: theme.surfaceContainerHighest,
+                      borderWidth: 1.5,
+                      borderColor: theme.secondary,
+                    }}
+                  />
+                ) : (
+                  <View style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    backgroundColor: `${theme.secondary}20`,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderWidth: 1,
+                    borderColor: theme.secondary,
+                  }}>
+                    <MaterialIcons name="shield" size={24} color={theme.secondary} />
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontFamily: Fonts.headlineBold, fontSize: 10, color: theme.secondary, textTransform: 'uppercase', letterSpacing: 1 }}>
                     {t('profile.myClub')}
@@ -700,7 +767,27 @@ const useStyles = (theme: any) => StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: -1},
   iconBtnHover: {
-    padding: 8},
+    padding: 8,
+    position: 'relative'},
+  notifBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: theme.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.background},
+  notifBadgeText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 9,
+    color: '#ffffff',
+    lineHeight: 11,
+    textAlign: 'center'},
   scrollContent: {
     paddingTop: 16,
     paddingHorizontal: 16,

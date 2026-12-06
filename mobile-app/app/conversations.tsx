@@ -10,6 +10,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useTranslation } from '@/context/LanguageContext';
 import { formatMatchDateDisplay, getLocaleTag } from '@/i18n';
 import { useAuth } from '@/hooks/use-auth';
+import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { useMatches, isUserInMatchItem } from '@/hooks/use-matches';
 import { dbService } from '@/services/dbService';
 import { safeBack } from '@/utils/navigation';
@@ -23,6 +24,7 @@ export default function ConversationsScreen() {
   const { theme } = useTheme();
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { unreadCount } = useUnreadNotifications();
   const { matches, reloadMatches } = useMatches();
   const styles = useStyles(theme);
   const [notifVisible, setNotifVisible] = useState(false);
@@ -204,6 +206,13 @@ export default function ConversationsScreen() {
         </View>
         <TouchableOpacity style={styles.iconBtnHover} onPress={() => setNotifVisible(true)} accessibilityLabel={t('chat.notificationsA11y')} accessibilityRole="button">
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
+          {unreadCount > 0 && (
+            <View style={styles.notifBadge}>
+              <Text style={styles.notifBadgeText}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -331,7 +340,7 @@ export default function ConversationsScreen() {
                     alignItems: 'center', 
                     gap: 6 
                   }}
-                  onPress={() => router.push({ pathname: '/(tabs)/search', params: { tab: 'Oyuncu' } })}
+                  onPress={() => router.push({ pathname: '/(tabs)/search', params: { tab: 'player' } })}
                   activeOpacity={0.85}
                 >
                   <MaterialIcons name="person-search" size={16} color={theme.onPrimary || theme.background} />
@@ -384,7 +393,7 @@ export default function ConversationsScreen() {
       {/* FAB: Start conversation */}
       <TouchableOpacity 
         style={styles.fabBtn} 
-        onPress={() => router.push({ pathname: '/(tabs)/search', params: { tab: 'Oyuncu' } })}
+        onPress={() => router.push({ pathname: '/(tabs)/search', params: { tab: 'player' } })}
         accessibilityLabel={t('chat.startNewChatA11y')}
         accessibilityRole="button"
       >
@@ -417,7 +426,29 @@ const useStyles = (theme: any) => StyleSheet.create({
   },
   iconBtnHover: {
     padding: 8,
-    borderRadius: 8
+    borderRadius: 8,
+    position: 'relative',
+  },
+  notifBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: theme.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.background,
+  },
+  notifBadgeText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 9,
+    color: '#ffffff',
+    lineHeight: 11,
+    textAlign: 'center',
   },
   brandTitle: {
     fontFamily: Fonts.headlineBold,

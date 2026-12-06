@@ -655,8 +655,10 @@ export const clubModalsEn = {
   'invite.sendError': 'Could not send invite.',
 
   // ─── Match Story Modal (story.*) ───────────────────────────────────────────
-  'story.headerTitle': 'INSTAGRAM STORY MATCH CARD',
-  'story.defaultVenue': 'Besiktas Arena',
+  'story.headerTitle': 'MATCH SUMMARY CARD',
+  'story.defaultMatchTitle': 'H.I.V. Pitch Match',
+  'story.defaultMvpName': 'Match MVP',
+  'story.defaultVenue': 'Main Pitch',
   'story.defaultDate': 'Today 21:00',
   'story.shareTitle': 'H.I.V. Match Card',
   'story.shareTemplate': '⚽ H.I.V. MATCH SUMMARY\n🏟️ {{venue}} • {{date}}\n🏆 {{matchTitle}}: {{score}}\n👑 Man of the Match (MVP): {{mvpName}}\n\n#HIVApp #MiniFootball',
@@ -666,8 +668,9 @@ export const clubModalsEn = {
   'story.shareOpenError': 'Could not open share menu.',
   'story.brandTag': 'MATCH OF THE DAY',
   'story.mvpBadge': 'MAN OF THE MATCH (MVP)',
-  'story.footerText': 'HALISAHAYA İHTİYACIM VAR • HIVAPP',
-  'story.shareBtn': 'SHARE TO INSTAGRAM STORY',
+  'story.footerText': 'H.İ.V. • PITCH FINDER & MATCHMAKING',
+  'story.shareBtn': 'SHARE SUMMARY',
+  'story.copyBtn': 'COPY SUMMARY',
 
   // ─── Report Modal (reportModal.*) ──────────────────────────────────────────
   'reportModal.targetLabel': 'Reporting: {{name}}',
@@ -1335,8 +1338,10 @@ export const clubModalsTr: Record<keyof typeof clubModalsEn, string> = {
   'invite.sendError': 'Davet gönderilemedi.',
 
   // ─── Maç Story Kartı Modalı (story.*) ──────────────────────────────────────
-  'story.headerTitle': 'INSTAGRAM STORY MAÇ KARTI',
-  'story.defaultVenue': 'Beşiktaş Arena',
+  'story.headerTitle': 'MAÇ ÖZET KARTI',
+  'story.defaultMatchTitle': 'H.İ.V. Halısaha Maçı',
+  'story.defaultMvpName': 'Maçın MVP\'si',
+  'story.defaultVenue': 'Halı Saha',
   'story.defaultDate': 'Bugün 21:00',
   'story.shareTitle': 'H.İ.V. Maç Kartı',
   'story.shareTemplate': '⚽ H.İ.V. MAÇ ÖZETİ\n🏟️ {{venue}} • {{date}}\n🏆 {{matchTitle}}: {{score}}\n👑 Maçın Adamı (MVP): {{mvpName}}\n\n#HIVApp #Halısaha',
@@ -1347,7 +1352,8 @@ export const clubModalsTr: Record<keyof typeof clubModalsEn, string> = {
   'story.brandTag': 'MATCH OF THE DAY',
   'story.mvpBadge': 'MAÇIN ADAMI (MVP)',
   'story.footerText': 'HALISAHAYA İHTİYACIM VAR • HIVAPP',
-  'story.shareBtn': 'INSTAGRAM STORY\'DE PAYLAŞ',
+  'story.shareBtn': 'ÖZETİ PAYLAŞ',
+  'story.copyBtn': 'ÖZETİ KOPYALA',
 
   // ─── Şikayet Modalı (reportModal.*) ────────────────────────────────────────
   'reportModal.targetLabel': 'Şikayet Edilen: {{name}}',

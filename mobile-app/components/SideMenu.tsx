@@ -11,6 +11,7 @@ import { useTranslation } from '@/context/LanguageContext';
 import { translateLevel } from '@/i18n';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
 import { appAlert } from '@/services/appAlert';
+import Constants from 'expo-constants';
 
 interface SideMenuProps {
   visible: boolean;
@@ -74,10 +75,10 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
     route?: string;
     action?: string;
     active?: boolean;
-    soon?: boolean;
   }
 
   const isUserAdmin = checkIsAdmin(user?.email, user?.role);
+  const appVersion = Constants.expoConfig?.version || '1.0.3';
 
   const menuItems: MenuItem[] = [
     { label: t('sideMenu.profile'), icon: 'person', route: '/(tabs)/profile', active: pathname?.includes('profile') },
@@ -185,9 +186,11 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
                       style={styles.avatar} 
                     />
                   </View>
-                  <View style={styles.proBadge}>
-                    <Text style={styles.proBadgeText}>PRO</Text>
-                  </View>
+                  {isUserAdmin && (
+                    <View style={styles.adminAvatarBadge}>
+                      <Text style={styles.adminAvatarBadgeText}>{t('sideMenu.adminBadge')}</Text>
+                    </View>
+                  )}
                 </View>
                 <View style={styles.profileText}>
                   <Text style={styles.userName} numberOfLines={1}>{user?.name || t('sideMenu.defaultUser')}</Text>
@@ -221,11 +224,6 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
                     ]}>
                       {item.label}
                     </Text>
-                    {item.soon && (
-                      <View style={styles.soonBadge}>
-                        <Text style={styles.soonBadgeText}>{t('sideMenu.soon')}</Text>
-                      </View>
-                    )}
                   </TouchableOpacity>
                 ))}
               </View>
@@ -271,7 +269,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ visible, onClose, onOpenGuid
               
               <View style={styles.brandRow}>
                 <Text style={styles.brandNoir}>{t('app.shortName')}</Text>
-                <Text style={styles.version}>{t('sideMenu.versionText')}</Text>
+                <Text style={styles.version}>{t('sideMenu.versionLabel', { version: appVersion })}</Text>
               </View>
             </View>
           </ScrollView>
@@ -329,8 +327,8 @@ const useStyles = (theme: any) => StyleSheet.create({
   avatarWrapper: { position: 'relative', width: 54, height: 54, marginBottom: 8 },
   avatarBorder: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, padding: 2, borderColor: theme.primary },
   avatar: { width: '100%', height: '100%', borderRadius: 25 },
-  proBadge: { position: 'absolute', bottom: -2, right: -2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 3, backgroundColor: theme.primary },
-  proBadgeText: { color: theme.onPrimary, fontSize: 8, fontFamily: Fonts.headlineBold, fontStyle: 'italic' },
+  adminAvatarBadge: { position: 'absolute', bottom: -2, right: -2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 3, backgroundColor: theme.primary },
+  adminAvatarBadgeText: { color: theme.onPrimary, fontSize: 8, fontFamily: Fonts.headlineBold, fontStyle: 'italic' },
   profileText: { gap: 2 },
   userName: { fontSize: 16, fontFamily: Fonts.headlineBold, letterSpacing: -0.3, color: theme.text },
   levelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 },
@@ -356,8 +354,6 @@ const useStyles = (theme: any) => StyleSheet.create({
   langPill: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, borderColor: theme.borderSubtle, backgroundColor: theme.surfaceContainerHighest, padding: 2 },
   langSeg: { minWidth: 36, minHeight: 24, paddingHorizontal: 8, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   langSegText: { fontSize: 10, fontFamily: Fonts.headlineBold, letterSpacing: 0.8 },
-  soonBadge: { marginLeft: 'auto', backgroundColor: `${theme.secondary}26`, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
-  soonBadgeText: { fontSize: 8, fontFamily: Fonts.headlineBold, color: theme.secondary, letterSpacing: 0.5 },
   adminFooterBtn: {
     flexDirection: 'row',
     alignItems: 'center',

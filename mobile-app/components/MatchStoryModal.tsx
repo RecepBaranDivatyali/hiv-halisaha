@@ -23,9 +23,9 @@ interface MatchStoryModalProps {
 
 export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
   visible,
-  matchTitle = 'FC SHARDS vs DARK KNIGHTS',
-  score = '5 - 2',
-  mvpName = 'KEREM AKTÜRKOĞLU',
+  matchTitle,
+  score = '0 - 0',
+  mvpName,
   mvpAvatar = 'https://lh3.googleusercontent.com/aida-public/AB6AXuB3zN4BMEVqYUF3QeCqfMmUKmw5cBXxBSRW3VsxvUV-KXfxcfUNy6Y82Uw5RqW42gjFGsQrYA81GzfjxHDInaql-eBPtBAeWIzYvIo5IstQNOYNqQ8g3WQjb_WA4gUlWI3jtxS0-dZvcC5Az1uvxxCDgdHFIH9RwA7ZsebYxmMiF16BfI2i_Ms9TkF9YUXKDArXyw9YMuFV1_yUlUT27aKrZhO--9EpUrIuSs9PmeIxM6YUFzjuQBP3bjtPS29-G09qbUuQ9_U0i825',
   mvpStatsText,
   venue,
@@ -35,14 +35,17 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
   const { theme } = useTheme();
   const { t } = useTranslation();
   const styles = useStyles(theme);
+  const resolvedMatchTitle = matchTitle || t('story.defaultMatchTitle');
+  const resolvedScore = score || '0 - 0';
+  const resolvedMvpName = mvpName || t('story.defaultMvpName');
   const resolvedVenue = venue || t('story.defaultVenue');
   const resolvedDate = date ? formatMatchDateDisplay(date) : t('story.defaultDate');
   const shareText = t('story.shareTemplate', {
     venue: resolvedVenue,
     date: resolvedDate,
-    matchTitle,
-    score,
-    mvpName,
+    matchTitle: resolvedMatchTitle,
+    score: resolvedScore,
+    mvpName: resolvedMvpName,
   });
 
   const handleCopySummary = async () => {
@@ -54,7 +57,7 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
     }
   };
 
-  const handleShareStory = async () => {
+  const handleShareSummary = async () => {
     if (Platform.OS === 'web') {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
@@ -75,10 +78,6 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
     } catch {
       appAlert.alert(t('common.info'), t('story.shareOpenError'));
     }
-  };
-
-  const handleSaveImage = async () => {
-    await handleCopySummary();
   };
 
   return (
@@ -108,9 +107,9 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
               {/* Match Score & Title */}
               <View style={styles.storyMatchSection}>
                 <Text style={styles.storyVenueText}>{toLocaleUpper(resolvedVenue)} • {toLocaleUpper(resolvedDate)}</Text>
-                <Text style={styles.storyMatchTitle}>{matchTitle}</Text>
+                <Text style={styles.storyMatchTitle}>{resolvedMatchTitle}</Text>
                 <View style={styles.storyScoreBox}>
-                  <Text style={styles.storyScoreText}>{score}</Text>
+                  <Text style={styles.storyScoreText}>{resolvedScore}</Text>
                 </View>
               </View>
 
@@ -123,7 +122,7 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
                 <View style={styles.storyMvpAvatarBorder}>
                   <Image source={{ uri: mvpAvatar }} style={styles.storyMvpAvatar} />
                 </View>
-                <Text style={styles.storyMvpName}>{mvpName}</Text>
+                <Text style={styles.storyMvpName}>{resolvedMvpName}</Text>
                 <Text style={styles.storyMvpStats}>{mvpStatsText || `${resolvedVenue} • ${resolvedDate}`}</Text>
               </View>
 
@@ -136,12 +135,25 @@ export const MatchStoryModal: React.FC<MatchStoryModalProps> = ({
 
           {/* Action Buttons */}
           <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.shareBtn} activeOpacity={0.85} onPress={handleShareStory}>
-              <MaterialIcons name="share" size={20} color={theme.onPrimary} />
-              <Text style={styles.shareBtnText}>{t('story.shareBtn')}</Text>
+            <TouchableOpacity
+              style={styles.shareBtn}
+              activeOpacity={0.85}
+              onPress={handleShareSummary}
+              accessibilityRole="button"
+              accessibilityLabel={t('story.shareBtn')}
+            >
+              <MaterialIcons name="share" size={18} color={theme.onPrimary} />
+              <Text style={styles.shareBtnText} numberOfLines={1} adjustsFontSizeToFit>{t('story.shareBtn')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.saveBtn} activeOpacity={0.85} onPress={handleSaveImage}>
-              <MaterialIcons name="content-copy" size={20} color={theme.text} />
+            <TouchableOpacity
+              style={styles.copyBtn}
+              activeOpacity={0.85}
+              onPress={handleCopySummary}
+              accessibilityRole="button"
+              accessibilityLabel={t('story.copyBtn')}
+            >
+              <MaterialIcons name="content-copy" size={18} color={theme.text} />
+              <Text style={styles.copyBtnText} numberOfLines={1} adjustsFontSizeToFit>{t('story.copyBtn')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -177,7 +189,8 @@ const useStyles = (theme: any) => StyleSheet.create({
   storyFooter: { alignItems: 'center' },
   storyFooterText: { fontFamily: Fonts.headlineBold, fontSize: 8, color: theme.textMuted, letterSpacing: 2 },
   actionRow: { width: '100%', flexDirection: 'row', gap: 10 },
-  shareBtn: { flex: 1, height: 50, backgroundColor: theme.primary, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  shareBtnText: { fontFamily: Fonts.headlineBold, fontSize: 12, color: theme.onPrimary, fontStyle: 'italic', letterSpacing: 0.5 },
-  saveBtn: { width: 50, height: 50, backgroundColor: theme.surfaceContainerHighest, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  shareBtn: { flex: 1, height: 48, backgroundColor: theme.primary, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10 },
+  shareBtnText: { fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.onPrimary, fontStyle: 'italic', letterSpacing: 0.4 },
+  copyBtn: { flex: 1, height: 48, backgroundColor: theme.surfaceContainerHighest, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: theme.borderSubtle },
+  copyBtnText: { fontFamily: Fonts.headlineBold, fontSize: 11, color: theme.text, letterSpacing: 0.4 },
 });

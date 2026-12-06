@@ -1,5 +1,5 @@
 // H.İ.V Halısaha - Progressive Web App Service Worker
-const CACHE_NAME = 'hiv-halisaha-pwa-v2';
+const CACHE_NAME = 'hiv-halisaha-pwa-v3';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',
@@ -79,7 +79,7 @@ self.addEventListener('fetch', (event) => {
           const indexCached = await caches.match('/');
           if (indexCached) return indexCached;
         }
-        return new Response('Çevrimdışı Mod', { status: 503, statusText: 'Offline' });
+        return new Response('Offline — Please check your connection / Çevrimdışı — Bağlantınızı kontrol edin', { status: 503, statusText: 'Offline' });
       })
   );
 });

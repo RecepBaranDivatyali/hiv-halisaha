@@ -11,11 +11,10 @@ import { ClubActionModal } from '@/components/ClubActionModal';
 import { useTheme } from '@/context/ThemeContext';
 import { Skeleton } from '@/components/Skeleton';
 import { useAuth } from '@/hooks/use-auth';
+import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { dbService, ClubModel } from '@/services/dbService';
 import { AppGuideModal } from '@/components/AppGuideModal';
 import Animated, { FadeInRight } from 'react-native-reanimated';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
-import { db } from '@/services/firebaseConfig';
 import { appAlert } from '@/services/appAlert';
 import { useTranslation } from '@/context/LanguageContext';
 import { formatLocaleNumber } from '@/i18n';
@@ -38,29 +37,8 @@ export default function ClubsScreen() {
   const [joiningClubId, setJoiningClubId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [clubsList, setClubsList] = useState<ClubModel[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { unreadCount } = useUnreadNotifications();
   const [selectedCityFilter, setSelectedCityFilter] = useState('all');
-
-  useEffect(() => {
-    if (!user?.uid) {
-      setUnreadCount(0);
-      return;
-    }
-    const q = query(
-      collection(db, 'users', user.uid, 'notifications'),
-      where('read', '==', false)
-    );
-    const unsubscribe = onSnapshot(
-      q, 
-      (snapshot: any) => {
-        setUnreadCount(snapshot.docs.length);
-      },
-      (err: any) => {
-        console.warn('Kulüp bildirimleri dinlenirken hata:', err);
-      }
-    );
-    return () => unsubscribe();
-  }, [user?.uid]);
 
   const loadClubs = React.useCallback(async () => {
     setIsLoading(true);
@@ -244,7 +222,13 @@ export default function ClubsScreen() {
           accessibilityRole="button"
         >
           <MaterialIcons name="notifications" size={24} color={theme.primary} />
-          {unreadCount > 0 && <View style={styles.notifBadge} />}
+          {unreadCount > 0 && (
+            <View style={styles.notifBadge}>
+              <Text style={styles.notifBadgeText}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -607,12 +591,24 @@ const useStyles = (theme: any) => StyleSheet.create({
   },
   notifBadge: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: theme.primary
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: theme.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.background,
+  },
+  notifBadgeText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 9,
+    color: '#ffffff',
+    lineHeight: 11,
+    textAlign: 'center',
   },
   scrollContent: {
     padding: 20,

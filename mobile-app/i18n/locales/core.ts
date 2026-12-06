@@ -341,11 +341,11 @@ export const coreEn = {
   'sideMenu.defaultUser': 'User',
   'sideMenu.defaultLevel': 'Amateur',
   'sideMenu.memberBadge': 'H.I.V. MEMBER',
-  'sideMenu.soon': 'SOON',
+  'sideMenu.adminBadge': 'ADMIN',
   'sideMenu.adminPanel': 'ADMIN PANEL',
   'sideMenu.logout': 'LOG OUT',
   'sideMenu.logoutError': 'An error occurred while logging out.',
-  'sideMenu.versionText': 'v1.0.3 — Find Pitches & Matches',
+  'sideMenu.versionLabel': 'v{{version}} — Find Pitches & Matches',
 
   // Toast
   'toast.justNow': 'Just now',
@@ -694,11 +694,11 @@ export const coreTr: Record<keyof typeof coreEn, string> = {
   'sideMenu.defaultUser': 'Kullanıcı',
   'sideMenu.defaultLevel': 'Amatör',
   'sideMenu.memberBadge': 'H.İ.V. ÜYESİ',
-  'sideMenu.soon': 'YAKINDA',
+  'sideMenu.adminBadge': 'ADMIN',
   'sideMenu.adminPanel': 'YÖNETİCİ PANELİ',
   'sideMenu.logout': 'ÇIKIŞ YAP',
   'sideMenu.logoutError': 'Çıkış yapılırken bir hata oluştu.',
-  'sideMenu.versionText': 'v1.0.3 — Halısahaya İhtiyacım Var',
+  'sideMenu.versionLabel': 'v{{version}} — Halısahaya İhtiyacım Var',
 
   // Toast
   'toast.justNow': 'Az önce',

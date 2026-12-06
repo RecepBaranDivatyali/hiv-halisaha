@@ -13,6 +13,7 @@ import { AppGuideModal } from '@/components/AppGuideModal';
 import { MatchSeekingModal } from '@/components/MatchSeekingModal';
 import { useMatches } from '@/hooks/use-matches';
 import { useAuth } from '@/hooks/use-auth';
+import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { Bouncable } from '@/components/Bouncable';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { useTheme } from '@/context/ThemeContext';
@@ -29,6 +30,7 @@ export default function HomeScreen() {
   const params = useLocalSearchParams<{ matchCreated?: string }>();
   const { matches, pastMatches, reloadMatches } = useMatches();
   const { user, saveUser } = useAuth();
+  const { unreadCount } = useUnreadNotifications();
   const { theme } = useTheme();
   const { t } = useTranslation();
   const styles = useStyles(theme);
@@ -342,6 +344,13 @@ export default function HomeScreen() {
             accessibilityRole="button"
           >
             <MaterialIcons name="notifications" size={24} color={theme.primary} />
+            {unreadCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -685,6 +694,28 @@ const useStyles = (theme: any) => StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: theme.borderSubtle,
+    position: 'relative',
+  },
+  notifBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 8.5,
+    paddingHorizontal: 4,
+    backgroundColor: theme.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.background,
+  },
+  notifBadgeText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 9,
+    color: '#ffffff',
+    lineHeight: 11,
+    textAlign: 'center',
   },
   brandText: {
     fontFamily: Fonts.headlineBold,
