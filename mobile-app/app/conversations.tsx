@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, RefreshControl, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -154,6 +154,20 @@ export default function ConversationsScreen() {
     };
   }, [user?.uid]);
 
+  const blockedSet = useMemo(() => new Set(user?.blockedUsers || []), [user?.blockedUsers]);
+  const visibleConversations = useMemo(() => {
+    return conversations.filter((conv) => {
+      if (conv.otherUid && blockedSet.has(conv.otherUid)) return false;
+      if (
+        Array.isArray(conv.participants) &&
+        conv.participants.some((p: string) => p !== user?.uid && blockedSet.has(p))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [conversations, blockedSet, user?.uid]);
+
   const onRefresh = async () => {
     setRefreshing(true);
     await reloadMatches();
@@ -300,7 +314,7 @@ export default function ConversationsScreen() {
                   {t('chat.loadingChats')}
                 </Text>
               </View>
-            ) : conversations.length === 0 ? (
+            ) : visibleConversations.length === 0 ? (
               <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
                 <MaterialIcons name="chat-bubble-outline" size={32} color={theme.surfaceContainerHighest} />
                 <Text style={{ color: theme.textMuted, fontFamily: Fonts.body, fontSize: 13, textAlign: 'center' }}>
@@ -326,7 +340,7 @@ export default function ConversationsScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            ) : conversations.map((conv) => {
+            ) : visibleConversations.map((conv) => {
               const displayOtherName = conv.otherUserName || t('common.player');
               return (
               <TouchableOpacity 

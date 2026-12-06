@@ -233,7 +233,7 @@ export const adminDbService = {
     await updateDoc(userRef, payload);
   },
 
-  async updateUserRole(uid, role) {
+  async updateUserRole(uid, role, userEmail = '') {
     if (role !== 'user' && role !== 'admin') {
       throw new Error('Geçersiz kullanıcı rolü: sadece "user" veya "admin" olabilir.');
     }
@@ -243,8 +243,25 @@ export const adminDbService = {
       updatedAt: serverTimestamp(),
     });
 
-    // Keep dedicated admins/{uid} collection clean when demoting to user
-    if (role === 'user') {
+    if (role === 'admin') {
+      let resolvedEmail = typeof userEmail === 'string' ? userEmail.trim() : '';
+      if (!resolvedEmail) {
+        try {
+          const userSnap = await getDoc(userRef);
+          if (userSnap.exists()) {
+            resolvedEmail = userSnap.data()?.email || '';
+          }
+        } catch {
+          // Ignore lookup error; still create admins/{uid}
+        }
+      }
+      await setDoc(doc(db, 'admins', uid), {
+        email: resolvedEmail || '',
+        promotedAt: serverTimestamp(),
+        role: 'admin',
+      });
+    } else if (role === 'user') {
+      // Keep dedicated admins/{uid} collection clean when demoting to user
       try {
         await deleteDoc(doc(db, 'admins', uid));
       } catch {
@@ -490,7 +507,8 @@ export const adminDbService = {
       membersCount,
       inviteCode: clubData.inviteCode || generateInviteCode(clubData.name),
       points: Number(clubData.points) || 100,
-      joinPolicy: clubData.joinPolicy || 'open',
+      joinPolicy:
+        clubData.joinPolicy === 'approval' ? 'request' : clubData.joinPolicy || 'open',
       captainId: clubData.captainId || '',
       captainName: clubData.captainName || 'H.İ.V. Yönetim',
       maxMembers: Number(clubData.maxMembers) || 50,
@@ -504,6 +522,9 @@ export const adminDbService = {
   async updateClub(clubId, data) {
     const clubRef = doc(db, 'clubs', clubId);
     const updatePayload = { ...data };
+    if (updatePayload.joinPolicy === 'approval') {
+      updatePayload.joinPolicy = 'request';
+    }
     if (updatePayload.desc !== undefined && updatePayload.description === undefined) {
       updatePayload.description = updatePayload.desc;
     } else if (updatePayload.description !== undefined && updatePayload.desc === undefined) {
@@ -729,5 +750,38 @@ export const adminDbService = {
       status: 'rejected',
       resolvedAt: serverTimestamp(),
     });
+  },
+
+  // ─── KULLANICI ŞİKAYETLERİ (REPORTS) ───
+  subscribeReports(callback) {
+    try {
+      const q = query(collection(db, 'reports'));
+      return onSnapshot(
+        q,
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+          callback(list);
+        },
+        (error) => {
+          console.error('Şikayetler abonelik hatası:', error);
+        }
+      );
+    } catch (e) {
+      console.error('Şikayetler abonelik başlatma hatası:', e);
+      return () => {};
+    }
+  },
+
+  async updateReportStatus(reportId, status, adminNote = '') {
+    const reportRef = doc(db, 'reports', reportId);
+    const payload = stripUndefined({
+      status,
+      ...(adminNote ? { adminNote: adminNote.trim() } : {}),
+      resolvedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(reportRef, payload);
   },
 };

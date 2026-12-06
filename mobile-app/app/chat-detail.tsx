@@ -1,22 +1,23 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Image, TextInput, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
 import { useTranslation } from '@/context/LanguageContext';
 import { getLocaleTag } from '@/i18n';
 import { useAuth } from '@/hooks/use-auth';
-import { dbService, MessageModel } from '@/services/dbService';
+import { dbService, MessageModel, ReportTargetType } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
 import { pickParam, safeBack } from '@/utils/navigation';
+import { ReportModal } from '@/components/ReportModal';
 
 export default function ChatDetailScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const { t, translateDynamic } = useTranslation();
-  const { user } = useAuth();
+  const { user, blockUser, unblockUser } = useAuth();
   const styles = useStyles(theme);
   const scrollViewRef = useRef<ScrollView>(null);
   const params = useLocalSearchParams<{
@@ -41,6 +42,53 @@ export default function ChatDetailScreen() {
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [messages, setMessages] = useState<MessageModel[]>([]);
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: ReportTargetType;
+    targetId: string;
+    targetUserId?: string;
+    targetUserName?: string;
+    contextId?: string;
+  } | null>(null);
+
+  const isGroupRoom =
+    chatId.startsWith('match_') ||
+    chatId.startsWith('club_') ||
+    chatId === 'general_chat';
+
+  const resolvedOtherUserId = useMemo(() => {
+    if (isGroupRoom) return undefined;
+    if (recipientIdParam && recipientIdParam !== user?.uid) return recipientIdParam;
+    if (!chatId || !user?.uid) return undefined;
+    const cleanId = chatId.startsWith('dm_') ? chatId.slice(3) : chatId;
+    if (cleanId.startsWith(`${user.uid}_`)) {
+      return cleanId.slice(user.uid.length + 1) || undefined;
+    }
+    if (cleanId.endsWith(`_${user.uid}`)) {
+      return cleanId.slice(0, -(user.uid.length + 1)) || undefined;
+    }
+    const otherSender = messages.find(
+      (m) => m.senderId && m.senderId !== 'system' && m.senderId !== user.uid
+    )?.senderId;
+    return otherSender || undefined;
+  }, [isGroupRoom, recipientIdParam, chatId, user?.uid, messages]);
+
+  const blockedSet = useMemo(() => new Set(user?.blockedUsers || []), [user?.blockedUsers]);
+  const isOtherUserBlocked = Boolean(resolvedOtherUserId && blockedSet.has(resolvedOtherUserId));
+  const canModerateOtherUser = Boolean(
+    resolvedOtherUserId && user?.uid && resolvedOtherUserId !== user.uid
+  );
+
+  const visibleMessages = useMemo(() => {
+    return messages.filter(
+      (item) =>
+        !item.senderId ||
+        item.senderId === 'system' ||
+        item.senderId === user?.uid ||
+        !blockedSet.has(item.senderId)
+    );
+  }, [messages, user?.uid, blockedSet]);
+
+  const hiddenBlockedCount = messages.length - visibleMessages.length;
 
   useEffect(() => {
     if (!chatId) {
@@ -76,7 +124,7 @@ export default function ChatDetailScreen() {
   }, [chatId]);
 
   const handleSend = async () => {
-    if (!inputText.trim() || isSending) return;
+    if (!inputText.trim() || isSending || isOtherUserBlocked) return;
     if (!chatId || !user?.uid) {
       appAlert.alert(t('common.error'), t('chat.noActiveChannelError'));
       return;
@@ -90,7 +138,8 @@ export default function ChatDetailScreen() {
         senderId: user.uid,
         senderName: user?.name || t('common.player'),
         senderAvatar: user?.avatar || '',
-        text: textToSend
+        text: textToSend,
+        ...(resolvedOtherUserId ? { recipientId: resolvedOtherUserId } : {}),
       });
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -102,6 +151,75 @@ export default function ChatDetailScreen() {
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleToggleBlock = () => {
+    if (!resolvedOtherUserId || resolvedOtherUserId === user?.uid) return;
+    if (isOtherUserBlocked) {
+      unblockUser(resolvedOtherUserId)
+        .then(() => {
+          appAlert.alert(t('ugc.unblock'), t('ugc.unblockSuccess'));
+        })
+        .catch(() => {
+          appAlert.alert(t('common.error'), t('chat.blockFailed'));
+        });
+      return;
+    }
+
+    setTimeout(
+      () => {
+        appAlert.confirm(
+          t('ugc.blockConfirmTitle'),
+          t('ugc.blockConfirmMsg'),
+          async () => {
+            try {
+              await blockUser(resolvedOtherUserId);
+              appAlert.alert(t('ugc.blockConfirmTitle'), t('ugc.blockSuccess'));
+            } catch {
+              appAlert.alert(t('common.error'), t('chat.blockFailed'));
+            }
+          },
+          { confirmText: t('ugc.block'), cancelText: t('common.cancel'), destructive: true }
+        );
+      },
+      Platform.OS === 'ios' ? 200 : 0
+    );
+  };
+
+  const handleOpenSafetyMenu = () => {
+    if (!canModerateOtherUser || !resolvedOtherUserId) return;
+    appAlert.choose(
+      t('chat.safetyMenuTitle'),
+      t('chat.safetyMenuMsg', { name: otherUserName }),
+      [
+        {
+          text: t('ugc.report'),
+          onPress: () => {
+            setTimeout(
+              () => {
+                setReportTarget({
+                  targetType: 'message',
+                  targetId: chatId,
+                  targetUserId: resolvedOtherUserId,
+                  targetUserName: otherUserName,
+                  contextId: chatId,
+                });
+              },
+              Platform.OS === 'ios' ? 250 : 0
+            );
+          },
+        },
+        {
+          text: isOtherUserBlocked ? t('ugc.unblock') : t('ugc.block'),
+          style: isOtherUserBlocked ? 'default' : 'destructive',
+          onPress: handleToggleBlock,
+        },
+        {
+          text: t('common.cancel'),
+          style: 'cancel',
+        },
+      ]
+    );
   };
 
   const formatMsgTime = (timeVal: any) => {
@@ -138,11 +256,22 @@ export default function ChatDetailScreen() {
               </View>
             </View>
           </View>
-          <View style={styles.headerRight}>
-            <TouchableOpacity style={[styles.iconBtnHover, { backgroundColor: theme.surfaceContainerHighest, borderRadius: 8 }]} onPress={() => appAlert.alert(t('chat.callTitle'), t('chat.callComingSoon'))} accessibilityLabel={t('chat.callA11y')} accessibilityRole="button">
-              <MaterialIcons name="call" size={20} color={theme.text} />
-            </TouchableOpacity>
-          </View>
+          {canModerateOtherUser && (
+            <View style={styles.headerRight}>
+              <TouchableOpacity
+                style={[styles.iconBtnHover, { backgroundColor: theme.surfaceContainerHighest, borderRadius: 8 }]}
+                onPress={handleOpenSafetyMenu}
+                accessibilityLabel={t('chat.safetyMenuA11y')}
+                accessibilityRole="button"
+              >
+                <MaterialCommunityIcons
+                  name="shield-alert-outline"
+                  size={20}
+                  color={isOtherUserBlocked ? theme.error : theme.text}
+                />
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {!chatId ? (
@@ -176,17 +305,24 @@ export default function ChatDetailScreen() {
             </View>
           </View>
 
-          {messages.length === 0 && (
+          {hiddenBlockedCount > 0 && (
+            <View style={styles.blockedNoticePill}>
+              <MaterialIcons name="block" size={14} color={theme.textMuted} />
+              <Text style={styles.blockedNoticeText}>{t('chat.blockedMessagesHidden')}</Text>
+            </View>
+          )}
+
+          {visibleMessages.length === 0 && (
             <View style={{ alignItems: 'center', paddingVertical: 40, gap: 12 }}>
               <MaterialIcons name="chat-bubble-outline" size={48} color={theme.surfaceContainerHighest} />
               <Text style={{ fontFamily: Fonts.body, fontSize: 13, color: theme.textMuted, textAlign: 'center' }}>
-                {t('chat.noMessagesYet')}
+                {isOtherUserBlocked ? t('chat.blockedMessagesHidden') : t('chat.noMessagesYet')}
               </Text>
             </View>
           )}
 
           {/* Messages */}
-          {messages.map((item) => {
+          {visibleMessages.map((item) => {
             const isSystem = item.type === 'system' || item.senderId === 'system';
             const displayText = item.i18nKey
               ? translateDynamic(item.i18nKey, item.i18nParams, item.text)
@@ -212,7 +348,27 @@ export default function ChatDetailScreen() {
               <View key={item.id}>
                 {!isSelf ? (
                   <View style={styles.msgLeftWrap}>
-                    <Text style={styles.msgSenderName}>{senderDisplayName}</Text>
+                    <View style={styles.msgSenderHeader}>
+                      <Text style={styles.msgSenderName}>{senderDisplayName}</Text>
+                      {isGroupRoom && Boolean(item.senderId) && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            setReportTarget({
+                              targetType: 'message',
+                              targetId: item.id || chatId,
+                              targetUserId: item.senderId,
+                              targetUserName: senderDisplayName,
+                              contextId: chatId,
+                            })
+                          }
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel={t('ugc.report')}
+                          accessibilityRole="button"
+                        >
+                          <MaterialIcons name="outlined-flag" size={14} color={theme.textMuted} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     <View style={styles.msgLeftBubble}>
                       <Text style={styles.msgLeftText}>{displayText}</Text>
                     </View>
@@ -238,30 +394,60 @@ export default function ChatDetailScreen() {
           })}
         </ScrollView>
 
-        {/* Input Bar */}
-        <View style={styles.inputBar}>
-          <TextInput
-            style={styles.textInput}
-            placeholder={t('chat.messagePlaceholder')}
-            placeholderTextColor={theme.textMuted}
-            value={inputText}
-            onChangeText={setInputText}
-            onSubmitEditing={handleSend}
-            maxLength={1000}
-          />
-          <TouchableOpacity 
-            style={[styles.sendBtn, (!inputText.trim() || isSending) && { opacity: 0.5 }]} 
-            onPress={handleSend}
-            disabled={!inputText.trim() || isSending}
-            accessibilityLabel={t('chat.sendA11y')}
-            accessibilityRole="button"
-          >
-            <MaterialIcons name="send" size={20} color={theme.onPrimary} />
-          </TouchableOpacity>
-        </View>
+        {/* Input Bar or Blocked Banner */}
+        {isOtherUserBlocked ? (
+          <View style={styles.blockedBar}>
+            <View style={styles.blockedBarLeft}>
+              <MaterialIcons name="block" size={18} color={theme.error} />
+              <Text style={styles.blockedBarText} numberOfLines={2}>
+                {t('chat.blockedBannerText')}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.unblockBtn}
+              onPress={handleToggleBlock}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.unblockBtnText}>{t('ugc.unblock')}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.inputBar}>
+            <TextInput
+              style={styles.textInput}
+              placeholder={t('chat.messagePlaceholder')}
+              placeholderTextColor={theme.textMuted}
+              value={inputText}
+              onChangeText={setInputText}
+              onSubmitEditing={handleSend}
+              maxLength={1000}
+            />
+            <TouchableOpacity
+              style={[styles.sendBtn, (!inputText.trim() || isSending) && { opacity: 0.5 }]}
+              onPress={handleSend}
+              disabled={!inputText.trim() || isSending}
+              accessibilityLabel={t('chat.sendA11y')}
+              accessibilityRole="button"
+            >
+              <MaterialIcons name="send" size={20} color={theme.onPrimary} />
+            </TouchableOpacity>
+          </View>
+        )}
         </>
         )}
       </KeyboardAvoidingView>
+
+      {reportTarget && (
+        <ReportModal
+          visible={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetUserId={reportTarget.targetUserId}
+          targetUserName={reportTarget.targetUserName}
+          contextId={reportTarget.contextId}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -368,11 +554,67 @@ const useStyles = (theme: any) => StyleSheet.create({
     maxWidth: '80%',
     gap: 4
   },
+  msgSenderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   msgSenderName: {
     fontFamily: Fonts.label,
     fontSize: 11,
     color: theme.secondary,
     marginLeft: 4
+  },
+  blockedNoticePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: theme.surfaceContainerHighest,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    alignSelf: 'center',
+  },
+  blockedNoticeText: {
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    color: theme.textMuted,
+  },
+  blockedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: `${theme.error}12`,
+    borderTopWidth: 1,
+    borderTopColor: `${theme.error}35`,
+    gap: 12,
+  },
+  blockedBarLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  blockedBarText: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: theme.text,
+    lineHeight: 17,
+  },
+  unblockBtn: {
+    backgroundColor: theme.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  unblockBtnText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 12,
+    color: theme.onPrimary,
   },
   msgLeftBubble: {
     backgroundColor: theme.surfaceContainerHighest,

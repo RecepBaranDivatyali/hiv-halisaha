@@ -1,16 +1,56 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users/{userId}
+    //   - name, email, position, level, city, district, avatar, bio, iban, ibanName, bankName, phone
+    //   - role: 'user' | 'admin' (immutable for non-admins)
+    //   - isBanned, banReason, isDeleted, status, deletedAt (admin-only)
+    //   - blockedUsers: list<string> (max 500, owner-editable)
+    //   - dismissedReviews: list<string> (max 500, owner-editable)
+    //   - clubId, clubName, clubLogo (owner or verified captain of that club)
+    //   - rating: number (0..10), reliability: number (0..100), stats: map (reliabilityScore 0..100)
+    //
+    // Collection: reports/{reportId} (Apple UGC Guideline 1.2)
+    //   - reporterId == request.auth.uid, status == 'open' on create
+    //   - targetType in ['user', 'message', 'pitch_review', 'match', 'club']
+    //   - targetId (1..200), reason (1..200), details (<=2000), contextId, targetUserId, targetUserName, reporterName
+    //   - read/update/delete: admin-only
+    //
+    // Collection: matches/{matchId}
+    //   - organizerId == request.auth.uid (or captainBId == request.auth.uid via valid club_challenge)
+    //   - organizer/captainA full update; captainB team/score/payment update; players squad/bench/reserve/payment update
+    //
+    // Collection: clubs/{clubId}
+    //   - captainId == request.auth.uid, points <= 100 on create
+    //   - joinPolicy: 'open' | 'request' | 'invite' | 'closed' (non-captain cannot self-join closed/request)
+    //   - members self-join/self-leave only; joinRequests self-add; points delta bounded (+0..+25)
+    //
+    // Collection: conversations/{conversationId}/messages/{messageId}
+    //   - general_chat, match_* (incl. match_*_team_A/B), club_<clubId> (club members/captain/admin only), DM (participants only)
+    //   - text is string <= 4000; optional i18nKey, i18nParams supported
+    //
+    // Collection: deletion_requests/{reqId}
+    //   - Public REST POST from delete-account.html (strict keys, status=='pending', bounded email/reason/details)
+    //
+    // Collections: users/{userId}/notifications/{notificationId} & notifications/{notificationId}
+    //   - title <= 200, body/message <= 1000, optional i18nTitleKey/i18nBodyKey/i18nKey/i18nParams
+    //
+    // ===============================================================
+
     // ─── YARDIMCI FONKSİYONLAR ───
     function isAuthenticated() {
       return request.auth != null;
     }
-    
+
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
-    
+
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
@@ -23,60 +63,522 @@ service cloud.firestore {
       );
     }
 
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || data[field] == null || (
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen
+      );
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] == null || data[field] is bool;
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null || (
+        data[field] is number &&
+        data[field] >= minVal &&
+        data[field] <= maxVal
+      );
+    }
+
+    function isValidOptionalList(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (
+        data[field] is list &&
+        data[field].size() <= maxLen
+      );
+    }
+
+    function isValidOptionalMap(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (
+        data[field] is map &&
+        data[field].size() <= maxLen
+      );
+    }
+
+    function isClubCaptain(clubId) {
+      return clubId is string &&
+        clubId.size() > 0 &&
+        exists(/databases/$(database)/documents/clubs/$(clubId)) &&
+        (
+          get(/databases/$(database)/documents/clubs/$(clubId)).data.captainId == request.auth.uid ||
+          get(/databases/$(database)/documents/clubs/$(clubId)).data.leaderId == request.auth.uid
+        );
+    }
+
+    function isClubMemberOrCaptain(clubId) {
+      return clubId is string &&
+        clubId.size() > 0 &&
+        exists(/databases/$(database)/documents/clubs/$(clubId)) &&
+        (
+          (
+            get(/databases/$(database)/documents/clubs/$(clubId)).data.members is list &&
+            request.auth.uid in get(/databases/$(database)/documents/clubs/$(clubId)).data.members
+          ) ||
+          get(/databases/$(database)/documents/clubs/$(clubId)).data.captainId == request.auth.uid ||
+          get(/databases/$(database)/documents/clubs/$(clubId)).data.leaderId == request.auth.uid
+        );
+    }
+
+    // ─── DOMAIN DOĞRULAYICILARI ───
+    function isValidUserStatsMap(stats) {
+      return stats is map &&
+        isValidOptionalNumber(stats, 'goals', 0, 100000) &&
+        isValidOptionalNumber(stats, 'assists', 0, 100000) &&
+        isValidOptionalNumber(stats, 'matchesPlayed', 0, 100000) &&
+        isValidOptionalNumber(stats, 'wins', 0, 100000) &&
+        isValidOptionalNumber(stats, 'losses', 0, 100000) &&
+        isValidOptionalNumber(stats, 'draws', 0, 100000) &&
+        isValidOptionalNumber(stats, 'mvpCount', 0, 100000) &&
+        isValidOptionalNumber(stats, 'cleanSheets', 0, 100000) &&
+        isValidOptionalNumber(stats, 'ratingsCount', 0, 1000000) &&
+        isValidOptionalNumber(stats, 'ratingCount', 0, 1000000) &&
+        isValidOptionalNumber(stats, 'ratingSum', 0, 10000000) &&
+        isValidOptionalNumber(stats, 'reliabilityScore', 0, 100);
+    }
+
+    function isValidUserFields(data) {
+      return isValidOptionalString(data, 'name', 0, 120) &&
+        isValidOptionalString(data, 'email', 0, 200) &&
+        isValidOptionalString(data, 'position', 0, 100) &&
+        isValidOptionalString(data, 'level', 0, 100) &&
+        isValidOptionalString(data, 'city', 0, 100) &&
+        isValidOptionalString(data, 'district', 0, 100) &&
+        isValidOptionalString(data, 'preferredDistrict', 0, 150) &&
+        isValidOptionalString(data, 'preferredPitch', 0, 200) &&
+        isValidOptionalString(data, 'foot', 0, 50) &&
+        isValidOptionalString(data, 'bio', 0, 1000) &&
+        isValidOptionalString(data, 'phone', 0, 40) &&
+        isValidOptionalString(data, 'iban', 0, 60) &&
+        isValidOptionalString(data, 'ibanName', 0, 120) &&
+        isValidOptionalString(data, 'bankName', 0, 120) &&
+        isValidOptionalString(data, 'clubId', 0, 128) &&
+        isValidOptionalString(data, 'clubName', 0, 120) &&
+        isValidOptionalString(data, 'clubLogo', 0, 500000) &&
+        isValidOptionalString(data, 'avatar', 0, 500000) &&
+        isValidOptionalString(data, 'availableDate', 0, 150) &&
+        isValidOptionalString(data, 'availableNote', 0, 500) &&
+        isValidOptionalBool(data, 'isLookingForMatch') &&
+        isValidOptionalNumber(data, 'rating', 0, 10) &&
+        isValidOptionalNumber(data, 'reliability', 0, 100) &&
+        isValidOptionalList(data, 'blockedUsers', 500) &&
+        isValidOptionalList(data, 'dismissedReviews', 500) &&
+        (!('stats' in data) || data.stats == null || isValidUserStatsMap(data.stats));
+    }
+
+    function isValidUserRatingOrStatsUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'stats', 'rating', 'updatedAt'
+        ]) &&
+        isValidOptionalNumber(request.resource.data, 'rating', 0, 10) &&
+        (!('stats' in request.resource.data) || isValidUserStatsMap(request.resource.data.stats));
+    }
+
+    function isClubCaptainManagingUserClubFields(userId) {
+      let targetClubId = ('clubId' in request.resource.data && request.resource.data.clubId is string)
+        ? request.resource.data.clubId
+        : (('clubId' in resource.data && resource.data.clubId is string) ? resource.data.clubId : '');
+      let assigningClub = 'clubId' in request.resource.data && request.resource.data.clubId is string && request.resource.data.clubId.size() > 0;
+      let clearingClub = !('clubId' in request.resource.data) || request.resource.data.clubId == null;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'clubId', 'clubName', 'clubLogo', 'updatedAt'
+        ]) &&
+        isValidOptionalString(request.resource.data, 'clubId', 1, 128) &&
+        isValidOptionalString(request.resource.data, 'clubName', 1, 120) &&
+        isValidOptionalString(request.resource.data, 'clubLogo', 0, 500000) &&
+        targetClubId != '' &&
+        isClubCaptain(targetClubId) &&
+        (
+          (
+            assigningClub &&
+            existsAfter(/databases/$(database)/documents/clubs/$(targetClubId)) &&
+            getAfter(/databases/$(database)/documents/clubs/$(targetClubId)).data.members is list &&
+            userId in getAfter(/databases/$(database)/documents/clubs/$(targetClubId)).data.members
+          ) ||
+          (
+            clearingClub &&
+            'clubId' in resource.data &&
+            resource.data.clubId == targetClubId
+          )
+        );
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasOnly([
+          'reporterId', 'reporterName', 'targetType', 'targetId',
+          'targetUserId', 'targetUserName', 'reason', 'details',
+          'contextId', 'status', 'createdAt'
+        ]) &&
+        data.reporterId == request.auth.uid &&
+        data.status == 'open' &&
+        data.targetType in ['user', 'message', 'pitch_review', 'match', 'club'] &&
+        isValidString(data.targetId, 1, 200) &&
+        isValidString(data.reason, 1, 200) &&
+        isValidOptionalString(data, 'details', 0, 2000) &&
+        isValidOptionalString(data, 'reporterName', 0, 120) &&
+        isValidOptionalString(data, 'targetUserId', 0, 128) &&
+        isValidOptionalString(data, 'targetUserName', 0, 120) &&
+        isValidOptionalString(data, 'contextId', 0, 200);
+    }
+
+    function isValidClubFields(data) {
+      return isValidOptionalString(data, 'name', 1, 100) &&
+        isValidOptionalString(data, 'desc', 0, 1000) &&
+        isValidOptionalString(data, 'description', 0, 1000) &&
+        isValidOptionalString(data, 'city', 0, 100) &&
+        isValidOptionalString(data, 'district', 0, 100) &&
+        isValidOptionalString(data, 'rank', 0, 100) &&
+        isValidOptionalString(data, 'difficulty', 0, 100) &&
+        isValidOptionalString(data, 'color', 0, 40) &&
+        isValidOptionalString(data, 'inviteCode', 0, 40) &&
+        isValidOptionalString(data, 'captainId', 0, 128) &&
+        isValidOptionalString(data, 'leaderId', 0, 128) &&
+        isValidOptionalString(data, 'captainName', 0, 120) &&
+        isValidOptionalString(data, 'captainIban', 0, 60) &&
+        isValidOptionalString(data, 'captainIbanName', 0, 120) &&
+        isValidOptionalString(data, 'captainBankName', 0, 120) &&
+        isValidOptionalString(data, 'availableDate', 0, 150) &&
+        isValidOptionalString(data, 'venueName', 0, 200) &&
+        isValidOptionalString(data, 'reservationDetails', 0, 300) &&
+        isValidOptionalString(data, 'logo', 0, 500000) &&
+        isValidOptionalBool(data, 'hasReservation') &&
+        isValidOptionalNumber(data, 'points', 0, 1000000) &&
+        isValidOptionalNumber(data, 'membersCount', 0, 100) &&
+        isValidOptionalNumber(data, 'maxMembers', 1, 100) &&
+        isValidOptionalNumber(data, 'level', 1, 100) &&
+        isValidOptionalList(data, 'members', 100) &&
+        isValidOptionalList(data, 'joinRequests', 100) &&
+        (!('joinPolicy' in data) || data.joinPolicy == null || data.joinPolicy in ['open', 'request', 'invite', 'closed', 'approval']);
+    }
+
+    function isValidClubMemberSelfChange() {
+      let prevMembers = ('members' in resource.data && resource.data.members is list) ? resource.data.members : [];
+      let newMembers = request.resource.data.members;
+      let prevReqs = ('joinRequests' in resource.data && resource.data.joinRequests is list) ? resource.data.joinRequests : [];
+      let addingSelf = !(request.auth.uid in prevMembers) &&
+        (request.auth.uid in newMembers) &&
+        newMembers.size() == prevMembers.size() + 1 &&
+        newMembers.hasAll(prevMembers) &&
+        (!('joinPolicy' in resource.data) || resource.data.joinPolicy == null || resource.data.joinPolicy in ['open', 'invite']) &&
+        (!('maxMembers' in resource.data) || !(resource.data.maxMembers is number) || newMembers.size() <= resource.data.maxMembers);
+      let removingSelf = (request.auth.uid in prevMembers) &&
+        !(request.auth.uid in newMembers) &&
+        newMembers.size() == prevMembers.size() - 1 &&
+        prevMembers.hasAll(newMembers);
+      let unchangedMembers = newMembers == prevMembers;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'members', 'membersCount', 'joinRequests', 'updatedAt'
+        ]) &&
+        newMembers is list &&
+        newMembers.size() <= 100 &&
+        (addingSelf || removingSelf || unchangedMembers) &&
+        (!('membersCount' in request.resource.data) || request.resource.data.membersCount == newMembers.size()) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinRequests']) ||
+          (
+            request.resource.data.joinRequests is list &&
+            prevReqs.hasAll(request.resource.data.joinRequests)
+          )
+        );
+    }
+
+    function isValidClubJoinRequestUpdate() {
+      let prevReqs = ('joinRequests' in resource.data && resource.data.joinRequests is list) ? resource.data.joinRequests : [];
+      let newReqs = request.resource.data.joinRequests;
+      let addingReq = newReqs.size() == prevReqs.size() + 1 &&
+        newReqs.hasAll(prevReqs) &&
+        newReqs[newReqs.size() - 1] is map &&
+        newReqs[newReqs.size() - 1].uid == request.auth.uid;
+      let removingReq = prevReqs.hasAll(newReqs);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinRequests', 'updatedAt']) &&
+        (!('joinPolicy' in resource.data) || resource.data.joinPolicy == null || resource.data.joinPolicy != 'closed') &&
+        newReqs is list &&
+        newReqs.size() <= 100 &&
+        (addingReq || removingReq);
+    }
+
+    function isValidClubPointsUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points', 'updatedAt']) &&
+        request.resource.data.points is number &&
+        request.resource.data.points >= 0 &&
+        (
+          (!('points' in resource.data) || !(resource.data.points is number))
+            ? request.resource.data.points <= 125
+            : (
+                request.resource.data.points >= resource.data.points &&
+                request.resource.data.points <= resource.data.points + 25
+              )
+        );
+    }
+
+    function isValidMatchData(data) {
+      return isValidOptionalString(data, 'arena', 1, 200) &&
+        isValidOptionalString(data, 'city', 1, 100) &&
+        isValidOptionalString(data, 'district', 0, 100) &&
+        isValidOptionalString(data, 'dateTime', 1, 150) &&
+        isValidOptionalString(data, 'mode', 1, 20) &&
+        isValidOptionalString(data, 'organizer', 0, 120) &&
+        isValidOptionalString(data, 'organizerId', 0, 128) &&
+        isValidOptionalString(data, 'organizerIban', 0, 60) &&
+        isValidOptionalString(data, 'organizerIbanName', 0, 120) &&
+        isValidOptionalString(data, 'organizerBankName', 0, 120) &&
+        isValidOptionalString(data, 'captainAId', 0, 128) &&
+        isValidOptionalString(data, 'captainAName', 0, 160) &&
+        isValidOptionalString(data, 'captainBId', 0, 128) &&
+        isValidOptionalString(data, 'captainBName', 0, 160) &&
+        isValidOptionalString(data, 'teamAFormation', 0, 40) &&
+        isValidOptionalString(data, 'teamBFormation', 0, 40) &&
+        isValidOptionalString(data, 'preferredPitch', 0, 200) &&
+        isValidOptionalString(data, 'preferredTimeSlot', 0, 100) &&
+        isValidOptionalString(data, 'score', 0, 40) &&
+        isValidOptionalString(data, 'difficulty', 0, 60) &&
+        isValidOptionalString(data, 'fromClubId', 0, 128) &&
+        isValidOptionalString(data, 'toClubId', 0, 128) &&
+        isValidOptionalString(data, 'challengeId', 0, 128) &&
+        isValidOptionalString(data, 'cancelledAt', 0, 60) &&
+        isValidOptionalNumber(data, 'fee', 0, 100000) &&
+        isValidOptionalNumber(data, 'totalFee', 0, 1000000) &&
+        isValidOptionalNumber(data, 'totalRequiredPlayers', 2, 50) &&
+        isValidOptionalNumber(data, 'joinedPlayersCount', 0, 50) &&
+        isValidOptionalNumber(data, 'scoreTeamA', 0, 999) &&
+        isValidOptionalNumber(data, 'scoreTeamB', 0, 999) &&
+        isValidOptionalNumber(data, 'joinTerms', 0, 10) &&
+        isValidOptionalNumber(data, 'teamAJoinTerms', 0, 10) &&
+        isValidOptionalNumber(data, 'teamBJoinTerms', 0, 10) &&
+        isValidOptionalBool(data, 'isSubscription') &&
+        isValidOptionalBool(data, 'isGkFree') &&
+        isValidOptionalBool(data, 'isRotatingGk') &&
+        isValidOptionalBool(data, 'teamAHidden') &&
+        isValidOptionalBool(data, 'teamBHidden') &&
+        isValidOptionalBool(data, 'hasReservation') &&
+        isValidOptionalBool(data, 'isPitchFlexible') &&
+        isValidOptionalBool(data, 'isTimeFlexible') &&
+        isValidOptionalMap(data, 'slots', 50) &&
+        isValidOptionalList(data, 'benchA', 50) &&
+        isValidOptionalList(data, 'benchB', 50) &&
+        isValidOptionalList(data, 'reserves', 50) &&
+        (!('status' in data) || data.status in ['active', 'completed', 'cancelled', 'deleted']) &&
+        (!('matchFormatType' in data) || data.matchFormatType == null || data.matchFormatType in ['single_organizer', 'two_captains']) &&
+        (!('formaGoluTeam' in data) || data.formaGoluTeam == null || data.formaGoluTeam in ['A', 'B']);
+    }
+
+    function isValidConversationData(data) {
+      return isValidOptionalString(data, 'lastMessage', 0, 4000) &&
+        isValidOptionalString(data, 'lastSenderId', 0, 128) &&
+        isValidOptionalList(data, 'participants', 50);
+    }
+
+    function isValidMessageData(data) {
+      return data.keys().hasOnly([
+          'senderId', 'senderName', 'senderAvatar', 'text',
+          'i18nKey', 'i18nParams', 'type', 'conversationId',
+          'recipientId', 'participants', 'createdAt'
+        ]) &&
+        data.senderId is string &&
+        data.senderId.size() > 0 &&
+        data.senderId.size() <= 128 &&
+        isValidOptionalString(data, 'senderName', 0, 120) &&
+        isValidOptionalString(data, 'senderAvatar', 0, 500000) &&
+        data.text is string &&
+        data.text.size() <= 4000 &&
+        isValidOptionalString(data, 'i18nKey', 0, 200) &&
+        isValidOptionalMap(data, 'i18nParams', 20) &&
+        (!('type' in data) || data.type == null || data.type in ['system', 'user', 'text']) &&
+        isValidOptionalString(data, 'conversationId', 0, 200) &&
+        isValidOptionalString(data, 'recipientId', 0, 128) &&
+        isValidOptionalList(data, 'participants', 10);
+    }
+
+    function isValidNotificationData(data) {
+      return isValidOptionalString(data, 'userId', 1, 128) &&
+        isValidOptionalString(data, 'type', 1, 64) &&
+        isValidOptionalString(data, 'title', 0, 200) &&
+        isValidOptionalString(data, 'body', 0, 1000) &&
+        isValidOptionalString(data, 'message', 0, 1000) &&
+        isValidOptionalString(data, 'i18nKey', 0, 200) &&
+        isValidOptionalString(data, 'i18nTitleKey', 0, 200) &&
+        isValidOptionalString(data, 'i18nBodyKey', 0, 200) &&
+        isValidOptionalMap(data, 'i18nParams', 20) &&
+        isValidOptionalString(data, 'route', 0, 300) &&
+        isValidOptionalString(data, 'clubId', 0, 128) &&
+        isValidOptionalString(data, 'clubName', 0, 120) &&
+        isValidOptionalString(data, 'matchId', 0, 128) &&
+        isValidOptionalString(data, 'challengeId', 0, 128) &&
+        isValidOptionalBool(data, 'read');
+    }
+
+    function isValidPitchReviewData(data) {
+      return isValidString(data.pitchName, 1, 200) &&
+        data.userId is string &&
+        data.userId.size() > 0 &&
+        data.userId.size() <= 128 &&
+        data.rating is number &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        isValidOptionalString(data, 'comment', 0, 2000) &&
+        isValidOptionalString(data, 'userName', 0, 120) &&
+        isValidOptionalString(data, 'userAvatar', 0, 500000) &&
+        isValidOptionalString(data, 'date', 0, 100) &&
+        isValidOptionalMap(data, 'criteria', 10);
+    }
+
+    function isValidRatingData(data) {
+      return data.userId is string &&
+        data.userId.size() > 0 &&
+        data.userId.size() <= 128 &&
+        isValidOptionalString(data, 'matchId', 1, 128) &&
+        data.rating is number &&
+        data.rating >= 1 &&
+        data.rating <= 10 &&
+        isValidOptionalBool(data, 'isMvp') &&
+        isValidOptionalString(data, 'mvpNominee', 0, 128) &&
+        isValidOptionalString(data, 'comment', 0, 1000) &&
+        isValidOptionalString(data, 'ratedPlayerId', 0, 128) &&
+        isValidOptionalString(data, 'ratedPlayerName', 0, 120);
+    }
+
+    function isValidClubChallengeData(data) {
+      return isValidOptionalString(data, 'fromClubId', 0, 128) &&
+        isValidOptionalString(data, 'fromClubName', 1, 120) &&
+        isValidOptionalString(data, 'toClubId', 0, 128) &&
+        isValidOptionalString(data, 'toClubName', 1, 120) &&
+        isValidOptionalString(data, 'venue', 1, 200) &&
+        isValidOptionalString(data, 'date', 1, 100) &&
+        isValidOptionalString(data, 'senderName', 1, 120) &&
+        isValidOptionalString(data, 'toCaptainId', 0, 128) &&
+        isValidOptionalString(data, 'targetCaptainId', 0, 128) &&
+        isValidOptionalString(data, 'createdMatchId', 0, 128) &&
+        isValidOptionalString(data, 'matchId', 0, 128) &&
+        data.status in ['pending', 'accepted', 'rejected'];
+    }
+
     // ─── KULLANICILAR (USERS) ───
     match /users/{userId} {
-      // Tüm oturum açmış kullanıcılar profil bilgilerini görebilir
+      // Tüm oturum açmış kullanıcılar oyuncu arama / kadro görüntüleme için okuyabilir
       allow read: if isAuthenticated();
-      // Hesap oluşturma: Kullanıcı kendi profilini oluşturabilir ancak yetki yükseltemez (role == 'user' ve isBanned == false olmalı)
-      allow create: if (
+
+      // Hesap oluşturma: Kullanıcı kendi profilini oluşturabilir; rol ve yasak alanlarını yükseltemez
+      allow create: if isAdmin() || (
         isOwner(userId) &&
         (!('role' in request.resource.data) || request.resource.data.role == 'user') &&
-        (!('isBanned' in request.resource.data) || request.resource.data.isBanned == false)
-      ) || isAdmin();
+        (!('isBanned' in request.resource.data) || request.resource.data.isBanned == false) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false) &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
+        !('banReason' in request.resource.data) &&
+        isValidUserFields(request.resource.data)
+      );
+
       // Kullanıcı yalnızca kendi profilini silebilir veya Admin silebilir (GDPR / Store uyumluluğu)
       allow delete: if isOwner(userId) || isAdmin();
+
       // Profil güncelleme:
-      // 1. Profil sahibi 'role' ve 'isBanned' alanlarını DEĞİŞTİREMEZ (Zero-Trust yetki yükseltme engeli)
-      // 2. Diğer kullanıcılar yalnızca maç sonucu / istatistik / kulüp katılım alanlarını güncelleyebilir
-      // 3. Admin her alanı güncelleyebilir
-      allow update: if (
-        isOwner(userId) && 
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBanned'])
+      // 1. Admin her alanı güncelleyebilir
+      // 2. Profil sahibi role/isBanned/banReason/isDeleted/status/deletedAt hariç kendi profilini ve blockedUsers'ı güncelleyebilir
+      // 3. Diğer oturum açmış kullanıcılar yalnızca maç sonu rating/stats güncellemesi yapabilir
+      // 4. Kulüp kaptanı yalnızca üye kabulünde veya kulüp silerken ilgili üyenin clubId/clubName/clubLogo alanlarını güncelleyebilir
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        (
+          !('role' in request.resource.data)
+            ? !('role' in resource.data)
+            : (
+                ('role' in resource.data && request.resource.data.role == resource.data.role) ||
+                (!('role' in resource.data) && request.resource.data.role == 'user')
+              )
+        ) &&
+        (
+          !('isBanned' in request.resource.data)
+            ? !('isBanned' in resource.data)
+            : (
+                ('isBanned' in resource.data && request.resource.data.isBanned == resource.data.isBanned) ||
+                (!('isBanned' in resource.data) && request.resource.data.isBanned == false)
+              )
+        ) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'banReason', 'isDeleted', 'status', 'deletedAt'
+        ]) &&
+        isValidUserFields(request.resource.data)
       ) || (
-        isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'stats', 'rating', 'clubId', 'clubName', 'clubLogo', 'updatedAt'
-        ])
-      ) || isAdmin();
+        isAuthenticated() &&
+        !isOwner(userId) &&
+        (
+          isValidUserRatingOrStatsUpdate() ||
+          isClubCaptainManagingUserClubFields(userId)
+        )
+      );
 
       // Alt koleksiyon: Kullanıcı Bildirimleri
       match /notifications/{notificationId} {
-        allow read, update, delete: if isOwner(userId) || isAdmin();
-        allow create: if isAuthenticated();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create: if isAuthenticated() &&
+          isValidNotificationData(request.resource.data) &&
+          (!('userId' in request.resource.data) || request.resource.data.userId == userId);
+        allow update: if isAdmin() || (
+          isOwner(userId) &&
+          isValidNotificationData(request.resource.data)
+        );
       }
     }
 
     // ─── BİLDİRİMLER KÖK KOLEKSİYONU (NOTIFICATIONS) ───
     match /notifications/{notificationId} {
-      allow read, update, delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if isAuthenticated();
+      allow read, delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() &&
+        isValidNotificationData(request.resource.data) &&
+        request.resource.data.userId is string;
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId &&
+        isValidNotificationData(request.resource.data)
+      );
+    }
+
+    // ─── KULLANICI ŞİKAYETLERİ (REPORTS — Apple UGC Guideline 1.2) ───
+    match /reports/{reportId} {
+      allow create: if isAuthenticated() && isValidReport(request.resource.data);
+      allow read, update, delete: if isAdmin();
     }
 
     // ─── MAÇLAR (MATCHES) ───
     match /matches/{matchId} {
       allow read: if isAuthenticated();
-      // Oturum açmış kullanıcılar yalnızca kendi adına (veya meydan okuma kabulünde B kaptanı olarak) maç ilanı oluşturabilir
-      allow create: if isAuthenticated() && (
-        request.resource.data.organizerId == request.auth.uid ||
-        request.resource.data.captainBId == request.auth.uid ||
-        isAdmin()
+
+      // Maç oluşturma: Organizatör veya geçerli bir kulüp meydan okumasını kabul eden B kaptanı
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.keys().hasAll(['arena', 'city', 'dateTime', 'mode', 'status']) &&
+        isValidMatchData(request.resource.data) &&
+        (
+          request.resource.data.organizerId == request.auth.uid ||
+          (
+            request.resource.data.captainBId == request.auth.uid &&
+            'challengeId' in request.resource.data &&
+            request.resource.data.challengeId is string &&
+            exists(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)) &&
+            get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data.status == 'pending' &&
+            get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data.senderId == request.resource.data.organizerId
+          )
+        )
       );
-      // Maç güncelleme: Organizatör ve A Kaptanı tam yetkili; B Kaptanı kendi takım/skor alanlarını; sıradan oyuncu slot/yedek/ödeme alanlarını güncelleyebilir
-      allow update: if isAuthenticated() && (
+
+      // Maç güncelleme:
+      // 1. Admin veya Organizatör / A Kaptanı tam yetkili (alan tipleri ve boyutları doğrulanır)
+      // 2. B Kaptanı kendi takım/skor/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
+      // 3. Normal oyuncu yalnızca kadro/yedek/rezerv/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
+      allow update: if isAuthenticated() && isValidMatchData(request.resource.data) && (
+        isAdmin() ||
         resource.data.organizerId == request.auth.uid ||
         resource.data.captainAId == request.auth.uid ||
         (
           resource.data.captainBId == request.auth.uid &&
           (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
+          (!('organizerId' in request.resource.data) || request.resource.data.organizerId == resource.data.organizerId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'slots',
             'joinedPlayersCount',
@@ -98,18 +600,21 @@ service cloud.firestore {
             'paymentStatus'
           ])
         ) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'slots', 
-          'joinedPlayersCount', 
-          'reserves', 
-          'benchA', 
-          'benchB', 
-          'updatedAt',
-          'payments',
-          'paymentStatus'
-        ]) ||
-        isAdmin()
+        (
+          (!('organizerId' in request.resource.data) || request.resource.data.organizerId == resource.data.organizerId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'slots',
+            'joinedPlayersCount',
+            'reserves',
+            'benchA',
+            'benchB',
+            'updatedAt',
+            'payments',
+            'paymentStatus'
+          ])
+        )
       );
+
       // Maç silme: Yalnızca organizatör veya Admin
       allow delete: if isAuthenticated() && (
         resource.data.organizerId == request.auth.uid ||
@@ -120,25 +625,37 @@ service cloud.firestore {
     // ─── KULÜPLER (CLUBS) ───
     match /clubs/{clubId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() || isAdmin();
-      // Kulüp güncelleme: Kulüp lideri/kaptanı, üye katılım/ayrılma/istek güncellemesi, maç sonu lig puanı artışı veya Admin
-      allow update: if isAuthenticated() && (
-        resource.data.leaderId == request.auth.uid ||
-        resource.data.captainId == request.auth.uid ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'membersCount', 'members', 'updatedAt', 'joinRequests'
-        ]) ||
-        (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points', 'updatedAt']) &&
+
+      // Kulüp oluşturma: Kaptan kendi adına oluşturabilir, başlangıç puanı <= 100 olmalı
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.captainId == request.auth.uid &&
+        (!('leaderId' in request.resource.data) || request.resource.data.leaderId == request.auth.uid) &&
+        (!('points' in request.resource.data) || (
           request.resource.data.points is number &&
-          (
-            !('points' in resource.data) ||
-            !(resource.data.points is number) ||
-            (request.resource.data.points >= resource.data.points && request.resource.data.points <= resource.data.points + 25)
-          )
-        ) ||
-        isAdmin()
+          request.resource.data.points >= 0 &&
+          request.resource.data.points <= 100
+        )) &&
+        isValidClubFields(request.resource.data)
       );
+
+      // Kulüp güncelleme:
+      // 1. Admin tam yetkili
+      // 2. Kaptan / Lider kulübü yönetebilir (puan şişirmesi hariç)
+      // 3. Normal kullanıcı yalnızca kendi üyeliğini ekleyip çıkarabilir (joinPolicy == 'closed' / 'request' iken kendi kendine members'a ekleyemez)
+      // 4. Normal kullanıcı katılım isteği (joinRequests) ekleyebilir/çekebilir
+      // 5. Maç sonu lig puanı artışı sınırlı aralıkta (+0..+25)
+      allow update: if isAuthenticated() && isValidClubFields(request.resource.data) && (
+        isAdmin() ||
+        (
+          (resource.data.leaderId == request.auth.uid || resource.data.captainId == request.auth.uid) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['points'])
+        ) ||
+        isValidClubMemberSelfChange() ||
+        isValidClubJoinRequestUpdate() ||
+        isValidClubPointsUpdate()
+      );
+
       // Kulüp silme: Yalnızca kulüp lideri, kaptanı veya Admin
       allow delete: if isAuthenticated() && (
         resource.data.leaderId == request.auth.uid ||
@@ -157,16 +674,34 @@ service cloud.firestore {
     // ─── TESİS ÖNERİLERİ (PITCH PROPOSALS) ───
     match /pitch_proposals/{proposalId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && request.resource.data.status == 'pending';
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        isValidOptionalString(request.resource.data, 'pitchId', 0, 128) &&
+        isValidOptionalString(request.resource.data, 'pitchName', 1, 200) &&
+        isValidOptionalString(request.resource.data, 'city', 0, 100) &&
+        isValidOptionalString(request.resource.data, 'district', 0, 100) &&
+        isValidOptionalString(request.resource.data, 'userName', 0, 120) &&
+        isValidOptionalString(request.resource.data, 'userAvatar', 0, 500000) &&
+        isValidOptionalString(request.resource.data, 'notes', 0, 2000);
       allow update, delete: if isAdmin();
     }
 
     // ─── TESİS YORUM & PUANLARI (PITCH REVIEWS) ───
     match /pitch_reviews/{reviewId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-      // Kullanıcı yalnızca kendi tesis yorumunu güncelleyebilir veya silebilir
-      allow update, delete: if isAuthenticated() && (
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidPitchReviewData(request.resource.data);
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        (
+          resource.data.userId == request.auth.uid &&
+          request.resource.data.userId == resource.data.userId &&
+          isValidPitchReviewData(request.resource.data)
+        )
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );
@@ -175,10 +710,16 @@ service cloud.firestore {
     // ─── MAÇ VE OYUNCU PUANLAMALARI (RATINGS) ───
     match /ratings/{ratingId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidRatingData(request.resource.data);
       allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        isAdmin()
+        isAdmin() ||
+        (
+          resource.data.userId == request.auth.uid &&
+          request.resource.data.userId == resource.data.userId &&
+          isValidRatingData(request.resource.data)
+        )
       );
       allow delete: if isAdmin();
     }
@@ -186,18 +727,28 @@ service cloud.firestore {
     // ─── KULÜP MEYDAN OKUMALARI (CLUB CHALLENGES) ───
     match /club_challenges/{challengeId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.resource.data.senderId == request.auth.uid;
-      allow update: if isAuthenticated() && (
-        resource.data.senderId == request.auth.uid ||
-        resource.data.toCaptainId == request.auth.uid ||
-        resource.data.targetCaptainId == request.auth.uid ||
+      allow create: if isAuthenticated() &&
+        request.resource.data.senderId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        isValidClubChallengeData(request.resource.data);
+      allow update: if isAuthenticated() &&
+        isValidClubChallengeData(request.resource.data) &&
         (
-          resource.data.toClubId != null &&
-          exists(/databases/$(database)/documents/clubs/$(resource.data.toClubId)) &&
-          get(/databases/$(database)/documents/clubs/$(resource.data.toClubId)).data.captainId == request.auth.uid
-        ) ||
-        isAdmin()
-      );
+          isAdmin() ||
+          (
+            request.resource.data.senderId == resource.data.senderId &&
+            (
+              resource.data.senderId == request.auth.uid ||
+              resource.data.toCaptainId == request.auth.uid ||
+              resource.data.targetCaptainId == request.auth.uid ||
+              (
+                resource.data.toClubId != null &&
+                exists(/databases/$(database)/documents/clubs/$(resource.data.toClubId)) &&
+                get(/databases/$(database)/documents/clubs/$(resource.data.toClubId)).data.captainId == request.auth.uid
+              )
+            )
+          )
+        );
       allow delete: if isAuthenticated() && (
         resource.data.senderId == request.auth.uid ||
         isAdmin()
@@ -207,60 +758,114 @@ service cloud.firestore {
     // ─── SOHBETLER & MESAJLAŞMA (CONVERSATIONS) ───
     match /conversations/{conversationId} {
       allow read: if isAuthenticated() && (
+        isAdmin() ||
         conversationId == 'general_chat' ||
-        conversationId.matches('^(match_|club_).*') ||
-        conversationId.matches('.*' + request.auth.uid + '.*') ||
-        (resource != null && resource.data.participants != null && request.auth.uid in resource.data.participants) ||
-        isAdmin()
-      );
-      allow create: if isAuthenticated() && (
-        conversationId == 'general_chat' ||
-        conversationId.matches('^(match_|club_).*') ||
-        conversationId.matches('.*' + request.auth.uid + '.*') ||
-        (request.resource.data.participants != null && request.auth.uid in request.resource.data.participants) ||
-        isAdmin()
-      );
-      allow update: if isAuthenticated() && (
-        conversationId == 'general_chat' ||
-        conversationId.matches('^(match_|club_).*') ||
+        conversationId.matches('^match_.+$') ||
+        (conversationId.matches('^club_.+$') && isClubMemberOrCaptain(conversationId[5:conversationId.size()])) ||
         (
+          !conversationId.matches('^(match_|club_).*') &&
+          conversationId != 'general_chat' &&
+          (
+            conversationId.matches('.*' + request.auth.uid + '.*') ||
+            (resource != null && resource.data.participants is list && request.auth.uid in resource.data.participants)
+          )
+        )
+      );
+
+      allow create: if isAuthenticated() && isValidConversationData(request.resource.data) && (
+        isAdmin() ||
+        conversationId == 'general_chat' ||
+        conversationId.matches('^match_.+$') ||
+        (conversationId.matches('^club_.+$') && isClubMemberOrCaptain(conversationId[5:conversationId.size()])) ||
+        (
+          !conversationId.matches('^(match_|club_).*') &&
+          conversationId != 'general_chat' &&
+          request.resource.data.participants is list &&
+          request.auth.uid in request.resource.data.participants
+        )
+      );
+
+      allow update: if isAuthenticated() && isValidConversationData(request.resource.data) && (
+        isAdmin() ||
+        conversationId == 'general_chat' ||
+        conversationId.matches('^match_.+$') ||
+        (conversationId.matches('^club_.+$') && isClubMemberOrCaptain(conversationId[5:conversationId.size()])) ||
+        (
+          !conversationId.matches('^(match_|club_).*') &&
+          conversationId != 'general_chat' &&
           resource != null &&
-          resource.data.participants != null &&
+          resource.data.participants is list &&
           request.auth.uid in resource.data.participants &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants']) || request.resource.data.participants == resource.data.participants)
-        ) ||
-        isAdmin()
+        )
       );
-      
+
       // Alt koleksiyon: Mesajlar
       match /messages/{messageId} {
         allow read: if isAuthenticated() && (
+          isAdmin() ||
           conversationId == 'general_chat' ||
-          conversationId.matches('^(match_|club_).*') ||
-          conversationId.matches('.*' + request.auth.uid + '.*') ||
-          resource.data.senderId == request.auth.uid ||
-          (exists(/databases/$(database)/documents/conversations/$(conversationId)) && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants) ||
-          isAdmin()
+          conversationId.matches('^match_.+$') ||
+          (conversationId.matches('^club_.+$') && isClubMemberOrCaptain(conversationId[5:conversationId.size()])) ||
+          (
+            !conversationId.matches('^(match_|club_).*') &&
+            conversationId != 'general_chat' &&
+            (
+              conversationId.matches('.*' + request.auth.uid + '.*') ||
+              resource.data.senderId == request.auth.uid ||
+              (
+                exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants is list &&
+                request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+              )
+            )
+          )
         );
-        allow create: if isAuthenticated() && (
+
+        allow create: if isAuthenticated() && isValidMessageData(request.resource.data) && (
+          isAdmin() ||
           (
             conversationId == 'general_chat' &&
             request.resource.data.senderId == request.auth.uid
           ) ||
           (
-            conversationId.matches('^(match_|club_).*') &&
+            conversationId.matches('^match_.+$') &&
             (request.resource.data.senderId == request.auth.uid || request.resource.data.senderId == 'system')
           ) ||
           (
+            conversationId.matches('^club_.+$') &&
+            isClubMemberOrCaptain(conversationId[5:conversationId.size()]) &&
+            request.resource.data.senderId == request.auth.uid
+          ) ||
+          (
+            !conversationId.matches('^(match_|club_).*') &&
+            conversationId != 'general_chat' &&
             request.resource.data.senderId == request.auth.uid &&
             (
-              (exists(/databases/$(database)/documents/conversations/$(conversationId)) && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants) ||
-              (existsAfter(/databases/$(database)/documents/conversations/$(conversationId)) && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants)
+              (
+                exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants is list &&
+                request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+              ) ||
+              (
+                existsAfter(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants is list &&
+                request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+              )
             )
-          ) ||
-          isAdmin()
+          )
         );
-        allow update, delete: if isAuthenticated() && (
+
+        allow update: if isAuthenticated() && (
+          isAdmin() ||
+          (
+            resource.data.senderId == request.auth.uid &&
+            request.resource.data.senderId == resource.data.senderId &&
+            isValidMessageData(request.resource.data)
+          )
+        );
+
+        allow delete: if isAuthenticated() && (
           resource.data.senderId == request.auth.uid ||
           isAdmin()
         );
@@ -281,13 +886,27 @@ service cloud.firestore {
         request.resource.data.status == 'pending' &&
         request.resource.data.email is string &&
         request.resource.data.email.size() > 3 &&
-        request.resource.data.email.size() <= 200;
+        request.resource.data.email.size() <= 200 &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() > 0 &&
+        request.resource.data.reason.size() <= 200 &&
+        isValidOptionalString(request.resource.data, 'details', 0, 2000) &&
+        isValidOptionalString(request.resource.data, 'refCode', 1, 50) &&
+        (
+          (request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 50) ||
+          request.resource.data.createdAt is timestamp
+        );
       allow read, update, delete: if isAdmin();
     }
 
     // ─── ADMİNLER LİSTESİ (ADMINS) ───
     match /admins/{adminId} {
       allow read, write: if isAdmin();
+    }
+
+    // ─── VARSAYILAN REDDETME (DEFAULT DENY) ───
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

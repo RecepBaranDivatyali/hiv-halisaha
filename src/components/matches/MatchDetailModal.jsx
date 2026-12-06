@@ -84,6 +84,15 @@ function removeEntryFromBench(benchData, entry) {
   return benchData;
 }
 
+function countJoinedPlayers(slotsObj, benchA, benchB) {
+  const activeSlotsCount = Object.keys(slotsObj || {}).filter(
+    (k) => slotsObj[k] && typeof slotsObj[k] === 'object'
+  ).length;
+  const benchACount = Array.isArray(benchA) ? benchA.length : 0;
+  const benchBCount = Array.isArray(benchB) ? benchB.length : 0;
+  return activeSlotsCount + benchACount + benchBCount;
+}
+
 export function MatchDetailModal({ match, isOpen, onClose, onUpdate }) {
   const [status, setStatus] = useState(match?.status || 'active');
   const [loading, setLoading] = useState(false);
@@ -132,9 +141,7 @@ export function MatchDetailModal({ match, isOpen, onClose, onUpdate }) {
       const updatedSlots = { ...(match.slots || {}) };
       delete updatedSlots[slotKey];
 
-      const validRemainingCount = Object.keys(updatedSlots).filter(
-        (k) => updatedSlots[k] && typeof updatedSlots[k] === 'object'
-      ).length;
+      const validRemainingCount = countJoinedPlayers(updatedSlots, match.benchA, match.benchB);
 
       await adminDbService.updateMatch(match.id, {
         slots: updatedSlots,
@@ -162,9 +169,12 @@ export function MatchDetailModal({ match, isOpen, onClose, onUpdate }) {
     try {
       const benchKey = benchEntry.benchKey;
       const updatedBench = removeEntryFromBench(match[benchKey], benchEntry);
+      const nextBenchA = benchKey === 'benchA' ? updatedBench : match.benchA;
+      const nextBenchB = benchKey === 'benchB' ? updatedBench : match.benchB;
 
       await adminDbService.updateMatch(match.id, {
         [benchKey]: updatedBench,
+        joinedPlayersCount: countJoinedPlayers(match.slots, nextBenchA, nextBenchB),
       });
 
       alert('✓ Oyuncu yedek kulübesinden çıkarıldı.');

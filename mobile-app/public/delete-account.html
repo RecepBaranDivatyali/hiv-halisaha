@@ -1,346 +1,823 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hesap ve Veri Silme Talebi — H.İ.V Halısaha</title>
+  <title>Account &amp; Data Deletion — H.İ.V Halısaha</title>
   <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0A0D10;
+      --surface: #14181F;
+      --surface-input: #0e1217;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-input: #334155;
+      --accent: #8eff71;
+      --accent-strong: #B4FF39;
+      --danger: #ff7351;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-body: #cbd5e1;
+    }
+    * {
+      box-sizing: border-box;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: #0e0e0e;
-      color: #e2e8f0;
-      line-height: 1.6;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
       margin: 0;
       padding: 0;
     }
     .container {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
-      padding: 40px 20px;
-    }
-    h1 {
-      color: #8eff71;
-      font-size: 26px;
-      margin-bottom: 8px;
-    }
-    .badge {
-      display: inline-block;
-      background-color: #27272a;
-      color: #a1a1aa;
-      font-size: 13px;
-      padding: 4px 10px;
-      border-radius: 6px;
-      margin-bottom: 24px;
-    }
-    h2 {
-      color: #ffffff;
-      font-size: 19px;
-      margin-top: 30px;
-      border-bottom: 1px solid #27272a;
-      padding-bottom: 8px;
-    }
-    p, li {
-      color: #cbd5e1;
-      font-size: 15px;
-    }
-    ol, ul {
-      padding-left: 20px;
-    }
-    li {
-      margin-bottom: 10px;
-    }
-    .card {
-      background-color: #18181b;
-      border: 1px solid #27272a;
-      border-radius: 12px;
-      padding: 20px;
-      margin: 20px 0;
-    }
-    .highlight {
-      color: #8eff71;
-      font-weight: bold;
-    }
-    a {
-      color: #8eff71;
-      text-decoration: none;
-    }
-    .form-group {
-      margin-bottom: 16px;
-    }
-    label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: #94a3b8;
-      margin-bottom: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    input[type="email"], select, textarea {
-      width: 100%;
-      box-sizing: border-box;
-      background-color: #0e0e0e;
-      border: 1px solid #334155;
-      color: #ffffff;
-      padding: 12px 14px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-family: inherit;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    input[type="email"]:focus, select:focus, textarea:focus {
-      outline: none;
-      border-color: #8eff71;
-      box-shadow: 0 0 0 2px rgba(142, 255, 113, 0.2);
-    }
-    button.btn-submit {
-      background-color: #8eff71;
-      color: #064200;
-      font-weight: 800;
-      font-size: 14px;
-      padding: 12px 24px;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      width: 100%;
-      transition: filter 0.2s, transform 0.1s;
-    }
-    button.btn-submit:hover {
-      filter: brightness(1.1);
-    }
-    button.btn-submit:active {
-      transform: scale(0.99);
-    }
-    .alert-success {
-      display: none;
-      background: rgba(142, 255, 113, 0.1);
-      border: 1px solid #8eff71;
-      border-radius: 10px;
-      padding: 18px;
-      margin-top: 18px;
-    }
-    .alert-success h4 {
-      margin: 0 0 8px 0;
-      color: #8eff71;
-      font-size: 16px;
-    }
-    .alert-error {
-      display: none;
-      background: rgba(255, 115, 81, 0.1);
-      border: 1px solid #ff7351;
-      border-radius: 10px;
-      padding: 18px;
-      margin-top: 18px;
-    }
-    .alert-error h4 {
-      margin: 0 0 8px 0;
-      color: #ff7351;
-      font-size: 16px;
+      padding: 36px 20px 56px;
     }
     .top-nav {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 24px;
+      margin-bottom: 28px;
       flex-wrap: wrap;
       gap: 12px;
+    }
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
     }
     .btn-back {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background-color: #18181b;
-      border: 1px solid #27272a;
-      color: #e2e8f0;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
       font-size: 13px;
       font-weight: 600;
       padding: 8px 14px;
-      border-radius: 8px;
+      border-radius: 10px;
+      text-decoration: none;
       transition: border-color 0.2s, color 0.2s;
     }
     .btn-back:hover {
-      border-color: #8eff71;
-      color: #8eff71;
+      border-color: var(--accent);
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .nav-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      padding: 6px 4px;
+    }
+    .nav-link:hover {
+      text-decoration: underline;
+    }
+    .lang-switcher {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .lang-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      min-height: 32px;
+      transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
+    }
+    .lang-btn:hover {
+      color: var(--text);
+    }
+    .lang-btn[aria-pressed="true"] {
+      background-color: var(--accent-strong);
+      color: #062100;
+      box-shadow: 0 0 14px rgba(180, 255, 57, 0.28);
+    }
+    :where(a, button, input, select, textarea):focus-visible {
+      outline: 2px solid var(--accent-strong);
+      outline-offset: 2px;
+    }
+    h1 {
+      color: var(--accent);
+      font-size: 27px;
+      line-height: 1.25;
+      margin: 0 0 10px 0;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      display: inline-block;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      margin-bottom: 22px;
+    }
+    h2 {
+      color: #ffffff;
+      font-size: 19px;
+      margin-top: 32px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    h3 {
+      margin-top: 0;
+      margin-bottom: 10px;
+      color: #ffffff;
+      font-size: 17px;
+    }
+    p, li {
+      color: var(--text-body);
+      font-size: 15px;
+    }
+    ol, ul {
+      padding-left: 20px;
+      margin-top: 8px;
+    }
+    li {
+      margin-bottom: 10px;
+    }
+    strong {
+      color: #f8fafc;
+    }
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin: 20px 0;
+    }
+    .highlight {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    .form-group {
+      margin-bottom: 18px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 7px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    input[type="email"], select, textarea {
+      width: 100%;
+      background-color: var(--surface-input);
+      border: 1px solid var(--border-input);
+      color: #ffffff;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: max(1rem, 1em);
+      font-family: inherit;
+      min-height: 48px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    textarea {
+      min-height: 96px;
+      resize: vertical;
+    }
+    input[type="email"]:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(142, 255, 113, 0.2);
+    }
+    input[type="email"]:user-invalid, select:user-invalid {
+      border-color: var(--danger);
+    }
+    button.btn-submit {
+      background-color: var(--accent-strong);
+      color: #062100;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      width: 100%;
+      min-height: 48px;
+      transition: filter 0.2s, transform 0.1s;
+    }
+    button.btn-submit:hover {
+      filter: brightness(1.06);
+    }
+    button.btn-submit:active {
+      transform: scale(0.99);
+    }
+    button.btn-submit:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .alert-success {
+      display: none;
+      background: rgba(142, 255, 113, 0.1);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 18px;
+      margin-top: 18px;
+    }
+    .alert-success h4 {
+      margin: 0 0 8px 0;
+      color: var(--accent);
+      font-size: 16px;
+    }
+    .alert-error {
+      display: none;
+      background: rgba(255, 115, 81, 0.1);
+      border: 1px solid var(--danger);
+      border-radius: 12px;
+      padding: 18px;
+      margin-top: 18px;
+    }
+    .alert-error h4 {
+      margin: 0 0 8px 0;
+      color: var(--danger);
+      font-size: 16px;
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <div class="top-nav">
-      <a href="/" class="btn-back">← Uygulamaya Dön</a>
-      <a href="/privacy" style="font-size: 13px; font-weight: 600;">Gizlilik Politikası</a>
-    </div>
-    <h1>H.İ.V Halısaha — Hesap ve Veri Silme</h1>
-    <div class="badge">Geliştirici: Recep Baran Divatyalı | Uygulama: H.İ.V Halısaha</div>
-
-    <p>Google Play politikaları ve KVKK/GDPR veri koruma kuralları uyarınca, <strong>H.İ.V Halısaha</strong> kullanıcıları hesaplarını ve uygulamada toplanan tüm kişisel verilerini diledikleri zaman kalıcı olarak sildirme hakkına sahiptir.</p>
-
-    <h2>Hesabınızı ve Verilerinizi Nasıl Silebilirsiniz?</h2>
-    
-    <div class="card">
-      <h3 style="margin-top:0; color:#fff;">Yöntem 1: Mobil Uygulama İçerisinden (Anında)</h3>
-      <ol>
-        <li>H.İ.V Halısaha uygulamasını açın ve giriş yapın.</li>
-        <li>Sağ alttaki <strong>Profil</strong> sekmesine tıklayın.</li>
-        <li>Üst kısımdaki <strong>Ayarlar (Çark Simgesi)</strong> seçeneğine dokunun.</li>
-        <li>En altta yer alan kırmızı renkli <span class="highlight">"Hesabımı Sil"</span> butonuna tıklayın ve onaylayın.</li>
-        <li>Hesabınız ve tüm verileriniz anında sistemden silinecektir.</li>
-      </ol>
-    </div>
-
-    <div class="card">
-      <h3 style="margin-top:0; color:#fff;">Yöntem 2: Web Formu veya E-posta ile Silme Talebi (Doğrudan Başvuru)</h3>
-      <p>Google Play Store ve KVKK hesap silme standartları gereğince, uygulamayı açmadan doğrudan aşağıdaki web formunu doldurarak hesabınızın ve tüm verilerinizin silinmesini talep edebilirsiniz:</p>
-
-      <form id="deleteRequestForm" onsubmit="handleDeleteSubmit(event)">
-        <div class="form-group">
-          <label for="userEmail">Kayıtlı E-posta Adresiniz *</label>
-          <input type="email" id="userEmail" required placeholder="ornek@email.com">
+    <header>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <div class="nav-left">
+          <a href="/" class="btn-back" id="backLink">← Back to App</a>
         </div>
-
-        <div class="form-group">
-          <label for="deleteReason">Hesap Silme Nedeni *</label>
-          <select id="deleteReason" required>
-            <option value="">Lütfen bir neden seçin</option>
-            <option value="Artık halısaha maçlarına katılmıyorum">Artık halısaha maçlarına katılmıyorum</option>
-            <option value="Gizlilik ve kişisel veri endişeleri">Gizlilik ve kişisel veri endişeleri</option>
-            <option value="Yeni bir hesap açacağım">Yeni bir hesap açacağım</option>
-            <option value="Uygulama ile ilgili teknik sorunlar yaşadım">Uygulama ile ilgili teknik sorunlar yaşadım</option>
-            <option value="Diğer">Diğer</option>
-          </select>
+        <div class="nav-right">
+          <a href="/privacy" class="nav-link" id="privacyNavLink">Privacy Policy</a>
+          <div class="lang-switcher" role="group" aria-label="Language selector">
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang="tr" aria-pressed="false">TR</button>
+          </div>
         </div>
+      </nav>
+    </header>
 
-        <div class="form-group">
-          <label for="additionalNotes">Ek Açıklama (İsteğe Bağlı)</label>
-          <textarea id="additionalNotes" rows="3" placeholder="Varsa eklemek istediğiniz detaylar veya geri bildiriminiz..."></textarea>
-        </div>
+    <main>
+      <h1 id="pageTitle">H.İ.V Halısaha — Account &amp; Data Deletion</h1>
+      <div class="badge" id="devBadge">Developer: Recep Baran Divatyalı | App: H.İ.V Halısaha</div>
 
-        <button type="submit" class="btn-submit">Hesap Silme Talebi Gönder</button>
-      </form>
+      <p id="introText">In accordance with Apple App Store, Google Play, GDPR, and KVKK data protection rules, <strong>H.İ.V Halısaha</strong> users have the right to permanently delete their account and all associated personal data at any time.</p>
 
-      <div id="successBox" class="alert-success">
-        <h4>✓ Hesap Silme Talebiniz Başarıyla Alındı</h4>
-        <p style="margin: 0 0 10px 0;">Talep Referans Numaranız: <strong class="highlight" id="refNumber">HIV-DEL-000000</strong></p>
-        <p style="font-size: 13px; margin: 0 0 12px 0; color: #cbd5e1;">
-          <strong id="confirmedEmail"></strong> adresiyle kayıtlı kullanıcı profiliniz ve tüm maç verileriniz en geç <strong>24-48 saat</strong> içerisinde sistemlerimizden kalıcı olarak silinecektir.
-        </p>
-        <p style="font-size: 12px; margin: 0; color: #94a3b8;">
-          Talebinizi e-posta uygulamanızla da teyit etmek isterseniz:
-          <a id="mailtoLink" href="#" style="text-decoration: underline; font-weight: bold;">Doğrudan E-posta Gönder</a>
-        </p>
+      <h2 id="howToTitle">How Can You Delete Your Account and Data?</h2>
+
+      <div class="card">
+        <h3 id="method1Title">Method 1: Directly Inside the Mobile App (Instant)</h3>
+        <ol id="method1Steps">
+          <li>Open the H.İ.V Halısaha app and sign in to your account.</li>
+          <li>Tap the <strong>Profile</strong> tab at the bottom right.</li>
+          <li>Tap the <strong>Settings (Gear Icon)</strong> at the top.</li>
+          <li>Scroll to the bottom, tap the red <span class="highlight">"Delete Account"</span> button, and confirm.</li>
+          <li>Your account and all personal data will be deleted immediately.</li>
+        </ol>
       </div>
 
-      <div id="errorBox" class="alert-error" role="alert">
-        <h4>✕ Talep Sunucuya İletilemedi</h4>
-        <p id="errorMessage" style="font-size: 13px; margin: 0 0 10px 0; color: #fecaca;">
-          Bağlantı veya sunucu hatası nedeniyle hesap silme talebiniz kaydedilemedi. Lütfen tekrar deneyin veya doğrudan e-posta ile başvurun.
-        </p>
-        <p style="font-size: 13px; margin: 0; color: #e2e8f0;">
-          Alternatif doğrudan başvuru:
-          <a id="errorMailtoLink" href="mailto:barandivatyali@gmail.com?subject=Hesap%20Silme%20Talebi" style="text-decoration: underline; font-weight: bold;">barandivatyali@gmail.com</a>
-        </p>
+      <div class="card">
+        <h3 id="method2Title">Method 2: Web Deletion Request Form or Email (Direct Request)</h3>
+        <p id="method2Desc">Without opening the app, you can request permanent deletion of your account and all associated data by completing the web form below:</p>
+
+        <form id="deleteRequestForm" novalidate>
+          <div class="form-group">
+            <label for="userEmail" id="labelEmail">Registered Email Address <span aria-hidden="true">*</span></label>
+            <input
+              type="email"
+              id="userEmail"
+              name="email"
+              required
+              autocomplete="email"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
+              placeholder="name@example.com"
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="deleteReason" id="labelReason">Reason for Deletion <span aria-hidden="true">*</span></label>
+            <select id="deleteReason" name="reason" required>
+              <option value="">Please select a reason</option>
+              <option value="No longer participating in football matches">No longer participating in football matches</option>
+              <option value="Privacy and personal data concerns">Privacy and personal data concerns</option>
+              <option value="Creating a new account">Creating a new account</option>
+              <option value="Technical issues with the app">Technical issues with the app</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="additionalNotes" id="labelNotes">Additional Notes (Optional)</label>
+            <textarea
+              id="additionalNotes"
+              name="details"
+              rows="3"
+              placeholder="Any additional details or feedback you would like to share..."
+            ></textarea>
+          </div>
+
+          <button type="submit" class="btn-submit" id="submitBtn">Submit Account Deletion Request</button>
+        </form>
+
+        <div id="successBox" class="alert-success" role="status" aria-live="polite">
+          <h4 id="successHeading">✓ Account Deletion Request Received</h4>
+          <p style="margin: 0 0 10px 0;" id="successRefWrap">
+            <span id="successRefLabel">Your Request Reference Number:</span>
+            <strong class="highlight" id="refNumber">HIV-DEL-000000</strong>
+          </p>
+          <p style="font-size: 13px; margin: 0 0 12px 0; color: #cbd5e1;" id="successBody"></p>
+          <p style="font-size: 12px; margin: 0; color: #94a3b8;" id="successMailWrap">
+            <span id="successMailHint">If you would also like to confirm via email:</span>
+            <a id="mailtoLink" href="#" style="text-decoration: underline; font-weight: bold;">Send Direct Email</a>
+          </p>
+        </div>
+
+        <div id="errorBox" class="alert-error" role="alert" aria-live="assertive">
+          <h4 id="errorHeading">✕ Could Not Submit Request</h4>
+          <p id="errorMessage" style="font-size: 13px; margin: 0 0 10px 0; color: #fecaca;">
+            Your deletion request could not be saved due to a connection or server error. Please try again or apply directly via email.
+          </p>
+          <p style="font-size: 13px; margin: 0; color: #e2e8f0;">
+            <span id="errorAltLabel">Alternative direct request:</span>
+            <a id="errorMailtoLink" href="mailto:barandivatyali@gmail.com?subject=Account%20Deletion%20Request" style="text-decoration: underline; font-weight: bold;">barandivatyali@gmail.com</a>
+          </p>
+        </div>
+
+        <div style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px;">
+          <p style="font-size: 13px; color: #94a3b8; margin: 0;" id="emailFallbackNote"></p>
+        </div>
       </div>
 
-      <div style="margin-top: 20px; border-top: 1px solid #27272a; padding-top: 14px;">
-        <p style="font-size: 13px; color: #94a3b8; margin: 0;">
-          Dilerseniz doğrudan <a href="mailto:barandivatyali@gmail.com?subject=Hesap%20Silme%20Talebi">barandivatyali@gmail.com</a> adresine kayıtlı e-postanızdan "Hesap Silme Talebi" başlığıyla yazarak da başvurabilirsiniz.
-        </p>
+      <h2 id="deletedTypesTitle">Types of Data Deleted</h2>
+      <p id="deletedTypesDesc">When your account deletion is completed, the following data is permanently erased:</p>
+      <ul id="deletedTypesList">
+        <li>User account credentials (Full name, email address, authentication record, and UID)</li>
+        <li>Profile photo, preferred football position, dominant foot, and city/district</li>
+        <li>Player statistics (Match count, goals, assists, reliability score, etc.)</li>
+        <li>Club memberships and match room registrations</li>
+      </ul>
+
+      <h2 id="retainedTitle">Data Retention</h2>
+      <p id="retainedDesc">No personal data is retained after your account deletion request is processed. All user records are irreversibly removed from Google Firebase servers.</p>
+
+      <div class="card" style="margin-top: 30px;">
+        <h3 id="contactTitle">Contact</h3>
+        <p style="margin-bottom: 4px;" id="contactDev"><strong>Developer:</strong> Recep Baran Divatyalı</p>
+        <p style="margin: 0;" id="contactEmailWrap"><strong id="contactEmailLabel">Support Email:</strong> <a href="mailto:barandivatyali@gmail.com">barandivatyali@gmail.com</a></p>
       </div>
-    </div>
-
-    <h2>Silinen Veri Türleri</h2>
-    <p>Hesap silme işlemi gerçekleştirildiğinde aşağıdaki veriler kalıcı olarak yok edilir:</p>
-    <ul>
-      <li>Kullanıcı hesabı (Ad-soyad, e-posta, şifre ve kullanıcı kimliği / UID)</li>
-      <li>Profil fotoğrafı, futbol mevkisi, tercih edilen ayak ve şehir/ilçe bilgisi</li>
-      <li>Oyuncu istatistikleri (Maç sayısı, gol, asist, güvenilirlik puanı vb.)</li>
-      <li>Kulüp üyelikleri ve maç odası kayıtları</li>
-    </ul>
-
-    <h2>Saklanan Veriler</h2>
-    <p>Hesap silme talebinin ardından hiçbir kişisel veriniz saklanmaz. Tüm veriler Google Firebase sunucularından geri döndürülemez biçimde silinmektedir.</p>
-
-    <div class="card" style="margin-top: 30px;">
-      <h3 style="margin-top:0; color:#fff;">İletişim</h3>
-      <p style="margin-bottom: 4px;"><strong>Geliştirici:</strong> Recep Baran Divatyalı</p>
-      <p style="margin: 0;"><strong>Destek E-postası:</strong> <a href="mailto:barandivatyali@gmail.com">barandivatyali@gmail.com</a></p>
-    </div>
+    </main>
   </div>
 
   <script>
-    async function handleDeleteSubmit(e) {
-      e.preventDefault();
-      const submitBtn = e.target.querySelector('button[type="submit"]');
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'İşleniyor...';
+    (function () {
+      var COPY = {
+        en: {
+          docTitle: 'Account & Data Deletion — H.İ.V Halısaha',
+          backLink: '← Back to App',
+          privacyLink: 'Privacy Policy',
+          privacyHref: '/privacy',
+          pageTitle: 'H.İ.V Halısaha — Account & Data Deletion',
+          devBadge: 'Developer: Recep Baran Divatyalı | App: H.İ.V Halısaha',
+          introHtml: 'In accordance with Apple App Store, Google Play, GDPR, and KVKK data protection rules, <strong>H.İ.V Halısaha</strong> users have the right to permanently delete their account and all associated personal data at any time.',
+          howToTitle: 'How Can You Delete Your Account and Data?',
+          method1Title: 'Method 1: Directly Inside the Mobile App (Instant)',
+          method1Html:
+            '<li>Open the H.İ.V Halısaha app and sign in to your account.</li>' +
+            '<li>Tap the <strong>Profile</strong> tab at the bottom right.</li>' +
+            '<li>Tap the <strong>Settings (Gear Icon)</strong> at the top.</li>' +
+            '<li>Scroll to the bottom, tap the red <span class="highlight">"Delete Account"</span> button, and confirm.</li>' +
+            '<li>Your account and all personal data will be deleted immediately.</li>',
+          method2Title: 'Method 2: Web Deletion Request Form or Email (Direct Request)',
+          method2Desc: 'Without opening the app, you can request permanent deletion of your account and all associated data by completing the web form below:',
+          labelEmail: 'Registered Email Address',
+          emailPlaceholder: 'name@example.com',
+          labelReason: 'Reason for Deletion',
+          reasons: [
+            { value: '', label: 'Please select a reason' },
+            { value: 'No longer participating in football matches', label: 'No longer participating in football matches' },
+            { value: 'Privacy and personal data concerns', label: 'Privacy and personal data concerns' },
+            { value: 'Creating a new account', label: 'Creating a new account' },
+            { value: 'Technical issues with the app', label: 'Technical issues with the app' },
+            { value: 'Other', label: 'Other' }
+          ],
+          labelNotes: 'Additional Notes (Optional)',
+          notesPlaceholder: 'Any additional details or feedback you would like to share...',
+          submitBtn: 'Submit Account Deletion Request',
+          submittingBtn: 'Processing...',
+          emailInvalidRequired: 'Please enter your registered email address.',
+          emailInvalidFormat: 'Please enter a valid email address.',
+          reasonInvalidRequired: 'Please select a reason for deleting your account.',
+          successHeading: '✓ Account Deletion Request Received',
+          successRefLabel: 'Your Request Reference Number:',
+          successBodyHtml: function (email) {
+            return 'The user profile and all match records registered under <strong>' + escapeHtml(email) + '</strong> will be permanently deleted from our systems within <strong>24–48 hours</strong>.';
+          },
+          successMailHint: 'If you would also like to confirm via email:',
+          successMailCta: 'Send Direct Email',
+          errorHeading: '✕ Could Not Submit Request',
+          errorDefault: 'Your deletion request could not be saved due to a connection or server error. Please try again or apply directly via email.',
+          errorDynamic: function (errMsg) {
+            return 'An error occurred while saving your request (' + (errMsg || 'Connection error') + '). Please try again or apply directly via the email link below.';
+          },
+          errorAltLabel: 'Alternative direct request:',
+          emailFallbackHtml: 'You may also email <a href="mailto:barandivatyali@gmail.com?subject=Account%20Deletion%20Request">barandivatyali@gmail.com</a> directly from your registered email address with the subject "Account Deletion Request".',
+          deletedTypesTitle: 'Types of Data Deleted',
+          deletedTypesDesc: 'When your account deletion is completed, the following data is permanently erased:',
+          deletedTypesHtml:
+            '<li>User account credentials (Full name, email address, authentication record, and UID)</li>' +
+            '<li>Profile photo, preferred football position, dominant foot, and city/district</li>' +
+            '<li>Player statistics (Match count, goals, assists, reliability score, etc.)</li>' +
+            '<li>Club memberships and match room registrations</li>',
+          retainedTitle: 'Data Retention',
+          retainedDesc: 'No personal data is retained after your account deletion request is processed. All user records are irreversibly removed from Google Firebase servers.',
+          contactTitle: 'Contact',
+          contactDevHtml: '<strong>Developer:</strong> Recep Baran Divatyalı',
+          contactEmailLabel: 'Support Email:',
+          mailSubjectPrefix: 'Account Deletion Request',
+          mailBody: function (email, ref, reason, notes) {
+            return (
+              'Hello,\n\nI would like to request the deletion of my H.İ.V Halısaha account and personal data.\n\n' +
+              'Registered Email: ' + email + '\n' +
+              'Request Ref: ' + ref + '\n' +
+              'Reason: ' + reason + '\n' +
+              (notes ? 'Additional Notes: ' + notes + '\n' : '') +
+              '\nThank you.'
+            );
+          }
+        },
+        tr: {
+          docTitle: 'Hesap ve Veri Silme Talebi — H.İ.V Halısaha',
+          backLink: '← Uygulamaya Dön',
+          privacyLink: 'Gizlilik Politikası',
+          privacyHref: '/privacy?lang=tr',
+          pageTitle: 'H.İ.V Halısaha — Hesap ve Veri Silme',
+          devBadge: 'Geliştirici: Recep Baran Divatyalı | Uygulama: H.İ.V Halısaha',
+          introHtml: 'Apple App Store, Google Play politikaları ve KVKK/GDPR veri koruma kuralları uyarınca, <strong>H.İ.V Halısaha</strong> kullanıcıları hesaplarını ve uygulamada toplanan tüm kişisel verilerini diledikleri zaman kalıcı olarak sildirme hakkına sahiptir.',
+          howToTitle: 'Hesabınızı ve Verilerinizi Nasıl Silebilirsiniz?',
+          method1Title: 'Yöntem 1: Mobil Uygulama İçerisinden (Anında)',
+          method1Html:
+            '<li>H.İ.V Halısaha uygulamasını açın ve giriş yapın.</li>' +
+            '<li>Sağ alttaki <strong>Profil</strong> sekmesine tıklayın.</li>' +
+            '<li>Üst kısımdaki <strong>Ayarlar (Çark Simgesi)</strong> seçeneğine dokunun.</li>' +
+            '<li>En altta yer alan kırmızı renkli <span class="highlight">"Hesabımı Sil"</span> butonuna tıklayın ve onaylayın.</li>' +
+            '<li>Hesabınız ve tüm verileriniz anında sistemden silinecektir.</li>',
+          method2Title: 'Yöntem 2: Web Formu veya E-posta ile Silme Talebi (Doğrudan Başvuru)',
+          method2Desc: 'App Store, Google Play ve KVKK hesap silme standartları gereğince, uygulamayı açmadan doğrudan aşağıdaki web formunu doldurarak hesabınızın ve tüm verilerinizin silinmesini talep edebilirsiniz:',
+          labelEmail: 'Kayıtlı E-posta Adresiniz',
+          emailPlaceholder: 'ornek@email.com',
+          labelReason: 'Hesap Silme Nedeni',
+          reasons: [
+            { value: '', label: 'Lütfen bir neden seçin' },
+            { value: 'Artık halısaha maçlarına katılmıyorum', label: 'Artık halısaha maçlarına katılmıyorum' },
+            { value: 'Gizlilik ve kişisel veri endişeleri', label: 'Gizlilik ve kişisel veri endişeleri' },
+            { value: 'Yeni bir hesap açacağım', label: 'Yeni bir hesap açacağım' },
+            { value: 'Uygulama ile ilgili teknik sorunlar yaşadım', label: 'Uygulama ile ilgili teknik sorunlar yaşadım' },
+            { value: 'Diğer', label: 'Diğer' }
+          ],
+          labelNotes: 'Ek Açıklama (İsteğe Bağlı)',
+          notesPlaceholder: 'Varsa eklemek istediğiniz detaylar veya geri bildiriminiz...',
+          submitBtn: 'Hesap Silme Talebi Gönder',
+          submittingBtn: 'İşleniyor...',
+          emailInvalidRequired: 'Lütfen kayıtlı e-posta adresinizi girin.',
+          emailInvalidFormat: 'Lütfen geçerli bir e-posta adresi girin.',
+          reasonInvalidRequired: 'Lütfen bir hesap silme nedeni seçin.',
+          successHeading: '✓ Hesap Silme Talebiniz Başarıyla Alındı',
+          successRefLabel: 'Talep Referans Numaranız:',
+          successBodyHtml: function (email) {
+            return '<strong>' + escapeHtml(email) + '</strong> adresiyle kayıtlı kullanıcı profiliniz ve tüm maç verileriniz en geç <strong>24-48 saat</strong> içerisinde sistemlerimizden kalıcı olarak silinecektir.';
+          },
+          successMailHint: 'Talebinizi e-posta uygulamanızla da teyit etmek isterseniz:',
+          successMailCta: 'Doğrudan E-posta Gönder',
+          errorHeading: '✕ Talep Sunucuya İletilemedi',
+          errorDefault: 'Bağlantı veya sunucu hatası nedeniyle hesap silme talebiniz kaydedilemedi. Lütfen tekrar deneyin veya doğrudan e-posta ile başvurun.',
+          errorDynamic: function (errMsg) {
+            return 'Talebiniz sunucuya kaydedilirken bir hata oluştu (' + (errMsg || 'Bağlantı hatası') + '). Lütfen tekrar deneyin veya aşağıdaki e-posta bağlantısı üzerinden doğrudan başvurun.';
+          },
+          errorAltLabel: 'Alternatif doğrudan başvuru:',
+          emailFallbackHtml: 'Dilerseniz doğrudan <a href="mailto:barandivatyali@gmail.com?subject=Hesap%20Silme%20Talebi">barandivatyali@gmail.com</a> adresine kayıtlı e-postanızdan "Hesap Silme Talebi" başlığıyla yazarak da başvurabilirsiniz.',
+          deletedTypesTitle: 'Silinen Veri Türleri',
+          deletedTypesDesc: 'Hesap silme işlemi gerçekleştirildiğinde aşağıdaki veriler kalıcı olarak yok edilir:',
+          deletedTypesHtml:
+            '<li>Kullanıcı hesabı (Ad-soyad, e-posta, şifre ve kullanıcı kimliği / UID)</li>' +
+            '<li>Profil fotoğrafı, futbol mevkisi, tercih edilen ayak ve şehir/ilçe bilgisi</li>' +
+            '<li>Oyuncu istatistikleri (Maç sayısı, gol, asist, güvenilirlik puanı vb.)</li>' +
+            '<li>Kulüp üyelikleri ve maç odası kayıtları</li>',
+          retainedTitle: 'Saklanan Veriler',
+          retainedDesc: 'Hesap silme talebinin ardından hiçbir kişisel veriniz saklanmaz. Tüm veriler Google Firebase sunucularından geri döndürülemez biçimde silinmektedir.',
+          contactTitle: 'İletişim',
+          contactDevHtml: '<strong>Geliştirici:</strong> Recep Baran Divatyalı',
+          contactEmailLabel: 'Destek E-postası:',
+          mailSubjectPrefix: 'Hesap Silme Talebi',
+          mailBody: function (email, ref, reason, notes) {
+            return (
+              'Merhaba,\n\nH.İ.V Halısaha hesabı ve verilerimin silinmesini talep ediyorum.\n\n' +
+              'Kayıtlı E-posta: ' + email + '\n' +
+              'Talep No: ' + ref + '\n' +
+              'Neden: ' + reason + '\n' +
+              (notes ? 'Ek Açıklama: ' + notes + '\n' : '') +
+              '\nTeşekkürler.'
+            );
+          }
+        }
+      };
+
+      var currentLang = 'en';
+      var isSubmitting = false;
+      var lastSubmission = null;
+      var lastErrorDetail = '';
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
       }
 
-      const email = document.getElementById('userEmail').value.trim();
-      const reason = document.getElementById('deleteReason').value;
-      const notes = document.getElementById('additionalNotes').value.trim();
-      const errorBox = document.getElementById('errorBox');
-      const errorMessage = document.getElementById('errorMessage');
-      const errorMailtoLink = document.getElementById('errorMailtoLink');
-      const successBox = document.getElementById('successBox');
+      function getInitialLang() {
+        try {
+          var param = new URLSearchParams(window.location.search).get('lang');
+          if (param === 'tr' || param === 'en') return param;
+        } catch (e) {}
+        try {
+          var saved = localStorage.getItem('hiv_legal_lang');
+          if (saved === 'tr' || saved === 'en') return saved;
+        } catch (e) {}
+        var browserLang = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
+        return browserLang.indexOf('tr') === 0 ? 'tr' : 'en';
+      }
 
-      errorBox.style.display = 'none';
-      successBox.style.display = 'none';
+      function buildMailtoHref(lang, email, ref, reason, notes) {
+        var c = COPY[lang];
+        var mailSubject = encodeURIComponent(c.mailSubjectPrefix + ' [' + ref + ']');
+        var mailBody = encodeURIComponent(c.mailBody(email, ref, reason, notes));
+        return 'mailto:barandivatyali@gmail.com?subject=' + mailSubject + '&body=' + mailBody;
+      }
 
-      const randomRef = 'HIV-DEL-' + Math.floor(100000 + Math.random() * 900000);
-      const mailSubject = encodeURIComponent('Hesap Silme Talebi [' + randomRef + ']');
-      const mailBody = encodeURIComponent(
-        'Merhaba,\n\nH.İ.V Halısaha hesabı ve verilerimin silinmesini talep ediyorum.\n\n' +
-        'Kayıtlı E-posta: ' + email + '\n' +
-        'Talep No: ' + randomRef + '\n' +
-        'Neden: ' + reason + '\n' +
-        (notes ? 'Ek Açıklama: ' + notes + '\n' : '') +
-        '\nTeşekkürler.'
-      );
-      const mailtoHref = 'mailto:barandivatyali@gmail.com?subject=' + mailSubject + '&body=' + mailBody;
+      function renderReasonOptions(lang) {
+        var selectEl = document.getElementById('deleteReason');
+        if (!selectEl) return;
+        var prevIndex = selectEl.selectedIndex >= 0 ? selectEl.selectedIndex : 0;
+        var reasons = COPY[lang].reasons;
+        selectEl.innerHTML = '';
+        reasons.forEach(function (item) {
+          var opt = document.createElement('option');
+          opt.value = item.value;
+          opt.textContent = item.label;
+          selectEl.appendChild(opt);
+        });
+        if (prevIndex >= 0 && prevIndex < selectEl.options.length) {
+          selectEl.selectedIndex = prevIndex;
+        }
+      }
 
-      // Gerçek Firestore REST API Kaydı
-      try {
-        const res = await fetch('https://firestore.googleapis.com/v1/projects/hivhalisaha/databases/(default)/documents/deletion_requests', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fields: {
-              email: { stringValue: email },
-              reason: { stringValue: reason },
-              details: { stringValue: notes || '' },
-              refCode: { stringValue: randomRef },
-              status: { stringValue: 'pending' },
-              createdAt: { stringValue: new Date().toISOString() }
-            }
-          })
+      function applyLanguage(lang, persist) {
+        currentLang = lang === 'tr' ? 'tr' : 'en';
+        var c = COPY[currentLang];
+
+        document.documentElement.lang = currentLang;
+        document.title = c.docTitle;
+
+        document.getElementById('backLink').textContent = c.backLink;
+        var privacyLink = document.getElementById('privacyNavLink');
+        privacyLink.textContent = c.privacyLink;
+        privacyLink.setAttribute('href', c.privacyHref);
+
+        document.getElementById('pageTitle').textContent = c.pageTitle;
+        document.getElementById('devBadge').textContent = c.devBadge;
+        document.getElementById('introText').innerHTML = c.introHtml;
+        document.getElementById('howToTitle').textContent = c.howToTitle;
+        document.getElementById('method1Title').textContent = c.method1Title;
+        document.getElementById('method1Steps').innerHTML = c.method1Html;
+        document.getElementById('method2Title').textContent = c.method2Title;
+        document.getElementById('method2Desc').textContent = c.method2Desc;
+
+        document.getElementById('labelEmail').innerHTML = escapeHtml(c.labelEmail) + ' <span aria-hidden="true">*</span>';
+        document.getElementById('userEmail').placeholder = c.emailPlaceholder;
+        document.getElementById('labelReason').innerHTML = escapeHtml(c.labelReason) + ' <span aria-hidden="true">*</span>';
+        renderReasonOptions(currentLang);
+        document.getElementById('labelNotes').textContent = c.labelNotes;
+        document.getElementById('additionalNotes').placeholder = c.notesPlaceholder;
+
+        var submitBtn = document.getElementById('submitBtn');
+        submitBtn.textContent = isSubmitting ? c.submittingBtn : c.submitBtn;
+
+        document.getElementById('successHeading').textContent = c.successHeading;
+        document.getElementById('successRefLabel').textContent = c.successRefLabel;
+        document.getElementById('successMailHint').textContent = c.successMailHint;
+        document.getElementById('mailtoLink').textContent = c.successMailCta;
+
+        if (lastSubmission) {
+          document.getElementById('successBody').innerHTML = c.successBodyHtml(lastSubmission.email);
+          document.getElementById('mailtoLink').href = buildMailtoHref(
+            currentLang,
+            lastSubmission.email,
+            lastSubmission.ref,
+            lastSubmission.reason,
+            lastSubmission.notes
+          );
+        }
+
+        document.getElementById('errorHeading').textContent = c.errorHeading;
+        document.getElementById('errorAltLabel').textContent = c.errorAltLabel;
+        if (lastErrorDetail) {
+          document.getElementById('errorMessage').textContent = c.errorDynamic(lastErrorDetail);
+        } else {
+          document.getElementById('errorMessage').textContent = c.errorDefault;
+        }
+        if (lastSubmission) {
+          document.getElementById('errorMailtoLink').href = buildMailtoHref(
+            currentLang,
+            lastSubmission.email,
+            lastSubmission.ref,
+            lastSubmission.reason,
+            lastSubmission.notes
+          );
+        } else {
+          document.getElementById('errorMailtoLink').href =
+            'mailto:barandivatyali@gmail.com?subject=' + encodeURIComponent(c.mailSubjectPrefix);
+        }
+
+        document.getElementById('emailFallbackNote').innerHTML = c.emailFallbackHtml;
+        document.getElementById('deletedTypesTitle').textContent = c.deletedTypesTitle;
+        document.getElementById('deletedTypesDesc').textContent = c.deletedTypesDesc;
+        document.getElementById('deletedTypesList').innerHTML = c.deletedTypesHtml;
+        document.getElementById('retainedTitle').textContent = c.retainedTitle;
+        document.getElementById('retainedDesc').textContent = c.retainedDesc;
+        document.getElementById('contactTitle').textContent = c.contactTitle;
+        document.getElementById('contactDev').innerHTML = c.contactDevHtml;
+        document.getElementById('contactEmailLabel').textContent = c.contactEmailLabel;
+
+        document.querySelectorAll('.lang-btn[data-lang]').forEach(function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-lang') === currentLang ? 'true' : 'false');
         });
 
-        if (!res.ok) {
-          throw new Error('HTTP ' + res.status);
-        }
+        // Clear stale custom validity messages on language switch
+        document.getElementById('userEmail').setCustomValidity('');
+        document.getElementById('deleteReason').setCustomValidity('');
 
-        document.getElementById('refNumber').textContent = randomRef;
-        document.getElementById('confirmedEmail').textContent = email;
-        document.getElementById('mailtoLink').href = mailtoHref;
-
-        document.getElementById('deleteRequestForm').style.display = 'none';
-        successBox.style.display = 'block';
-      } catch (err) {
-        console.error('Firestore deletion request save error:', err);
-        errorMessage.textContent =
-          'Talebiniz sunucuya kaydedilirken bir hata oluştu (' + (err && err.message ? err.message : 'Bağlantı hatası') + '). ' +
-          'Lütfen tekrar deneyin veya aşağıdaki e-posta bağlantısı üzerinden doğrudan başvurun.';
-        errorMailtoLink.href = mailtoHref;
-        errorBox.style.display = 'block';
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Hesap Silme Talebi Gönder';
+        if (persist) {
+          try {
+            localStorage.setItem('hiv_legal_lang', currentLang);
+          } catch (e) {}
+          try {
+            var url = new URL(window.location.href);
+            url.searchParams.set('lang', currentLang);
+            window.history.replaceState(null, '', url.toString());
+          } catch (e) {}
         }
       }
-    }
+
+      var emailInput = document.getElementById('userEmail');
+      var reasonSelect = document.getElementById('deleteReason');
+      var form = document.getElementById('deleteRequestForm');
+
+      emailInput.addEventListener('invalid', function () {
+        var c = COPY[currentLang];
+        if (emailInput.validity.valueMissing) {
+          emailInput.setCustomValidity(c.emailInvalidRequired);
+        } else if (emailInput.validity.typeMismatch) {
+          emailInput.setCustomValidity(c.emailInvalidFormat);
+        }
+      });
+      emailInput.addEventListener('input', function () {
+        emailInput.setCustomValidity('');
+        emailInput.removeAttribute('aria-invalid');
+      });
+
+      reasonSelect.addEventListener('invalid', function () {
+        if (reasonSelect.validity.valueMissing) {
+          reasonSelect.setCustomValidity(COPY[currentLang].reasonInvalidRequired);
+        }
+      });
+      reasonSelect.addEventListener('change', function () {
+        reasonSelect.setCustomValidity('');
+        reasonSelect.removeAttribute('aria-invalid');
+      });
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var c = COPY[currentLang];
+
+        emailInput.setCustomValidity('');
+        reasonSelect.setCustomValidity('');
+
+        if (!form.checkValidity()) {
+          form.reportValidity();
+          if (!emailInput.checkValidity()) {
+            emailInput.setAttribute('aria-invalid', 'true');
+            emailInput.focus();
+          } else if (!reasonSelect.checkValidity()) {
+            reasonSelect.setAttribute('aria-invalid', 'true');
+            reasonSelect.focus();
+          }
+          return;
+        }
+
+        var submitBtn = document.getElementById('submitBtn');
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = c.submittingBtn;
+
+        var email = emailInput.value.trim();
+        var reason = reasonSelect.value;
+        var notes = document.getElementById('additionalNotes').value.trim();
+        var errorBox = document.getElementById('errorBox');
+        var errorMessage = document.getElementById('errorMessage');
+        var errorMailtoLink = document.getElementById('errorMailtoLink');
+        var successBox = document.getElementById('successBox');
+
+        errorBox.style.display = 'none';
+        successBox.style.display = 'none';
+
+        var randomRef = 'HIV-DEL-' + Math.floor(100000 + Math.random() * 900000);
+        lastSubmission = { email: email, ref: randomRef, reason: reason, notes: notes };
+        var mailtoHref = buildMailtoHref(currentLang, email, randomRef, reason, notes);
+
+        // Gerçek Firestore REST API Kaydı
+        try {
+          var res = await fetch('https://firestore.googleapis.com/v1/projects/hivhalisaha/databases/(default)/documents/deletion_requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fields: {
+                email: { stringValue: email },
+                reason: { stringValue: reason },
+                details: { stringValue: notes || '' },
+                refCode: { stringValue: randomRef },
+                status: { stringValue: 'pending' },
+                createdAt: { stringValue: new Date().toISOString() }
+              }
+            })
+          });
+
+          if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+          }
+
+          lastErrorDetail = '';
+          document.getElementById('refNumber').textContent = randomRef;
+          document.getElementById('successBody').innerHTML = COPY[currentLang].successBodyHtml(email);
+          document.getElementById('mailtoLink').href = mailtoHref;
+
+          form.style.display = 'none';
+          successBox.style.display = 'block';
+        } catch (err) {
+          console.error('Firestore deletion request save error:', err);
+          lastErrorDetail = err && err.message ? err.message : '';
+          errorMessage.textContent = COPY[currentLang].errorDynamic(lastErrorDetail);
+          errorMailtoLink.href = mailtoHref;
+          errorBox.style.display = 'block';
+        } finally {
+          isSubmitting = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = COPY[currentLang].submitBtn;
+        }
+      });
+
+      document.querySelectorAll('.lang-btn[data-lang]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyLanguage(btn.getAttribute('data-lang'), true);
+        });
+      });
+
+      applyLanguage(getInitialLang(), false);
+    })();
   </script>
 </body>
 </html>

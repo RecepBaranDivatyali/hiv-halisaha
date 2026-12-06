@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, Image, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
+import { StyleSheet, View, Text, Image, TouchableOpacity, ActivityIndicator, ScrollView, Platform } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
 import { AppModal } from '@/components/AppModal';
+import { ReportModal } from '@/components/ReportModal';
 import { useRouter } from 'expo-router';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
@@ -46,7 +47,7 @@ interface PlayerProfileModalProps {
 
 export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileModalProps) {
   const { theme } = useTheme();
-  const { user } = useAuth();
+  const { user, blockUser, unblockUser } = useAuth();
   const { t } = useTranslation();
   const router = useRouter();
   const styles = useStyles(theme);
@@ -54,9 +55,18 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [fullPlayer, setFullPlayer] = useState<PlayerProfileData | null>(player);
   const [inviting, setInviting] = useState(false);
+  const [blockingBusy, setBlockingBusy] = useState(false);
+  const [reportModalVisible, setReportModalVisible] = useState(false);
 
   const targetUid = player?.uid || player?.id;
   const isSelf = Boolean(user?.uid && targetUid && user.uid === targetUid);
+  const isBlocked = Boolean(targetUid && user?.blockedUsers?.includes(targetUid));
+
+  useEffect(() => {
+    if (!visible) {
+      setReportModalVisible(false);
+    }
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || !targetUid) {
@@ -161,8 +171,48 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
     }
   };
 
+  const handleToggleBlock = () => {
+    if (!targetUid || isSelf || blockingBusy) return;
+
+    if (isBlocked) {
+      setBlockingBusy(true);
+      unblockUser(targetUid)
+        .then(() => {
+          appAlert.alert(t('ugc.unblock'), t('ugc.unblockSuccess'));
+        })
+        .catch(() => {
+          appAlert.alert(t('common.error'), t('playerProfile.blockActionError'));
+        })
+        .finally(() => {
+          setBlockingBusy(false);
+        });
+      return;
+    }
+
+    appAlert.confirm(
+      t('ugc.blockConfirmTitle'),
+      t('ugc.blockConfirmMsg'),
+      async () => {
+        setBlockingBusy(true);
+        try {
+          await blockUser(targetUid);
+          appAlert.alert(t('ugc.blockConfirmTitle'), t('ugc.blockSuccess'));
+        } catch {
+          appAlert.alert(t('common.error'), t('playerProfile.blockActionError'));
+        } finally {
+          setBlockingBusy(false);
+        }
+      },
+      { confirmText: t('ugc.block'), cancelText: t('common.cancel'), destructive: true }
+    );
+  };
+
   return (
-    <AppModal visible={visible} onClose={onClose}>
+    <>
+    <AppModal
+      visible={Platform.OS === 'web' ? visible : visible && !reportModalVisible}
+      onClose={onClose}
+    >
       <View style={styles.overlay}>
         <View style={styles.modalContent}>
           {/* Close Button */}
@@ -191,6 +241,13 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
               </View>
 
               <Text style={styles.playerName} numberOfLines={1}>{data.name}</Text>
+
+              {isBlocked && (
+                <View style={styles.blockedBadge}>
+                  <MaterialIcons name="block" size={12} color={theme.error} />
+                  <Text style={styles.blockedBadgeText}>{t('ugc.blockedBadge')}</Text>
+                </View>
+              )}
               
               <View style={styles.tagsRow}>
                 <View style={styles.tagItem}>
@@ -294,6 +351,42 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
                     </Text>
                   </TouchableOpacity>
                 )}
+
+                {Boolean(targetUid) && (
+                  <View style={styles.safetyRow}>
+                    <TouchableOpacity
+                      style={styles.reportBtn}
+                      onPress={() => setReportModalVisible(true)}
+                      activeOpacity={0.85}
+                      accessibilityLabel={t('playerProfile.reportA11y')}
+                      accessibilityRole="button"
+                    >
+                      <MaterialIcons name="outlined-flag" size={16} color={theme.warning || '#f59e0b'} />
+                      <Text style={styles.reportBtnText}>{t('ugc.report')}</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.blockBtn,
+                        isBlocked && styles.unblockBtn,
+                        blockingBusy && { opacity: 0.6 },
+                      ]}
+                      onPress={handleToggleBlock}
+                      disabled={blockingBusy}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                    >
+                      <MaterialIcons
+                        name={isBlocked ? 'check-circle-outline' : 'block'}
+                        size={16}
+                        color={isBlocked ? theme.primary : theme.error}
+                      />
+                      <Text style={[styles.blockBtnText, isBlocked && { color: theme.primary }]}>
+                        {isBlocked ? t('ugc.unblock') : t('ugc.block')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             )}
 
@@ -307,6 +400,19 @@ export function PlayerProfileModal({ visible, onClose, player }: PlayerProfileMo
         </View>
       </View>
     </AppModal>
+
+    {Boolean(targetUid) && !isSelf && (
+      <ReportModal
+        visible={reportModalVisible}
+        onClose={() => setReportModalVisible(false)}
+        targetType="user"
+        targetId={targetUid!}
+        targetUserId={targetUid}
+        targetUserName={data.name}
+        zIndex={105000}
+      />
+    )}
+    </>
   );
 }
 
@@ -549,6 +655,68 @@ const useStyles = (theme: any) =>
       fontSize: 13,
       color: theme.primary,
       letterSpacing: 0.5,
+    },
+    blockedBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: `${theme.error}18`,
+      borderWidth: 1,
+      borderColor: `${theme.error}45`,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      marginBottom: 8,
+    },
+    blockedBadgeText: {
+      fontFamily: Fonts.headlineBold,
+      fontSize: 11,
+      color: theme.error,
+    },
+    safetyRow: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 2,
+    },
+    reportBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      borderRadius: 12,
+      backgroundColor: `${theme.warning || '#f59e0b'}12`,
+      borderWidth: 1,
+      borderColor: `${theme.warning || '#f59e0b'}35`,
+    },
+    reportBtnText: {
+      fontFamily: Fonts.headlineBold,
+      fontSize: 12,
+      color: theme.warning || '#f59e0b',
+    },
+    blockBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      borderRadius: 12,
+      backgroundColor: `${theme.error}12`,
+      borderWidth: 1,
+      borderColor: `${theme.error}35`,
+    },
+    unblockBtn: {
+      backgroundColor: `${theme.primary}12`,
+      borderColor: `${theme.primary}40`,
+    },
+    blockBtnText: {
+      fontFamily: Fonts.headlineBold,
+      fontSize: 12,
+      color: theme.error,
     },
     selfNotice: {
       flexDirection: 'row',

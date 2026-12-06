@@ -41,6 +41,7 @@ export interface UserSession {
   role?: 'user' | 'admin';
   isBanned?: boolean;
   banReason?: string;
+  blockedUsers?: string[];
   bio?: string;
   iban?: string;
   ibanName?: string;
@@ -75,6 +76,8 @@ export const INITIAL_USER: UserSession = {
   clubLogo: null,
   role: 'user',
   isBanned: false,
+  banReason: '',
+  blockedUsers: [],
   stats: {
     goals: 0,
     assists: 0,
@@ -105,6 +108,8 @@ export const REVIEWER_DEMO_USER: UserSession = {
   clubLogo: null,
   role: 'user',
   isBanned: false,
+  banReason: '',
+  blockedUsers: [],
   isLookingForMatch: true,
   availableDate: 'Yarın 20:00 - 23:00',
   preferredDistrict: 'Kadıköy / Ataşehir',
@@ -145,6 +150,8 @@ export interface AuthContextType {
   completeOnboarding: () => Promise<void>;
   refreshUser: () => Promise<void>;
   loginAsReviewerDemo: () => Promise<void>;
+  blockUser: (targetUserId: string) => Promise<void>;
+  unblockUser: (targetUserId: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -235,6 +242,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 (firebaseUser.email ? firebaseUser.email.split('@')[0] : t('common.player')),
               role: isAdminUser ? 'admin' : (profile?.role || basePrev.role || 'user'),
               isBanned: profile?.isBanned === true,
+              banReason: profile?.banReason || '',
+              blockedUsers: Array.isArray(profile?.blockedUsers) ? profile.blockedUsers : [],
               isLoggedIn: true,
               hasSeenOnboarding: true,
             };
@@ -266,7 +275,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     name: liveData.name || prev.name || t('common.player'),
                     role: isLiveAdmin ? 'admin' : (liveData.role || prev.role || 'user'),
                     isBanned: liveData.isBanned === true,
-                    banReason: liveData.banReason ?? undefined,
+                    banReason: liveData.banReason || '',
+                    blockedUsers: Array.isArray(liveData.blockedUsers) ? liveData.blockedUsers : [],
                     rating: typeof liveData.rating === 'number' ? liveData.rating : (prev.rating ?? 5.0),
                     clubId: liveData.clubId ?? null,
                     clubName: liveData.clubName ?? null,
@@ -427,7 +437,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const profile = await dbService.getUserProfile(user.uid);
       if (profile) {
-        const refreshed = { ...user, ...profile };
+        const refreshed: UserSession = {
+          ...user,
+          ...profile,
+          isBanned: profile.isBanned === true,
+          banReason: profile.banReason || '',
+          blockedUsers: Array.isArray(profile.blockedUsers) ? profile.blockedUsers : (user.blockedUsers || []),
+        };
         setUser(refreshed);
         await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(refreshed));
       }
@@ -456,6 +472,69 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const blockUser = async (targetUserId: string) => {
+    if (!targetUserId || targetUserId === user.uid) return;
+    const prevBlocked = Array.isArray(user.blockedUsers) ? user.blockedUsers : [];
+    if (prevBlocked.includes(targetUserId)) return;
+
+    const nextBlocked = [...prevBlocked, targetUserId];
+    setUser((prev) => {
+      const updated = {
+        ...prev,
+        blockedUsers: Array.from(new Set([...(prev.blockedUsers || []), targetUserId])),
+      };
+      AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+
+    try {
+      const isDemoFlag = await AsyncStorage.getItem(DEMO_SESSION_KEY).catch(() => null);
+      const isDemoUser = user.uid === REVIEWER_DEMO_USER.uid || isDemoFlag === 'true';
+      if (user.uid && !isDemoUser) {
+        await dbService.blockUser(user.uid, targetUserId);
+      }
+    } catch (e) {
+      console.error('Error blocking user:', e);
+      setUser((prev) => {
+        const rolledBack = { ...prev, blockedUsers: prevBlocked };
+        AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(rolledBack)).catch(() => {});
+        return rolledBack;
+      });
+      throw e;
+    }
+  };
+
+  const unblockUser = async (targetUserId: string) => {
+    if (!targetUserId) return;
+    const prevBlocked = Array.isArray(user.blockedUsers) ? user.blockedUsers : [];
+    if (!prevBlocked.includes(targetUserId)) return;
+
+    setUser((prev) => {
+      const updated = {
+        ...prev,
+        blockedUsers: (prev.blockedUsers || []).filter((id) => id !== targetUserId),
+      };
+      AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+
+    try {
+      const isDemoFlag = await AsyncStorage.getItem(DEMO_SESSION_KEY).catch(() => null);
+      const isDemoUser = user.uid === REVIEWER_DEMO_USER.uid || isDemoFlag === 'true';
+      if (user.uid && !isDemoUser) {
+        await dbService.unblockUser(user.uid, targetUserId);
+      }
+    } catch (e) {
+      console.error('Error unblocking user:', e);
+      setUser((prev) => {
+        const rolledBack = { ...prev, blockedUsers: prevBlocked };
+        AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(rolledBack)).catch(() => {});
+        return rolledBack;
+      });
+      throw e;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -466,6 +545,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         completeOnboarding,
         refreshUser,
         loginAsReviewerDemo,
+        blockUser,
+        unblockUser,
       }}
     >
       {children}

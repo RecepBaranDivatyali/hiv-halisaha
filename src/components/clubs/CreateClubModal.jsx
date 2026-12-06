@@ -11,6 +11,13 @@ const PRESET_COLORS = [
   { label: 'Turkuaz', value: '#06b6d4' },
 ];
 
+const VALID_JOIN_POLICIES = new Set(['open', 'request', 'invite', 'closed']);
+
+function normalizeJoinPolicy(policy) {
+  if (policy === 'approval') return 'request';
+  return VALID_JOIN_POLICIES.has(policy) ? policy : 'open';
+}
+
 export function CreateClubModal({ isOpen, onClose, onSuccess }) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
@@ -44,7 +51,7 @@ export function CreateClubModal({ isOpen, onClose, onSuccess }) {
         maxMembers: Number(maxMembers) || 50,
         members: [],
         membersCount: 0,
-        joinPolicy: joinPolicy || 'open',
+        joinPolicy: normalizeJoinPolicy(joinPolicy),
         inviteCode,
         captainId: '',
         captainName: 'H.İ.V. Yönetim',
@@ -186,13 +193,14 @@ export function CreateClubModal({ isOpen, onClose, onSuccess }) {
                 Katılım Politikası
               </label>
               <select
-                value={joinPolicy}
-                onChange={(e) => setJoinPolicy(e.target.value)}
+                value={normalizeJoinPolicy(joinPolicy)}
+                onChange={(e) => setJoinPolicy(normalizeJoinPolicy(e.target.value))}
                 className="w-full rounded-xl border border-white/5 bg-[#171A24] px-3 py-2.5 text-xs font-medium text-white focus:border-[#8eff71]/40 focus:outline-none"
               >
                 <option value="open">Herkese Açık</option>
-                <option value="approval">Onaylı (İstekle)</option>
-                <option value="invite">Sadece Davetle</option>
+                <option value="request">Onaylı (İstekle)</option>
+                <option value="invite">Davet Kodu ile</option>
+                <option value="closed">Kapalı</option>
               </select>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   StyleSheet, 
   View, 
@@ -13,7 +13,8 @@ import {
   Platform
 } from 'react-native';
 import { AppModal as Modal } from '@/components/AppModal';
-import { MaterialIcons } from '@expo/vector-icons';
+import { ReportModal } from '@/components/ReportModal';
+import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/use-auth';
@@ -42,12 +43,25 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
   const [showAddForm, setShowAddForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{
+    id: string;
+    userId?: string;
+    userName?: string;
+  } | null>(null);
+
+  const blockedSet = useMemo(() => new Set(user?.blockedUsers || []), [user?.blockedUsers]);
+  const visibleReviews = useMemo(() => {
+    return reviews.filter(
+      (rev) => !rev.userId || rev.userId === user?.uid || !blockedSet.has(rev.userId)
+    );
+  }, [reviews, user?.uid, blockedSet]);
 
   const myReview = reviews.find(r => r.userId && user?.uid && r.userId === user.uid);
 
   useEffect(() => {
     if (!visible || !pitchName) {
       setShowAddForm(false);
+      setReportTarget(null);
       return;
     }
     let isMounted = true;
@@ -173,28 +187,35 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
     }
   };
 
-  const averageRating = reviews.length > 0 
-    ? (reviews.reduce((sum, r) => sum + (r.rating || 5), 0) / reviews.length).toFixed(1)
+  const averageRating = visibleReviews.length > 0 
+    ? (visibleReviews.reduce((sum, r) => sum + (r.rating || 5), 0) / visibleReviews.length).toFixed(1)
     : t('pitchReview.newBadge');
 
-  const avgSurface = reviews.some(r => r.criteria?.turf)
-    ? (reviews.reduce((sum, r) => sum + (r.criteria?.turf || r.rating || 5), 0) / reviews.length).toFixed(1)
+  const avgSurface = visibleReviews.some(r => r.criteria?.turf)
+    ? (visibleReviews.reduce((sum, r) => sum + (r.criteria?.turf || r.rating || 5), 0) / visibleReviews.length).toFixed(1)
     : '-';
 
-  const avgShower = reviews.some(r => r.criteria?.showers)
-    ? (reviews.reduce((sum, r) => sum + (r.criteria?.showers || r.rating || 4.5), 0) / reviews.length).toFixed(1)
+  const avgShower = visibleReviews.some(r => r.criteria?.showers)
+    ? (visibleReviews.reduce((sum, r) => sum + (r.criteria?.showers || r.rating || 4.5), 0) / visibleReviews.length).toFixed(1)
     : '-';
 
-  const avgLighting = reviews.some(r => r.criteria?.lighting)
-    ? (reviews.reduce((sum, r) => sum + (r.criteria?.lighting || r.rating || 5), 0) / reviews.length).toFixed(1)
+  const avgLighting = visibleReviews.some(r => r.criteria?.lighting)
+    ? (visibleReviews.reduce((sum, r) => sum + (r.criteria?.lighting || r.rating || 5), 0) / visibleReviews.length).toFixed(1)
     : '-';
 
-  const avgParking = reviews.some(r => r.criteria?.parking)
-    ? (reviews.reduce((sum, r) => sum + (r.criteria?.parking || r.rating || 4), 0) / reviews.length).toFixed(1)
+  const avgParking = visibleReviews.some(r => r.criteria?.parking)
+    ? (visibleReviews.reduce((sum, r) => sum + (r.criteria?.parking || r.rating || 4), 0) / visibleReviews.length).toFixed(1)
     : '-';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onClose={onClose} onRequestClose={onClose}>
+    <>
+    <Modal
+      visible={Platform.OS === 'web' ? visible : visible && !reportTarget}
+      transparent
+      animationType="slide"
+      onClose={onClose}
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
         style={{ flex: 1 }}
@@ -237,7 +258,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                 <Text style={styles.bigScore}>{averageRating}</Text>
                 <View style={styles.starRow}>
                   {[1, 2, 3, 4, 5].map((s) => {
-                    const filledCount = reviews.length > 0 ? Math.round(parseFloat(averageRating)) : 0;
+                    const filledCount = visibleReviews.length > 0 ? Math.round(parseFloat(averageRating)) : 0;
                     return (
                       <MaterialIcons
                         key={s}
@@ -248,7 +269,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                     );
                   })}
                 </View>
-                <Text style={styles.totalCount}>{t('pitchReview.totalCount', { count: reviews.length })}</Text>
+                <Text style={styles.totalCount}>{t('pitchReview.totalCount', { count: visibleReviews.length })}</Text>
               </View>
 
               {/* Criteria Bars */}
@@ -363,20 +384,20 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
 
             {/* Reviews List */}
             <View style={styles.reviewsSection}>
-              <Text style={styles.sectionTitle}>{t('pitchReview.reviewsSectionTitle', { count: reviews.length })}</Text>
+              <Text style={styles.sectionTitle}>{t('pitchReview.reviewsSectionTitle', { count: visibleReviews.length })}</Text>
               {loading ? (
                 <View style={styles.emptyReviewsBox}>
                   <ActivityIndicator size="small" color={theme.primary} />
                   <Text style={styles.emptyReviewsSub}>{t('pitchReview.loadingReviews')}</Text>
                 </View>
-              ) : reviews.length === 0 ? (
+              ) : visibleReviews.length === 0 ? (
                 <View style={styles.emptyReviewsBox}>
                   <MaterialIcons name="rate-review" size={38} color={theme.surfaceContainerHighest} />
                   <Text style={styles.emptyReviewsTitle}>{t('pitchReview.emptyTitle')}</Text>
                   <Text style={styles.emptyReviewsSub}>{t('pitchReview.emptySub')}</Text>
                 </View>
               ) : (
-                [...reviews].sort((a, b) => {
+                [...visibleReviews].sort((a, b) => {
                   const aIsMe = Boolean(a.userId && user?.uid && a.userId === user.uid);
                   const bIsMe = Boolean(b.userId && user?.uid && b.userId === user.uid);
                   if (aIsMe) return -1;
@@ -399,7 +420,7 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           <Text style={styles.revDate}>{rev.dateKey ? t(rev.dateKey) : (rev.date || t('pitchReview.dateNew'))}</Text>
-                          {isMine && (
+                          {isMine ? (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                               <TouchableOpacity onPress={handleOpenEdit} disabled={submitting} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.pencilTouch}>
                                 <MaterialIcons name="edit" size={16} color={theme.primary} />
@@ -408,6 +429,22 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
                                 <MaterialIcons name="delete-outline" size={16} color={theme.error || '#ef4444'} />
                               </TouchableOpacity>
                             </View>
+                          ) : (
+                            <TouchableOpacity
+                              onPress={() =>
+                                setReportTarget({
+                                  id: rev.id,
+                                  userId: rev.userId,
+                                  userName: rev.name,
+                                })
+                              }
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              style={styles.reportTouch}
+                              accessibilityLabel={t('pitchReview.reportReviewA11y')}
+                              accessibilityRole="button"
+                            >
+                              <MaterialCommunityIcons name="flag-outline" size={16} color={theme.textMuted} />
+                            </TouchableOpacity>
                           )}
                         </View>
                       </View>
@@ -449,6 +486,20 @@ export const PitchReviewModal: React.FC<PitchReviewModalProps> = ({ pitchName = 
       </View>
     </KeyboardAvoidingView>
   </Modal>
+
+  {reportTarget && (
+    <ReportModal
+      visible={Boolean(reportTarget)}
+      onClose={() => setReportTarget(null)}
+      targetType="pitch_review"
+      targetId={reportTarget.id}
+      targetUserId={reportTarget.userId}
+      targetUserName={reportTarget.userName}
+      contextId={pitchName}
+      zIndex={105000}
+    />
+  )}
+  </>
   );
 };
 
@@ -649,6 +700,11 @@ const useStyles = (theme: any) => StyleSheet.create({
     padding: 4,
     borderRadius: 6,
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
+  },
+  reportTouch: {
+    padding: 4,
+    borderRadius: 6,
+    backgroundColor: theme.surfaceContainerHighest,
   },
   revAvatar: { width: 36, height: 36, borderRadius: 18 },
   revContent: { flex: 1 },

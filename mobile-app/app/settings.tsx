@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Switch, Alert, Platform, Linking } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Switch, Alert, Platform, Linking, Image, ActivityIndicator, TouchableWithoutFeedback } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -13,6 +13,7 @@ import { useTranslation } from '@/context/LanguageContext';
 import { useAuth } from '@/hooks/use-auth';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
 import { authService, getAuthErrorMessage } from '@/services/authService';
+import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
 import { safeBack } from '@/utils/navigation';
 import Constants from 'expo-constants';
@@ -23,7 +24,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { theme, currentTheme, setTheme } = useTheme();
   const { t, language, setLanguage } = useTranslation();
-  const { logout } = useAuth();
+  const { user, logout, unblockUser } = useAuth();
   const { isInstalled, promptInstall } = usePwaInstall();
   const styles = useStyles(theme);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -33,11 +34,62 @@ export default function SettingsScreen() {
   const [reauthPassword, setReauthPassword] = useState('');
   const [reauthError, setReauthError] = useState('');
 
+  const [blockedModalVisible, setBlockedModalVisible] = useState(false);
+  const [blockedProfiles, setBlockedProfiles] = useState<Array<{ id: string; name: string; avatar?: string }>>([]);
+  const [loadingBlocked, setLoadingBlocked] = useState(false);
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
+
+  const blockedUids = user?.blockedUsers || [];
+
   useEffect(() => {
     AsyncStorage.getItem(NOTIFS_STORAGE_KEY).then((val) => {
       if (val !== null) setNotificationsEnabled(val === 'true');
     }).catch(() => {});
   }, []);
+
+  const loadBlockedProfiles = useCallback(async (uids: string[]) => {
+    const cleanUids = Array.from(new Set((uids || []).filter(Boolean)));
+    if (cleanUids.length === 0) {
+      setBlockedProfiles([]);
+      setLoadingBlocked(false);
+      return;
+    }
+
+    setLoadingBlocked(true);
+    try {
+      const profiles = await dbService.getBlockedUsersProfiles(cleanUids);
+      const profileMap = new Map(profiles.map((p) => [p.id, p]));
+      const merged = cleanUids.map((uid) =>
+        profileMap.get(uid) || { id: uid, name: t('settings.blockedUserFallback') }
+      );
+      setBlockedProfiles(merged);
+    } catch {
+      setBlockedProfiles(
+        cleanUids.map((uid) => ({ id: uid, name: t('settings.blockedUserFallback') }))
+      );
+    } finally {
+      setLoadingBlocked(false);
+    }
+  }, [t]);
+
+  const handleOpenBlockedUsers = () => {
+    setBlockedModalVisible(true);
+    loadBlockedProfiles(blockedUids);
+  };
+
+  const handleUnblockFromList = async (targetUid: string) => {
+    if (!targetUid || unblockingId) return;
+    setUnblockingId(targetUid);
+    try {
+      await unblockUser(targetUid);
+      setBlockedProfiles((prev) => prev.filter((item) => item.id !== targetUid));
+      appAlert.alert(t('ugc.unblock'), t('ugc.unblockSuccess'));
+    } catch {
+      appAlert.alert(t('common.error'), t('settings.unblockError'));
+    } finally {
+      setUnblockingId(null);
+    }
+  };
 
   const handleToggleNotifications = async (val: boolean) => {
     setNotificationsEnabled(val);
@@ -164,6 +216,23 @@ export default function SettingsScreen() {
               router.push('/forgot-password');
             }
           })}
+          <View style={styles.divider} />
+          {renderSettingRow(
+            'block',
+            t('settings.blockedUsersTitle'),
+            blockedUids.length > 0
+              ? t('settings.blockedUsersCount', { count: blockedUids.length })
+              : t('settings.blockedUsersNone'),
+            handleOpenBlockedUsers,
+            blockedUids.length > 0 ? (
+              <View style={styles.countRowRight}>
+                <View style={styles.countBadge}>
+                  <Text style={styles.countBadgeText}>{blockedUids.length}</Text>
+                </View>
+                <MaterialIcons name="chevron-right" size={24} color={theme.secondary} />
+              </View>
+            ) : undefined
+          )}
         </View>
 
         <Text style={styles.sectionTitle}>{t('settings.sectionPreferences')}</Text>
@@ -256,7 +325,7 @@ export default function SettingsScreen() {
         <View style={styles.sectionCard}>
           {renderSettingRow('privacy-tip', t('settings.privacyPolicyTitle'), '', () => router.push('/privacy' as any))}
           <View style={styles.divider} />
-          {renderSettingRow('description', t('settings.termsTitle'), '', () => appAlert.alert(t('settings.termsTitle'), t('settings.termsMsg')))}
+          {renderSettingRow('description', t('settings.termsTitle'), '', () => router.push('/terms' as any))}
           <View style={styles.divider} />
           {renderSettingRow(
             'help-outline', 
@@ -282,6 +351,87 @@ export default function SettingsScreen() {
         <Text style={styles.versionText}>{t('settings.versionLabel', { version: Constants.expoConfig?.version || '1.0.0' })}</Text>
 
       </ScrollView>
+
+      <AppModal
+        visible={blockedModalVisible}
+        transparent
+        animationType="fade"
+        onClose={() => setBlockedModalVisible(false)}
+        onRequestClose={() => setBlockedModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setBlockedModalVisible(false)}>
+            <View style={StyleSheet.absoluteFillObject} />
+          </TouchableWithoutFeedback>
+          <View style={styles.blockedModalBox}>
+            <View style={styles.blockedModalHeader}>
+              <View style={styles.blockedModalTitleRow}>
+                <View style={styles.blockedModalIcon}>
+                  <MaterialIcons name="block" size={18} color={theme.error} />
+                </View>
+                <Text style={styles.blockedModalTitle}>{t('settings.blockedUsersModalTitle')}</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.blockedModalCloseBtn}
+                onPress={() => setBlockedModalVisible(false)}
+                accessibilityLabel={t('common.close')}
+                accessibilityRole="button"
+              >
+                <MaterialIcons name="close" size={20} color={theme.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.blockedModalDesc}>{t('settings.blockedUsersModalDesc')}</Text>
+
+            {loadingBlocked ? (
+              <View style={styles.blockedEmptyWrap}>
+                <ActivityIndicator size="small" color={theme.primary} />
+                <Text style={styles.blockedEmptySub}>{t('settings.blockedUsersLoading')}</Text>
+              </View>
+            ) : blockedProfiles.length === 0 ? (
+              <View style={styles.blockedEmptyWrap}>
+                <MaterialIcons name="verified-user" size={36} color={theme.primary} />
+                <Text style={styles.blockedEmptyTitle}>{t('settings.blockedUsersEmptyTitle')}</Text>
+                <Text style={styles.blockedEmptySub}>{t('settings.blockedUsersEmptySub')}</Text>
+              </View>
+            ) : (
+              <ScrollView style={styles.blockedListScroll} showsVerticalScrollIndicator={false}>
+                <View style={styles.blockedList}>
+                  {blockedProfiles.map((item) => {
+                    const isUnblocking = unblockingId === item.id;
+                    return (
+                      <View key={item.id} style={styles.blockedUserRow}>
+                        {item.avatar ? (
+                          <Image source={{ uri: item.avatar }} style={styles.blockedUserAvatar} />
+                        ) : (
+                          <View style={[styles.blockedUserAvatar, styles.blockedUserAvatarFallback]}>
+                            <MaterialIcons name="person" size={20} color={theme.textMuted} />
+                          </View>
+                        )}
+                        <Text style={styles.blockedUserName} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <TouchableOpacity
+                          style={[styles.unblockRowBtn, isUnblocking && { opacity: 0.6 }]}
+                          onPress={() => handleUnblockFromList(item.id)}
+                          disabled={isUnblocking || Boolean(unblockingId)}
+                          activeOpacity={0.85}
+                        >
+                          {isUnblocking ? (
+                            <ActivityIndicator size="small" color={theme.onPrimary} />
+                          ) : (
+                            <Text style={styles.unblockRowBtnText}>{t('ugc.unblock')}</Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </AppModal>
 
       <AppModal
         visible={reauthModalVisible}
@@ -566,5 +716,140 @@ const useStyles = (theme: any) => StyleSheet.create({
     fontFamily: Fonts.headlineBold,
     fontSize: 13,
     color: '#ffffff',
+  },
+  countRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  countBadge: {
+    backgroundColor: `${theme.error}20`,
+    borderWidth: 1,
+    borderColor: `${theme.error}45`,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  countBadgeText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 11,
+    color: theme.error,
+  },
+  blockedModalBox: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '80%',
+    backgroundColor: theme.surface,
+    borderRadius: 22,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: theme.border,
+    gap: 12,
+  },
+  blockedModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  blockedModalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  blockedModalIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: `${theme.error}18`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blockedModalTitle: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 15,
+    color: theme.text,
+    letterSpacing: 0.4,
+  },
+  blockedModalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: theme.surfaceContainerHighest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blockedModalDesc: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: theme.textMuted,
+    lineHeight: 18,
+  },
+  blockedEmptyWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  blockedEmptyTitle: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 14,
+    color: theme.text,
+    textAlign: 'center',
+  },
+  blockedEmptySub: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: theme.textMuted,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  blockedListScroll: {
+    maxHeight: 340,
+  },
+  blockedList: {
+    gap: 10,
+  },
+  blockedUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: theme.surfaceContainer,
+    borderWidth: 1,
+    borderColor: theme.borderSubtle,
+    borderRadius: 14,
+    padding: 12,
+  },
+  blockedUserAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.surfaceContainerHighest,
+  },
+  blockedUserAvatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blockedUserName: {
+    flex: 1,
+    fontFamily: Fonts.headlineBold,
+    fontSize: 14,
+    color: theme.text,
+  },
+  unblockRowBtn: {
+    backgroundColor: theme.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    minWidth: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unblockRowBtnText: {
+    fontFamily: Fonts.headlineBold,
+    fontSize: 12,
+    color: theme.onPrimary,
   },
 });

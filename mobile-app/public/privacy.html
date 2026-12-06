@@ -1,164 +1,397 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gizlilik Politikası — H.İ.V Halısaha</title>
+  <title>Privacy Policy — H.İ.V Halısaha</title>
   <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0A0D10;
+      --surface: #14181F;
+      --surface-elevated: #1A2029;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #8eff71;
+      --accent-strong: #B4FF39;
+      --accent-dim: rgba(142, 255, 113, 0.12);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-body: #cbd5e1;
+    }
+    * {
+      box-sizing: border-box;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: #0e0e0e;
-      color: #e2e8f0;
-      line-height: 1.6;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
       margin: 0;
       padding: 0;
     }
     .container {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
-      padding: 40px 20px;
-    }
-    h1 {
-      color: #8eff71;
-      font-size: 28px;
-      margin-bottom: 8px;
-    }
-    .date {
-      color: #94a3b8;
-      font-size: 14px;
-      margin-bottom: 28px;
-    }
-    h2 {
-      color: #ffffff;
-      font-size: 20px;
-      margin-top: 32px;
-      border-bottom: 1px solid #27272a;
-      padding-bottom: 8px;
-    }
-    p, li {
-      color: #cbd5e1;
-      font-size: 15px;
-    }
-    ul {
-      padding-left: 20px;
-    }
-    li {
-      margin-bottom: 8px;
-    }
-    .contact-box {
-      background-color: #18181b;
-      border: 1px solid #27272a;
-      border-radius: 12px;
-      padding: 20px;
-      margin-top: 30px;
-    }
-    .contact-box a {
-      color: #8eff71;
-      text-decoration: none;
-    }
-    a {
-      color: #8eff71;
-      text-decoration: none;
-    }
-    a:hover {
-      text-decoration: underline;
+      padding: 36px 20px 56px;
     }
     .top-nav {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 24px;
+      margin-bottom: 28px;
       flex-wrap: wrap;
       gap: 12px;
+    }
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
     }
     .btn-back {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background-color: #18181b;
-      border: 1px solid #27272a;
-      color: #e2e8f0;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
       font-size: 13px;
       font-weight: 600;
       padding: 8px 14px;
-      border-radius: 8px;
+      border-radius: 10px;
       text-decoration: none;
-      transition: border-color 0.2s, color 0.2s;
+      transition: border-color 0.2s, color 0.2s, background-color 0.2s;
     }
     .btn-back:hover {
-      border-color: #8eff71;
-      color: #8eff71;
+      border-color: var(--accent);
+      color: var(--accent);
       text-decoration: none;
+    }
+    .nav-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      padding: 6px 4px;
+    }
+    .nav-link:hover {
+      text-decoration: underline;
+    }
+    .lang-switcher {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .lang-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      min-height: 32px;
+      transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
+    }
+    .lang-btn:hover {
+      color: var(--text);
+    }
+    .lang-btn[aria-pressed="true"] {
+      background-color: var(--accent-strong);
+      color: #062100;
+      box-shadow: 0 0 14px rgba(180, 255, 57, 0.28);
+    }
+    :where(a, button):focus-visible {
+      outline: 2px solid var(--accent-strong);
+      outline-offset: 2px;
+    }
+    h1 {
+      color: var(--accent);
+      font-size: 28px;
+      line-height: 1.25;
+      margin: 0 0 8px 0;
+      letter-spacing: -0.02em;
+    }
+    .date {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-bottom: 26px;
+    }
+    h2 {
+      color: #ffffff;
+      font-size: 19px;
+      margin-top: 32px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    p, li {
+      color: var(--text-body);
+      font-size: 15px;
+    }
+    ul {
+      padding-left: 20px;
+      margin-top: 8px;
+    }
+    li {
+      margin-bottom: 8px;
+    }
+    strong {
+      color: #f8fafc;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    .contact-box {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-top: 32px;
+    }
+    .contact-box h2 {
+      margin-top: 0;
+      border-bottom: none;
+      padding-bottom: 0;
+      margin-bottom: 10px;
     }
     .action-links {
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      margin-top: 24px;
+      margin-top: 20px;
     }
     .btn-delete-link {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background-color: rgba(142, 255, 113, 0.12);
+      background-color: var(--accent-dim);
       border: 1px solid rgba(142, 255, 113, 0.35);
-      color: #8eff71;
+      color: var(--accent);
       font-size: 13px;
       font-weight: 700;
       padding: 10px 16px;
-      border-radius: 8px;
+      border-radius: 10px;
       text-decoration: none;
+      transition: background-color 0.2s;
     }
     .btn-delete-link:hover {
       background-color: rgba(142, 255, 113, 0.2);
       text-decoration: none;
     }
+    [data-lang-section] {
+      display: none;
+    }
+    [data-lang-section].is-active {
+      display: block;
+    }
   </style>
 </head>
 <body>
   <div class="container">
-    <div class="top-nav">
-      <a href="/" class="btn-back">← Uygulamaya Dön</a>
-      <a href="/delete-account" style="font-size: 13px; font-weight: 600;">Hesap ve Veri Silme</a>
-    </div>
-    <h1>H.İ.V Halısaha Gizlilik Politikası</h1>
-    <div class="date">Son Güncelleme: 1 Ekim 2026</div>
+    <header>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <div class="nav-left">
+          <a href="/" class="btn-back" id="backLink">← Back to App</a>
+        </div>
+        <div class="nav-right">
+          <a href="/delete-account" class="nav-link" id="deleteNavLink">Account &amp; Data Deletion</a>
+          <div class="lang-switcher" role="group" aria-label="Language selector">
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang="tr" aria-pressed="false">TR</button>
+          </div>
+        </div>
+      </nav>
+    </header>
 
-    <p>H.İ.V Halısaha ("Halısahaya İhtiyacım Var"), kullanıcılarının gizliliğine ve kişisel verilerinin korunmasına büyük önem vermektedir. Bu Gizlilik Politikası, mobil uygulamamızı ve web hizmetlerimizi kullandığınızda toplanan, işlenen ve saklanan kişisel verilere ilişkin hak ve şartları açıklamaktadır.</p>
+    <main>
+      <!-- ENGLISH CONTENT (DEFAULT) -->
+      <article data-lang-section="en" class="is-active">
+        <h1>H.İ.V Halısaha Privacy Policy</h1>
+        <div class="date">Last Updated: December 6, 2026</div>
 
-    <h2>1. Toplanan Bilgiler</h2>
-    <p>Uygulamamızın temel halısaha maç organizasyonu, oyuncu arama ve kulüp özelliklerini sunabilmek amacıyla aşağıdaki veriler toplanmaktadır:</p>
-    <ul>
-      <li><strong>Hesap ve Profil Bilgileri:</strong> Ad ve soyad, e-posta adresi, profil fotoğrafı, futbol mevkisi, tercih edilen ayak, şehir ve ilçe bilgileri.</li>
-      <li><strong>Maç ve Takım Bilgileri:</strong> Katıldığınız veya oluşturduğunuz maçlar, kadro dizilişleri, maç skorları ve oyuncu değerlendirme puanları.</li>
-      <li><strong>Mesajlaşma ve İletişim:</strong> Maç odası içi mesajlar ve kulüp davet bildirimleri.</li>
-      <li><strong>Teknik ve Cihaz Verileri:</strong> Uygulama performansını iyileştirmek amacıyla toplanan hata raporları ve cihaz tanımlayıcıları (Google Firebase altyapısı).</li>
-    </ul>
+        <p>H.İ.V Halısaha ("Halısaha İhtiyacım Var") values your privacy and is committed to protecting your personal data in accordance with GDPR, KVKK (Turkish Personal Data Protection Law No. 6698), and mobile app store standards. This Privacy Policy explains what information is collected, processed, and stored when you use our mobile application and web services.</p>
 
-    <h2>2. Bilgilerin Kullanım Amacı</h2>
-    <ul>
-      <li>Halısaha maçları oluşturmak, eksik oyuncu bulmak ve takım kadrolarını yönetmek.</li>
-      <li>Kulüpler arası meydan okuma sistemini işletmek ve sıralamaları oluşturmak.</li>
-      <li>Maç ücreti paylaşımı ve ödeme durumlarının organizatör tarafından takibini sağlamak.</li>
-      <li>Kullanıcı güvenilirlik skorlarını ve oyuncu istatistiklerini hesaplamak.</li>
-    </ul>
+        <h2>1. Information We Collect</h2>
+        <p>To deliver core pitch match organization, player discovery, and club features, we collect the following categories of data:</p>
+        <ul>
+          <li><strong>Account &amp; Profile Information:</strong> Full name, email address, profile photo, preferred football position, dominant foot, city, and district.</li>
+          <li><strong>Match &amp; Team Information:</strong> Matches you create or join, squad formations, match scores, attendance, and post-match player ratings.</li>
+          <li><strong>Messaging &amp; Communications:</strong> In-app match room chat messages, direct messages, and club invitation notifications.</li>
+          <li><strong>Technical &amp; Device Data:</strong> Crash diagnostics, error reports, and device/push notification tokens (powered by Google Firebase infrastructure) to maintain reliability and deliver real-time match alerts.</li>
+        </ul>
 
-    <h2>3. Veri Güvenliği ve Paylaşımı</h2>
-    <p>Kullanıcı verileri, uluslararası güvenlik standartlarına sahip Google Cloud / Firebase veritabanlarında güvenli bir şekilde saklanmaktadır. Kişisel verileriniz hiçbir koşulda ticari veya reklam amaçlı olarak üçüncü şahıslara veya şirketlere satılmaz.</p>
+        <h2>2. How We Use Your Information</h2>
+        <ul>
+          <li>Creating and managing amateur football matches, finding substitute or missing players, and organizing team lineups.</li>
+          <li>Operating inter-club challenges, league points, and club leaderboards.</li>
+          <li>Enabling organizers to track match fee sharing and payment statuses.</li>
+          <li>Calculating player reliability scores, fair-play ratings, and match statistics.</li>
+          <li>Enforcing community safety, handling user reports, and preventing abuse or spam.</li>
+        </ul>
 
-    <h2>4. Hesap ve Veri Silme Talepleri</h2>
-    <p>Kullanıcılar diledikleri zaman hesaplarını ve toplanan tüm kişisel verilerini silebilirler. Hesabınızı mobil uygulama içerisindeki "Ayarlar > Hesabımı Sil" adımıyla anında silebilir, <a href="/delete-account">Hesap ve Veri Silme Formu</a> üzerinden çevrimiçi başvuru oluşturabilir veya aşağıdaki iletişim adresimizden doğrudan veri silme talebinde bulunabilirsiniz.</p>
+        <h2>3. Data Security &amp; Sharing</h2>
+        <p>All user data is securely stored on Google Cloud / Firebase databases protected by industry-standard encryption and strict access rules. Your personal data is <strong>never sold or rented</strong> to third parties for commercial or advertising purposes.</p>
 
-    <div class="contact-box">
-      <h3 style="margin-top: 0; color: #fff;">5. İletişim</h3>
-      <p style="margin-bottom: 6px;">Gizlilik politikası ile ilgili tüm soru, görüş ve talepleriniz için:</p>
-      <p style="margin: 4px 0;"><strong>Geliştirici:</strong> Recep Baran Divatyalı</p>
-      <p style="margin: 4px 0;"><strong>E-posta:</strong> <a href="mailto:barandivatyali@gmail.com">barandivatyali@gmail.com</a></p>
-      <div class="action-links">
-        <a href="/delete-account" class="btn-delete-link">Hesap Silme Talebi Oluştur →</a>
-        <a href="/" class="btn-back">← Uygulamaya Dön</a>
-      </div>
-    </div>
+        <h2>4. User-Generated Content (UGC), Moderation, Reporting &amp; Blocking</h2>
+        <p>H.İ.V Halısaha includes community features such as match room chat, direct messaging, player profiles, and pitch reviews. We maintain zero tolerance for harassment, hate speech, threats, spam, or inappropriate content:</p>
+        <ul>
+          <li><strong>In-App Reporting:</strong> Users can immediately report abusive messages, suspicious accounts, or inappropriate user-generated content directly from match rooms, chat screens, or player profiles.</li>
+          <li><strong>Instant User Blocking:</strong> Users can block any other player at any time. Blocking immediately hides the blocked user's messages and prevents unwanted direct interaction.</li>
+          <li><strong>Moderation &amp; Enforcement:</strong> Reported content and accounts are reviewed by our moderation team within 24 hours. Confirmed violations of our End User License Agreement (EULA) and community guidelines result in content removal, temporary suspension, or permanent account termination.</li>
+        </ul>
+
+        <h2>5. Account &amp; Data Deletion Requests</h2>
+        <p>You may permanently delete your account and personal data at any time. You can delete your account immediately in the mobile app under <strong>Settings &gt; Delete Account</strong>, submit an online request through our <a href="/delete-account">Account &amp; Data Deletion Form</a>, or contact us directly using the email address below.</p>
+
+        <div class="contact-box">
+          <h2>6. Contact</h2>
+          <p style="margin-bottom: 6px;">For any questions, privacy inquiries, or data protection requests:</p>
+          <p style="margin: 4px 0;"><strong>Developer:</strong> Recep Baran Divatyalı</p>
+          <p style="margin: 4px 0;"><strong>Email:</strong> <a href="mailto:barandivatyali@gmail.com">barandivatyali@gmail.com</a></p>
+          <div class="action-links">
+            <a href="/delete-account" class="btn-delete-link">Submit Account Deletion Request →</a>
+            <a href="/" class="btn-back">← Back to App</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- TURKISH CONTENT -->
+      <article data-lang-section="tr">
+        <h1>H.İ.V Halısaha Gizlilik Politikası</h1>
+        <div class="date">Son Güncelleme: 6 Aralık 2026</div>
+
+        <p>H.İ.V Halısaha ("Halısaha İhtiyacım Var"), kullanıcılarının gizliliğine ve kişisel verilerinin korunmasına büyük önem vermektedir. Bu Gizlilik Politikası; 6698 sayılı KVKK, GDPR ve mağaza standartları çerçevesinde mobil uygulamamızı ve web hizmetlerimizi kullandığınızda toplanan, işlenen ve saklanan kişisel verilere ilişkin hak ve şartları açıklamaktadır.</p>
+
+        <h2>1. Toplanan Bilgiler</h2>
+        <p>Uygulamamızın temel halısaha maç organizasyonu, oyuncu arama ve kulüp özelliklerini sunabilmek amacıyla aşağıdaki veriler toplanmaktadır:</p>
+        <ul>
+          <li><strong>Hesap ve Profil Bilgileri:</strong> Ad ve soyad, e-posta adresi, profil fotoğrafı, futbol mevkisi, tercih edilen ayak, şehir ve ilçe bilgileri.</li>
+          <li><strong>Maç ve Takım Bilgileri:</strong> Katıldığınız veya oluşturduğunuz maçlar, kadro dizilişleri, maç skorları, katılım geçmişi ve oyuncu değerlendirme puanları.</li>
+          <li><strong>Mesajlaşma ve İletişim:</strong> Maç odası içi mesajlar, birebir sohbetler ve kulüp davet bildirimleri.</li>
+          <li><strong>Teknik ve Cihaz Verileri:</strong> Uygulama performansını iyileştirmek ve anlık bildirimleri ulaştırmak amacıyla toplanan hata raporları ile cihaz tanımlayıcıları (Google Firebase altyapısı).</li>
+        </ul>
+
+        <h2>2. Bilgilerin Kullanım Amacı</h2>
+        <ul>
+          <li>Halısaha maçları oluşturmak, eksik oyuncu bulmak ve takım kadrolarını yönetmek.</li>
+          <li>Kulüpler arası meydan okuma sistemini işletmek ve sıralamaları oluşturmak.</li>
+          <li>Maç ücreti paylaşımı ve ödeme durumlarının organizatör tarafından takibini sağlamak.</li>
+          <li>Kullanıcı güvenilirlik skorlarını, centilmenlik puanlarını ve oyuncu istatistiklerini hesaplamak.</li>
+          <li>Topluluk güvenliğini sağlamak, kötüye kullanımı önlemek ve kullanıcı şikayetlerini incelemek.</li>
+        </ul>
+
+        <h2>3. Veri Güvenliği ve Paylaşımı</h2>
+        <p>Kullanıcı verileri, uluslararası güvenlik standartlarına sahip Google Cloud / Firebase veritabanlarında güvenli bir şekilde saklanmaktadır. Kişisel verileriniz hiçbir koşulda ticari veya reklam amaçlı olarak üçüncü şahıslara veya şirketlere satılmaz.</p>
+
+        <h2>4. Kullanıcı İçerikleri (UGC), Moderasyon, Şikayet ve Engelleme</h2>
+        <p>H.İ.V Halısaha; maç odası sohbetleri, birebir mesajlaşma, oyuncu profilleri ve saha yorumları gibi topluluk alanları içerir. Hakaret, nefret söylemi, tehdit, spam ve uygunsuz içeriklere karşı sıfır tolerans uygulanır:</p>
+        <ul>
+          <li><strong>Uygulama İçi Şikayet:</strong> Kullanıcılar rahatsız edici mesajları, sahte/kötü niyetli profilleri veya uygunsuz içerikleri doğrudan maç odası, sohbet ekranı veya profil üzerinden tek dokunuşla şikayet edebilir.</li>
+          <li><strong>Anında Engelleme:</strong> Kullanıcılar diledikleri oyuncuyu anında engelleyebilir. Engellenen kullanıcının mesajları ve içerikleri gizlenir, doğrudan iletişim kesilir.</li>
+          <li><strong>Moderasyon ve Yaptırım:</strong> İletilen şikayetler moderasyon ekibimiz tarafından 24 saat içinde incelenir. Son Kullanıcı Lisans Sözleşmesi (EULA) ve topluluk kurallarını ihlal eden içerikler kaldırılır, ihlali gerçekleştiren hesaplar askıya alınır veya kalıcı olarak kapatılır.</li>
+        </ul>
+
+        <h2>5. Hesap ve Veri Silme Talepleri</h2>
+        <p>Kullanıcılar diledikleri zaman hesaplarını ve toplanan tüm kişisel verilerini silebilirler. Hesabınızı mobil uygulama içerisindeki <strong>"Ayarlar &gt; Hesabımı Sil"</strong> adımıyla anında silebilir, <a href="/delete-account?lang=tr">Hesap ve Veri Silme Formu</a> üzerinden çevrimiçi başvuru oluşturabilir veya aşağıdaki iletişim adresimizden doğrudan veri silme talebinde bulunabilirsiniz.</p>
+
+        <div class="contact-box">
+          <h2>6. İletişim</h2>
+          <p style="margin-bottom: 6px;">Gizlilik politikası ile ilgili tüm soru, görüş ve talepleriniz için:</p>
+          <p style="margin: 4px 0;"><strong>Geliştirici:</strong> Recep Baran Divatyalı</p>
+          <p style="margin: 4px 0;"><strong>E-posta:</strong> <a href="mailto:barandivatyali@gmail.com">barandivatyali@gmail.com</a></p>
+          <div class="action-links">
+            <a href="/delete-account?lang=tr" class="btn-delete-link">Hesap Silme Talebi Oluştur →</a>
+            <a href="/" class="btn-back">← Uygulamaya Dön</a>
+          </div>
+        </div>
+      </article>
+    </main>
   </div>
+
+  <script>
+    (function () {
+      var TITLES = {
+        en: 'Privacy Policy — H.İ.V Halısaha',
+        tr: 'Gizlilik Politikası — H.İ.V Halısaha'
+      };
+      var NAV_COPY = {
+        en: { back: '← Back to App', del: 'Account & Data Deletion', delHref: '/delete-account' },
+        tr: { back: '← Uygulamaya Dön', del: 'Hesap ve Veri Silme', delHref: '/delete-account?lang=tr' }
+      };
+
+      function getInitialLang() {
+        try {
+          var param = new URLSearchParams(window.location.search).get('lang');
+          if (param === 'tr' || param === 'en') return param;
+        } catch (e) {}
+        try {
+          var saved = localStorage.getItem('hiv_legal_lang');
+          if (saved === 'tr' || saved === 'en') return saved;
+        } catch (e) {}
+        var browserLang = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
+        return browserLang.indexOf('tr') === 0 ? 'tr' : 'en';
+      }
+
+      function applyLanguage(lang, persist) {
+        var safeLang = lang === 'tr' ? 'tr' : 'en';
+        document.documentElement.lang = safeLang;
+        document.title = TITLES[safeLang];
+
+        var backLink = document.getElementById('backLink');
+        var deleteNavLink = document.getElementById('deleteNavLink');
+        if (backLink) backLink.textContent = NAV_COPY[safeLang].back;
+        if (deleteNavLink) {
+          deleteNavLink.textContent = NAV_COPY[safeLang].del;
+          deleteNavLink.setAttribute('href', NAV_COPY[safeLang].delHref);
+        }
+
+        document.querySelectorAll('[data-lang-section]').forEach(function (el) {
+          el.classList.toggle('is-active', el.getAttribute('data-lang-section') === safeLang);
+        });
+
+        document.querySelectorAll('.lang-btn[data-lang]').forEach(function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-lang') === safeLang ? 'true' : 'false');
+        });
+
+        if (persist) {
+          try {
+            localStorage.setItem('hiv_legal_lang', safeLang);
+          } catch (e) {}
+          try {
+            var url = new URL(window.location.href);
+            url.searchParams.set('lang', safeLang);
+            window.history.replaceState(null, '', url.toString());
+          } catch (e) {}
+        }
+      }
+
+      document.querySelectorAll('.lang-btn[data-lang]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyLanguage(btn.getAttribute('data-lang'), true);
+        });
+      });
+
+      applyLanguage(getInitialLang(), false);
+    })();
+  </script>
 </body>
 </html>

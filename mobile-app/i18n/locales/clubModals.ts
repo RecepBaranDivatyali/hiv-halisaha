@@ -505,6 +505,7 @@ export const clubModalsEn = {
   'pitchReview.savedTitle': '✅ Review Saved',
   'pitchReview.savedMsg': 'Your facility rating has been saved.',
   'pitchReview.saveErrorMsg': 'An issue occurred while saving your review.',
+  'pitchReview.reportReviewA11y': 'Report review',
 
   // ─── Challenge Modal (challenge.*) ─────────────────────────────────────────
   'challenge.headerTitle': 'CHALLENGE CLUB',
@@ -562,6 +563,8 @@ export const clubModalsEn = {
   'playerProfile.inviteSentTitle': '✅ Invite Sent',
   'playerProfile.inviteSentMsg': '{{name}} has been invited to your club.',
   'playerProfile.inviteErrorMsg': 'Could not send invite.',
+  'playerProfile.reportA11y': 'Report player',
+  'playerProfile.blockActionError': 'Could not update block status. Please try again.',
 
   // ─── Match Countdown Card (countdown.*) ────────────────────────────────────
   'countdown.defaultArena': 'Besiktas Arena',
@@ -665,6 +668,14 @@ export const clubModalsEn = {
   'story.mvpBadge': 'MAN OF THE MATCH (MVP)',
   'story.footerText': 'HALISAHAYA İHTİYACIM VAR • HIVAPP',
   'story.shareBtn': 'SHARE TO INSTAGRAM STORY',
+
+  // ─── Report Modal (reportModal.*) ──────────────────────────────────────────
+  'reportModal.targetLabel': 'Reporting: {{name}}',
+  'reportModal.detailsLabel': 'ADDITIONAL DETAILS (OPTIONAL)',
+  'reportModal.sendingBtn': 'SUBMITTING...',
+  'reportModal.errorMsg': 'Could not submit report. Please try again.',
+  'reportModal.loginRequiredMsg': 'Please sign in to submit a report.',
+  'reportModal.selectReasonMsg': 'Please select a reason for your report.',
 } as const;
 
 export const clubModalsTr: Record<keyof typeof clubModalsEn, string> = {
@@ -1174,6 +1185,7 @@ export const clubModalsTr: Record<keyof typeof clubModalsEn, string> = {
   'pitchReview.savedTitle': '✅ Değerlendirme Kaydedildi',
   'pitchReview.savedMsg': 'Tesis puanınız başarıyla kaydedildi.',
   'pitchReview.saveErrorMsg': 'Değerlendirmeniz kaydedilirken bir sorun oluştu.',
+  'pitchReview.reportReviewA11y': 'Yorumu şikayet et',
 
   // ─── Meydan Okuma Modalı (challenge.*) ────────────────────────────────────
   'challenge.headerTitle': 'KULÜBE MEYDAN OKU',
@@ -1231,6 +1243,8 @@ export const clubModalsTr: Record<keyof typeof clubModalsEn, string> = {
   'playerProfile.inviteSentTitle': '✅ Davet Gönderildi',
   'playerProfile.inviteSentMsg': '{{name}} kulübünüze davet edildi.',
   'playerProfile.inviteErrorMsg': 'Davet gönderilemedi.',
+  'playerProfile.reportA11y': 'Oyuncuyu şikayet et',
+  'playerProfile.blockActionError': 'Engelleme durumu güncellenemedi. Lütfen tekrar deneyin.',
 
   // ─── Maç Geri Sayım Kartı (countdown.*) ───────────────────────────────────
   'countdown.defaultArena': 'Beşiktaş Arena',
@@ -1334,4 +1348,12 @@ export const clubModalsTr: Record<keyof typeof clubModalsEn, string> = {
   'story.mvpBadge': 'MAÇIN ADAMI (MVP)',
   'story.footerText': 'HALISAHAYA İHTİYACIM VAR • HIVAPP',
   'story.shareBtn': 'INSTAGRAM STORY\'DE PAYLAŞ',
+
+  // ─── Şikayet Modalı (reportModal.*) ────────────────────────────────────────
+  'reportModal.targetLabel': 'Şikayet Edilen: {{name}}',
+  'reportModal.detailsLabel': 'EK DETAYLAR (İSTEĞE BAĞLI)',
+  'reportModal.sendingBtn': 'GÖNDERİLİYOR...',
+  'reportModal.errorMsg': 'Şikayet gönderilemedi. Lütfen tekrar deneyin.',
+  'reportModal.loginRequiredMsg': 'Şikayet göndermek için lütfen giriş yapın.',
+  'reportModal.selectReasonMsg': 'Lütfen bir şikayet nedeni seçin.',
 };

@@ -217,6 +217,74 @@ export interface PlatformSettingsModel {
   [key: string]: any;
 }
 
+export interface UserProfile {
+  uid?: string;
+  id?: string;
+  name: string;
+  email: string;
+  position?: string;
+  level?: string;
+  city?: string;
+  district?: string;
+  rating?: number;
+  reliability?: number;
+  avatar?: string;
+  phone?: string;
+  role?: 'user' | 'admin';
+  isBanned?: boolean;
+  banReason?: string;
+  isDeleted?: boolean;
+  status?: string;
+  blockedUsers?: string[];
+  bio?: string;
+  iban?: string;
+  ibanName?: string;
+  bankName?: string;
+  clubId?: string | null;
+  clubName?: string | null;
+  clubLogo?: string | null;
+  isLookingForMatch?: boolean;
+  availableDate?: string;
+  availableUntil?: number;
+  availableDateUpdatedAt?: number;
+  preferredDistrict?: string;
+  availableNote?: string;
+  dismissedReviews?: string[];
+  stats?: {
+    goals?: number;
+    assists?: number;
+    matchesPlayed?: number;
+    wins?: number;
+    losses?: number;
+    draws?: number;
+    mvpCount?: number;
+    reliabilityScore?: number;
+    cleanSheets?: number;
+    ratingSum?: number;
+    ratingsCount?: number;
+  };
+  createdAt?: any;
+  updatedAt?: any;
+  [key: string]: any;
+}
+
+export type ReportTargetType = 'user' | 'message' | 'pitch_review' | 'match' | 'club';
+
+export interface ReportModel {
+  id?: string;
+  reporterId: string;
+  reporterName?: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  targetUserId?: string;
+  targetUserName?: string;
+  reason: string;
+  details?: string;
+  contextId?: string;
+  status: 'open' | 'reviewed' | 'resolved' | 'dismissed';
+  createdAt?: any;
+}
+
 export function stripUndefined<T>(obj: T): T {
   if (obj === null || obj === undefined || typeof obj !== 'object') {
     return obj;
@@ -1930,7 +1998,14 @@ export const dbService = {
       const usersRef = collection(db, 'users');
       const q = query(usersRef, limit(150));
       const snapshot = await getDocs(q);
-      let players = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      let players = snapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter((u: any) =>
+          u.isDeleted !== true &&
+          u.status !== 'deleted' &&
+          u.isBanned !== true &&
+          u.name !== 'Silinen Kullanıcı'
+        );
 
       if (criteria.city && !isAllOptionFilter(criteria.city)) {
         const cityLower = normalizeTurkish(criteria.city);
@@ -2358,7 +2433,11 @@ export const dbService = {
     try {
       const clubsRef = collection(db, 'clubs');
       const snapshot = await getDocs(clubsRef);
-      let list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ClubModel));
+      let list = snapshot.docs.map(doc => {
+        const data = doc.data();
+        const normalizedPolicy = (data.joinPolicy as string) === 'approval' ? 'request' : data.joinPolicy;
+        return { id: doc.id, ...data, ...(normalizedPolicy ? { joinPolicy: normalizedPolicy } : {}) } as ClubModel;
+      });
 
       list = list.filter(c => (c as any).status !== 'deleted');
 
@@ -2465,7 +2544,8 @@ export const dbService = {
       if (snap.exists()) {
         const data = snap.data();
         if (data.status === 'deleted') return null;
-        return { id: snap.id, ...data } as ClubModel;
+        const normalizedPolicy = (data.joinPolicy as string) === 'approval' ? 'request' : data.joinPolicy;
+        return { id: snap.id, ...data, ...(normalizedPolicy ? { joinPolicy: normalizedPolicy } : {}) } as ClubModel;
       }
       return null;
     } catch (error) {
@@ -2486,7 +2566,7 @@ export const dbService = {
         ...cleanedClubData,
         ...(cleanedClubData.captainId ? { leaderId: cleanedClubData.captainId } : {}),
         inviteCode: cleanedClubData.inviteCode || generatedCode,
-        joinPolicy: cleanedClubData.joinPolicy || 'open',
+        joinPolicy: (cleanedClubData.joinPolicy as string) === 'approval' ? 'request' : (cleanedClubData.joinPolicy || 'open'),
         points: cleanedClubData.points || 100,
         membersCount: Array.isArray(cleanedClubData.members) && cleanedClubData.members.length > 0 ? cleanedClubData.members.length : 1,
         maxMembers: cleanedClubData.maxMembers || 50,
@@ -2673,7 +2753,8 @@ export const dbService = {
         const maxMembers = data.maxMembers || 50;
 
         if (!alreadyMember && !options?.bypassPolicy) {
-          const policy = data.joinPolicy || 'open';
+          const rawPolicy = data.joinPolicy || 'open';
+          const policy = rawPolicy === 'approval' ? 'request' : rawPolicy;
           const isOwnerOrCaptain = data.captainId === userId || data.leaderId === userId;
           if (!isOwnerOrCaptain && policy === 'closed') {
             throw new Error(t('db.clubClosed'));
@@ -3183,6 +3264,117 @@ export const dbService = {
       console.error("Platform ayarları dinleme başlatma hatası:", error);
       if (onError) onError(error);
       return () => {};
+    }
+  },
+
+  // ==========================================
+  // 9. UGC GÜVENLİK & MODERASYON (REPORTS / BLOCKING)
+  // ==========================================
+
+  reportContent: async (payload: {
+    reporterId: string;
+    reporterName?: string;
+    targetType: ReportTargetType;
+    targetId: string;
+    targetUserId?: string;
+    targetUserName?: string;
+    reason: string;
+    details?: string;
+    contextId?: string;
+  }) => {
+    try {
+      if (!payload.reporterId || !payload.targetId || !payload.reason?.trim()) {
+        throw new Error('Missing required report fields');
+      }
+      const cleanPayload = stripUndefined({
+        ...payload,
+        reason: payload.reason.trim(),
+        details: payload.details?.trim() || undefined,
+      });
+      const docRef = await addDoc(collection(db, 'reports'), {
+        ...cleanPayload,
+        status: 'open',
+        createdAt: serverTimestamp(),
+      });
+      return { id: docRef.id, ...cleanPayload, status: 'open' as const };
+    } catch (error) {
+      console.error('İçerik şikayet hatası:', error);
+      throw error;
+    }
+  },
+
+  blockUser: async (currentUserId: string, targetUserId: string) => {
+    try {
+      if (!currentUserId || !targetUserId || currentUserId === targetUserId) {
+        return false;
+      }
+      const userRef = doc(db, 'users', currentUserId);
+      await setDoc(
+        userRef,
+        {
+          blockedUsers: arrayUnion(targetUserId),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      return true;
+    } catch (error) {
+      console.error('Kullanıcı engelleme hatası:', error);
+      throw error;
+    }
+  },
+
+  unblockUser: async (currentUserId: string, targetUserId: string) => {
+    try {
+      if (!currentUserId || !targetUserId) {
+        return false;
+      }
+      const userRef = doc(db, 'users', currentUserId);
+      await setDoc(
+        userRef,
+        {
+          blockedUsers: arrayRemove(targetUserId),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      return true;
+    } catch (error) {
+      console.error('Kullanıcı engeli kaldırma hatası:', error);
+      throw error;
+    }
+  },
+
+  getBlockedUsersProfiles: async (
+    uids: string[]
+  ): Promise<Array<{ id: string; name: string; avatar?: string }>> => {
+    try {
+      const uniqueUids = Array.from(
+        new Set((uids || []).filter((uid): uid is string => typeof uid === 'string' && uid.trim().length > 0))
+      );
+      if (uniqueUids.length === 0) return [];
+
+      const results: Array<{ id: string; name: string; avatar?: string }> = [];
+      for (let i = 0; i < uniqueUids.length; i += 30) {
+        const chunk = uniqueUids.slice(i, i + 30);
+        const snaps = await Promise.all(
+          chunk.map((uid) => getDoc(doc(db, 'users', uid)).catch(() => null))
+        );
+        for (const snap of snaps) {
+          if (snap && snap.exists()) {
+            const data = snap.data() as Record<string, any>;
+            results.push({
+              id: snap.id,
+              name: data.name || t('common.player'),
+              avatar: data.avatar || undefined,
+            });
+          }
+        }
+      }
+      return results;
+    } catch (error) {
+      console.error('Engellenen kullanıcı profilleri çekme hatası:', error);
+      return [];
     }
   }
 };

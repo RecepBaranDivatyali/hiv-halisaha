@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Platform, View, TouchableOpacity, Text, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
@@ -25,6 +25,7 @@ import { AuthProvider, checkIsAdmin } from '@/context/AuthContext';
 import { ThemeProvider as AppThemeProvider, useTheme } from '@/context/ThemeContext';
 import { LanguageProvider, useTranslation } from '@/context/LanguageContext';
 import { AppAlertHost } from '@/components/AppAlertHost';
+import { appAlert } from '@/services/appAlert';
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
@@ -40,27 +41,49 @@ function AuthGuard({
   showAdminLogin?: boolean;
 } = {}) {
   const { user, loading, logout } = useAuth();
+  const { t } = useTranslation();
   const router = useRouter();
   const segments = useSegments();
-  const isBanned = Boolean((user as any)?.isBanned);
+  const isBanned = Boolean(user?.isBanned);
+  const banHandledRef = useRef(false);
 
   useEffect(() => {
     if (loading) return;
+    if (!isBanned) {
+      banHandledRef.current = false;
+    }
+
     const firstSegment = segments[0] as string;
     const inAuthGroup = firstSegment === 'login' || firstSegment === 'register';
     const inForgotPassword = firstSegment === 'forgot-password';
     const inOnboarding = firstSegment === 'onboarding';
     const inPrivacy = firstSegment === 'privacy';
+    const inTerms = firstSegment === 'terms';
     const inNotFound =
       firstSegment === '+not-found' ||
       firstSegment === '[...missing]' ||
       firstSegment === '[...unmatched]';
 
-    if (inPrivacy || inNotFound) return;
+    if (inPrivacy || inTerms || inNotFound) return;
 
     if (isBanned) {
-      logout().catch(() => {});
-      router.replace('/login');
+      if (!banHandledRef.current) {
+        banHandledRef.current = true;
+        const reason = user?.banReason?.trim();
+        appAlert.alert(
+          t('auth.bannedTitle'),
+          reason ? t('auth.bannedWithReason', { reason }) : t('auth.bannedDefault')
+        );
+        (async () => {
+          try {
+            await logout();
+          } catch {
+            // ignore
+          } finally {
+            router.replace('/login');
+          }
+        })();
+      }
       return;
     }
 
@@ -85,7 +108,7 @@ function AuthGuard({
     if (user.isLoggedIn && inAuthGroup) {
       router.replace('/(tabs)');
     }
-  }, [user.isLoggedIn, user.hasSeenOnboarding, isBanned, loading, segments, router, logout, isMaintenanceActive, showAdminLogin]);
+  }, [user.isLoggedIn, user.hasSeenOnboarding, user?.banReason, isBanned, loading, segments, router, logout, t, isMaintenanceActive, showAdminLogin]);
 
   return null;
 }
@@ -508,6 +531,7 @@ function AppContent() {
             <Stack.Screen name="register" />
             <Stack.Screen name="forgot-password" />
             <Stack.Screen name="privacy" />
+            <Stack.Screen name="terms" options={{ headerShown: false }} />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="settings" />
             <Stack.Screen name="edit-profile" />

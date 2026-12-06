@@ -3,6 +3,20 @@ import { Shield, Plus, Users, Trash2, Edit3, Search, X } from 'lucide-react';
 import { CreateClubModal } from './CreateClubModal';
 import { adminDbService } from '../../services/adminDbService';
 
+const VALID_JOIN_POLICIES = new Set(['open', 'request', 'invite', 'closed']);
+
+function normalizeJoinPolicy(policy) {
+  if (policy === 'approval') return 'request';
+  return VALID_JOIN_POLICIES.has(policy) ? policy : 'open';
+}
+
+const JOIN_POLICY_LABELS = {
+  open: 'Herkese Açık',
+  request: 'Onaylı (İstekle)',
+  invite: 'Davet Kodu ile',
+  closed: 'Kapalı',
+};
+
 export function ClubManager({
   clubs = [],
   onRefresh,
@@ -149,6 +163,8 @@ export function ClubManager({
                       ? club.members.length
                       : 0;
                   const clubDesc = club.desc || club.description || 'Açıklama belirtilmedi';
+                  const normalizedPolicy = normalizeJoinPolicy(club.joinPolicy);
+                  const policyLabel = JOIN_POLICY_LABELS[normalizedPolicy];
 
                   return (
                     <tr key={club.id || index} className="transition hover:bg-white/5">
@@ -183,6 +199,19 @@ export function ClubManager({
                                   {club.inviteCode}
                                 </span>
                               )}
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                  normalizedPolicy === 'open'
+                                    ? 'bg-[#8eff71]/10 text-[#8eff71]'
+                                    : normalizedPolicy === 'request'
+                                    ? 'bg-amber-400/10 text-amber-300'
+                                    : normalizedPolicy === 'invite'
+                                    ? 'bg-[#6e9bff]/10 text-[#6e9bff]'
+                                    : 'bg-[#ff7351]/10 text-[#ff7351]'
+                                }`}
+                              >
+                                {policyLabel}
+                              </span>
                             </div>
                             <div className="text-[11px] text-white/40">
                               {clubDesc}
@@ -287,7 +316,7 @@ function EditClubModal({ club, isOpen, onClose, onSuccess }) {
       setMaxMembers(club.maxMembers ?? 50);
       setCity(club.city || '');
       setDistrict(club.district || '');
-      setJoinPolicy(club.joinPolicy || 'open');
+      setJoinPolicy(normalizeJoinPolicy(club.joinPolicy));
       setCaptainName(club.captainName || '');
     }
   }, [club]);
@@ -309,7 +338,7 @@ function EditClubModal({ club, isOpen, onClose, onSuccess }) {
         maxMembers: Number(maxMembers) || 50,
         city: city.trim(),
         district: district.trim(),
-        joinPolicy: joinPolicy || 'open',
+        joinPolicy: normalizeJoinPolicy(joinPolicy),
         captainName: captainName.trim(),
       });
       if (onSuccess) onSuccess();
@@ -445,13 +474,14 @@ function EditClubModal({ club, isOpen, onClose, onSuccess }) {
                 Katılım Politikası
               </label>
               <select
-                value={joinPolicy}
-                onChange={(e) => setJoinPolicy(e.target.value)}
+                value={normalizeJoinPolicy(joinPolicy)}
+                onChange={(e) => setJoinPolicy(normalizeJoinPolicy(e.target.value))}
                 className="w-full rounded-xl border border-white/5 bg-[#171A24] px-3 py-2.5 text-xs font-medium text-white focus:border-[#6e9bff]/50 focus:outline-none"
               >
                 <option value="open">Herkese Açık</option>
-                <option value="approval">Onaylı (İstekle)</option>
-                <option value="invite">Sadece Davetle</option>
+                <option value="request">Onaylı (İstekle)</option>
+                <option value="invite">Davet Kodu ile</option>
+                <option value="closed">Kapalı</option>
               </select>
             </div>
           </div>
