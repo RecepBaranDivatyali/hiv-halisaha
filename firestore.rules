@@ -149,50 +149,44 @@ service cloud.firestore {
     }
 
     // ─── DOMAIN DOĞRULAYICILARI ───
-    function isValidUserStatsMap(stats) {
-      return stats is map &&
-        isValidOptionalNumber(stats, 'goals', 0, 100000) &&
-        isValidOptionalNumber(stats, 'assists', 0, 100000) &&
-        isValidOptionalNumber(stats, 'matchesPlayed', 0, 100000) &&
-        isValidOptionalNumber(stats, 'wins', 0, 100000) &&
-        isValidOptionalNumber(stats, 'losses', 0, 100000) &&
-        isValidOptionalNumber(stats, 'draws', 0, 100000) &&
-        isValidOptionalNumber(stats, 'mvpCount', 0, 100000) &&
-        isValidOptionalNumber(stats, 'cleanSheets', 0, 100000) &&
-        isValidOptionalNumber(stats, 'ratingsCount', 0, 1000000) &&
-        isValidOptionalNumber(stats, 'ratingCount', 0, 1000000) &&
-        isValidOptionalNumber(stats, 'ratingSum', 0, 10000000) &&
-        isValidOptionalNumber(stats, 'reliabilityScore', 0, 100);
+    // Not: Firestore CEL'in istek başına 1000 ifade (expression) sınırını aşmamak için
+    // çok alanlı domain doğrulayıcıları iç içe yardımcı fonksiyon çağrıları yerine doğrudan (inline) yazılır.
+    function isValidUserStatsMap(s) {
+      return s is map &&
+        s.size() <= 30 &&
+        (!('goals' in s) || (s.goals is number && s.goals >= 0 && s.goals <= 100000)) &&
+        (!('assists' in s) || (s.assists is number && s.assists >= 0 && s.assists <= 100000)) &&
+        (!('matchesPlayed' in s) || (s.matchesPlayed is number && s.matchesPlayed >= 0 && s.matchesPlayed <= 100000)) &&
+        (!('ratingsCount' in s) || (s.ratingsCount is number && s.ratingsCount >= 0 && s.ratingsCount <= 1000000)) &&
+        (!('ratingCount' in s) || (s.ratingCount is number && s.ratingCount >= 0 && s.ratingCount <= 1000000)) &&
+        (!('ratingSum' in s) || (s.ratingSum is number && s.ratingSum >= 0 && s.ratingSum <= 10000000)) &&
+        (!('reliabilityScore' in s) || (s.reliabilityScore is number && s.reliabilityScore >= 0 && s.reliabilityScore <= 100));
     }
 
-    function isValidUserFields(data) {
-      return isValidOptionalString(data, 'name', 0, 120) &&
-        isValidOptionalString(data, 'email', 0, 200) &&
-        isValidOptionalString(data, 'position', 0, 100) &&
-        isValidOptionalString(data, 'level', 0, 100) &&
-        isValidOptionalString(data, 'city', 0, 100) &&
-        isValidOptionalString(data, 'district', 0, 100) &&
-        isValidOptionalString(data, 'preferredDistrict', 0, 150) &&
-        isValidOptionalString(data, 'preferredPitch', 0, 200) &&
-        isValidOptionalString(data, 'foot', 0, 50) &&
-        isValidOptionalString(data, 'bio', 0, 1000) &&
-        isValidOptionalString(data, 'phone', 0, 40) &&
-        isValidOptionalString(data, 'iban', 0, 60) &&
-        isValidOptionalString(data, 'ibanName', 0, 120) &&
-        isValidOptionalString(data, 'bankName', 0, 120) &&
-        isValidOptionalString(data, 'clubId', 0, 128) &&
-        isValidOptionalString(data, 'clubName', 0, 120) &&
-        isValidOptionalString(data, 'clubLogo', 0, 500000) &&
-        isValidOptionalString(data, 'avatar', 0, 500000) &&
-        isValidOptionalString(data, 'availableDate', 0, 150) &&
-        isValidOptionalString(data, 'availableNote', 0, 500) &&
-        isValidOptionalBool(data, 'isLookingForMatch') &&
-        isValidOptionalBool(data, 'notificationsEnabled') &&
-        isValidOptionalNumber(data, 'rating', 0, 10) &&
-        isValidOptionalNumber(data, 'reliability', 0, 100) &&
-        isValidOptionalList(data, 'blockedUsers', 500) &&
-        isValidOptionalList(data, 'dismissedReviews', 500) &&
-        (!('stats' in data) || data.stats == null || isValidUserStatsMap(data.stats));
+    function isValidUserFields(d) {
+      return d.size() <= 50 &&
+        (!('name' in d) || d.name == null || (d.name is string && d.name.size() <= 120)) &&
+        (!('email' in d) || d.email == null || (d.email is string && d.email.size() <= 200)) &&
+        (!('position' in d) || d.position == null || (d.position is string && d.position.size() <= 100)) &&
+        (!('level' in d) || d.level == null || (d.level is string && d.level.size() <= 100)) &&
+        (!('city' in d) || d.city == null || (d.city is string && d.city.size() <= 100)) &&
+        (!('bio' in d) || d.bio == null || (d.bio is string && d.bio.size() <= 1000)) &&
+        (!('phone' in d) || d.phone == null || (d.phone is string && d.phone.size() <= 40)) &&
+        (!('iban' in d) || d.iban == null || (d.iban is string && d.iban.size() <= 60)) &&
+        (!('ibanName' in d) || d.ibanName == null || (d.ibanName is string && d.ibanName.size() <= 120)) &&
+        (!('bankName' in d) || d.bankName == null || (d.bankName is string && d.bankName.size() <= 120)) &&
+        (!('clubId' in d) || d.clubId == null || (d.clubId is string && d.clubId.size() <= 128)) &&
+        (!('clubName' in d) || d.clubName == null || (d.clubName is string && d.clubName.size() <= 120)) &&
+        (!('clubLogo' in d) || d.clubLogo == null || (d.clubLogo is string && d.clubLogo.size() <= 500000)) &&
+        (!('avatar' in d) || d.avatar == null || (d.avatar is string && d.avatar.size() <= 500000)) &&
+        (!('availableNote' in d) || d.availableNote == null || (d.availableNote is string && d.availableNote.size() <= 500)) &&
+        (!('isLookingForMatch' in d) || d.isLookingForMatch == null || d.isLookingForMatch is bool) &&
+        (!('notificationsEnabled' in d) || d.notificationsEnabled == null || d.notificationsEnabled is bool) &&
+        (!('rating' in d) || d.rating == null || (d.rating is number && d.rating >= 0 && d.rating <= 10)) &&
+        (!('reliability' in d) || d.reliability == null || (d.reliability is number && d.reliability >= 0 && d.reliability <= 100)) &&
+        (!('blockedUsers' in d) || d.blockedUsers == null || (d.blockedUsers is list && d.blockedUsers.size() <= 500)) &&
+        (!('dismissedReviews' in d) || d.dismissedReviews == null || (d.dismissedReviews is list && d.dismissedReviews.size() <= 500)) &&
+        (!('stats' in d) || d.stats == null || isValidUserStatsMap(d.stats));
     }
 
     function isValidUserRatingOrStatsUpdate() {
@@ -252,34 +246,29 @@ service cloud.firestore {
         isValidOptionalString(data, 'contextId', 0, 200);
     }
 
-    function isValidClubFields(data) {
-      return isValidOptionalString(data, 'name', 1, 100) &&
-        isValidOptionalString(data, 'desc', 0, 1000) &&
-        isValidOptionalString(data, 'description', 0, 1000) &&
-        isValidOptionalString(data, 'city', 0, 100) &&
-        isValidOptionalString(data, 'district', 0, 100) &&
-        isValidOptionalString(data, 'rank', 0, 100) &&
-        isValidOptionalString(data, 'difficulty', 0, 100) &&
-        isValidOptionalString(data, 'color', 0, 40) &&
-        isValidOptionalString(data, 'inviteCode', 0, 40) &&
-        isValidOptionalString(data, 'captainId', 0, 128) &&
-        isValidOptionalString(data, 'leaderId', 0, 128) &&
-        isValidOptionalString(data, 'captainName', 0, 120) &&
-        isValidOptionalString(data, 'captainIban', 0, 60) &&
-        isValidOptionalString(data, 'captainIbanName', 0, 120) &&
-        isValidOptionalString(data, 'captainBankName', 0, 120) &&
-        isValidOptionalString(data, 'availableDate', 0, 150) &&
-        isValidOptionalString(data, 'venueName', 0, 200) &&
-        isValidOptionalString(data, 'reservationDetails', 0, 300) &&
-        isValidOptionalString(data, 'logo', 0, 500000) &&
-        isValidOptionalBool(data, 'hasReservation') &&
-        isValidOptionalNumber(data, 'points', 0, 1000000) &&
-        isValidOptionalNumber(data, 'membersCount', 0, 100) &&
-        isValidOptionalNumber(data, 'maxMembers', 1, 100) &&
-        isValidOptionalNumber(data, 'level', 1, 100) &&
-        isValidOptionalList(data, 'members', 100) &&
-        isValidOptionalList(data, 'joinRequests', 100) &&
-        (!('joinPolicy' in data) || data.joinPolicy == null || data.joinPolicy in ['open', 'request', 'invite', 'closed', 'approval']);
+    function isValidClubFields(d) {
+      return d.size() <= 45 &&
+        (!('name' in d) || d.name == null || (d.name is string && d.name.size() >= 1 && d.name.size() <= 100)) &&
+        (!('desc' in d) || d.desc == null || (d.desc is string && d.desc.size() <= 1000)) &&
+        (!('description' in d) || d.description == null || (d.description is string && d.description.size() <= 1000)) &&
+        (!('city' in d) || d.city == null || (d.city is string && d.city.size() <= 100)) &&
+        (!('district' in d) || d.district == null || (d.district is string && d.district.size() <= 100)) &&
+        (!('captainId' in d) || d.captainId == null || (d.captainId is string && d.captainId.size() <= 128)) &&
+        (!('leaderId' in d) || d.leaderId == null || (d.leaderId is string && d.leaderId.size() <= 128)) &&
+        (!('captainName' in d) || d.captainName == null || (d.captainName is string && d.captainName.size() <= 120)) &&
+        (!('captainIban' in d) || d.captainIban == null || (d.captainIban is string && d.captainIban.size() <= 60)) &&
+        (!('captainIbanName' in d) || d.captainIbanName == null || (d.captainIbanName is string && d.captainIbanName.size() <= 120)) &&
+        (!('captainBankName' in d) || d.captainBankName == null || (d.captainBankName is string && d.captainBankName.size() <= 120)) &&
+        (!('venueName' in d) || d.venueName == null || (d.venueName is string && d.venueName.size() <= 200)) &&
+        (!('reservationDetails' in d) || d.reservationDetails == null || (d.reservationDetails is string && d.reservationDetails.size() <= 300)) &&
+        (!('logo' in d) || d.logo == null || (d.logo is string && d.logo.size() <= 500000)) &&
+        (!('points' in d) || d.points == null || (d.points is number && d.points >= 0 && d.points <= 1000000)) &&
+        (!('membersCount' in d) || d.membersCount == null || (d.membersCount is number && d.membersCount >= 0 && d.membersCount <= 100)) &&
+        (!('maxMembers' in d) || d.maxMembers == null || (d.maxMembers is number && d.maxMembers >= 1 && d.maxMembers <= 100)) &&
+        (!('level' in d) || d.level == null || (d.level is number && d.level >= 1 && d.level <= 100)) &&
+        (!('members' in d) || d.members == null || (d.members is list && d.members.size() <= 100)) &&
+        (!('joinRequests' in d) || d.joinRequests == null || (d.joinRequests is list && d.joinRequests.size() <= 100)) &&
+        (!('joinPolicy' in d) || d.joinPolicy == null || d.joinPolicy in ['open', 'request', 'invite', 'closed', 'approval']);
     }
 
     function isValidClubMemberSelfChange() {
@@ -347,56 +336,37 @@ service cloud.firestore {
         );
     }
 
-    function isValidMatchData(data) {
-      return isValidOptionalString(data, 'arena', 1, 200) &&
-        isValidOptionalString(data, 'city', 1, 100) &&
-        isValidOptionalString(data, 'district', 0, 100) &&
-        isValidOptionalString(data, 'dateTime', 1, 150) &&
-        isValidOptionalString(data, 'mode', 1, 20) &&
-        isValidOptionalString(data, 'organizer', 0, 120) &&
-        isValidOptionalString(data, 'organizerId', 0, 128) &&
-        isValidOptionalString(data, 'organizerIban', 0, 60) &&
-        isValidOptionalString(data, 'organizerIbanName', 0, 120) &&
-        isValidOptionalString(data, 'organizerBankName', 0, 120) &&
-        isValidOptionalString(data, 'captainAId', 0, 128) &&
-        isValidOptionalString(data, 'captainAName', 0, 160) &&
-        isValidOptionalString(data, 'captainBId', 0, 128) &&
-        isValidOptionalString(data, 'captainBName', 0, 160) &&
-        isValidOptionalString(data, 'teamAFormation', 0, 40) &&
-        isValidOptionalString(data, 'teamBFormation', 0, 40) &&
-        isValidOptionalString(data, 'preferredPitch', 0, 200) &&
-        isValidOptionalString(data, 'preferredTimeSlot', 0, 100) &&
-        isValidOptionalString(data, 'score', 0, 40) &&
-        isValidOptionalString(data, 'difficulty', 0, 60) &&
-        isValidOptionalString(data, 'fromClubId', 0, 128) &&
-        isValidOptionalString(data, 'toClubId', 0, 128) &&
-        isValidOptionalString(data, 'challengeId', 0, 128) &&
-        isValidOptionalString(data, 'cancelledAt', 0, 60) &&
-        isValidOptionalNumber(data, 'fee', 0, 100000) &&
-        isValidOptionalNumber(data, 'totalFee', 0, 1000000) &&
-        isValidOptionalNumber(data, 'totalRequiredPlayers', 2, 50) &&
-        isValidOptionalNumber(data, 'joinedPlayersCount', 0, 50) &&
-        isValidOptionalNumber(data, 'scoreTeamA', 0, 999) &&
-        isValidOptionalNumber(data, 'scoreTeamB', 0, 999) &&
-        isValidOptionalNumber(data, 'joinTerms', 0, 10) &&
-        isValidOptionalNumber(data, 'teamAJoinTerms', 0, 10) &&
-        isValidOptionalNumber(data, 'teamBJoinTerms', 0, 10) &&
-        isValidOptionalBool(data, 'isSubscription') &&
-        isValidOptionalBool(data, 'isGkFree') &&
-        isValidOptionalBool(data, 'isRotatingGk') &&
-        isValidOptionalBool(data, 'teamAHidden') &&
-        isValidOptionalBool(data, 'teamBHidden') &&
-        isValidOptionalBool(data, 'hasReservation') &&
-        isValidOptionalBool(data, 'isPitchFlexible') &&
-        isValidOptionalBool(data, 'isTimeFlexible') &&
-        isValidOptionalMap(data, 'slots', 50) &&
-        isValidOptionalList(data, 'benchA', 50) &&
-        isValidOptionalList(data, 'benchB', 50) &&
-        isValidOptionalList(data, 'reserves', 50) &&
-        isValidOptionalList(data, 'joinRequests', 50) &&
-        (!('status' in data) || data.status in ['active', 'completed', 'cancelled', 'deleted']) &&
-        (!('matchFormatType' in data) || data.matchFormatType == null || data.matchFormatType in ['single_organizer', 'two_captains']) &&
-        (!('formaGoluTeam' in data) || data.formaGoluTeam == null || data.formaGoluTeam in ['A', 'B']);
+    function isValidMatchData(d) {
+      return d.size() <= 70 &&
+        (!('arena' in d) || d.arena == null || (d.arena is string && d.arena.size() >= 1 && d.arena.size() <= 200)) &&
+        (!('city' in d) || d.city == null || (d.city is string && d.city.size() >= 1 && d.city.size() <= 100)) &&
+        (!('dateTime' in d) || d.dateTime == null || (d.dateTime is string && d.dateTime.size() >= 1 && d.dateTime.size() <= 150)) &&
+        (!('mode' in d) || d.mode == null || (d.mode is string && d.mode.size() >= 1 && d.mode.size() <= 20)) &&
+        (!('organizer' in d) || d.organizer == null || (d.organizer is string && d.organizer.size() <= 120)) &&
+        (!('organizerId' in d) || d.organizerId == null || (d.organizerId is string && d.organizerId.size() <= 128)) &&
+        (!('organizerIban' in d) || d.organizerIban == null || (d.organizerIban is string && d.organizerIban.size() <= 60)) &&
+        (!('organizerIbanName' in d) || d.organizerIbanName == null || (d.organizerIbanName is string && d.organizerIbanName.size() <= 120)) &&
+        (!('organizerBankName' in d) || d.organizerBankName == null || (d.organizerBankName is string && d.organizerBankName.size() <= 120)) &&
+        (!('captainAId' in d) || d.captainAId == null || (d.captainAId is string && d.captainAId.size() <= 128)) &&
+        (!('captainBId' in d) || d.captainBId == null || (d.captainBId is string && d.captainBId.size() <= 128)) &&
+        (!('fromClubId' in d) || d.fromClubId == null || (d.fromClubId is string && d.fromClubId.size() <= 128)) &&
+        (!('toClubId' in d) || d.toClubId == null || (d.toClubId is string && d.toClubId.size() <= 128)) &&
+        (!('challengeId' in d) || d.challengeId == null || (d.challengeId is string && d.challengeId.size() <= 128)) &&
+        (!('score' in d) || d.score == null || (d.score is string && d.score.size() <= 40)) &&
+        (!('fee' in d) || d.fee == null || (d.fee is number && d.fee >= 0 && d.fee <= 100000)) &&
+        (!('totalFee' in d) || d.totalFee == null || (d.totalFee is number && d.totalFee >= 0 && d.totalFee <= 1000000)) &&
+        (!('totalRequiredPlayers' in d) || d.totalRequiredPlayers == null || (d.totalRequiredPlayers is number && d.totalRequiredPlayers >= 2 && d.totalRequiredPlayers <= 50)) &&
+        (!('joinedPlayersCount' in d) || d.joinedPlayersCount == null || (d.joinedPlayersCount is number && d.joinedPlayersCount >= 0 && d.joinedPlayersCount <= 50)) &&
+        (!('scoreTeamA' in d) || d.scoreTeamA == null || (d.scoreTeamA is number && d.scoreTeamA >= 0 && d.scoreTeamA <= 999)) &&
+        (!('scoreTeamB' in d) || d.scoreTeamB == null || (d.scoreTeamB is number && d.scoreTeamB >= 0 && d.scoreTeamB <= 999)) &&
+        (!('slots' in d) || d.slots == null || (d.slots is map && d.slots.size() <= 50)) &&
+        (!('benchA' in d) || d.benchA == null || (d.benchA is list && d.benchA.size() <= 50)) &&
+        (!('benchB' in d) || d.benchB == null || (d.benchB is list && d.benchB.size() <= 50)) &&
+        (!('reserves' in d) || d.reserves == null || (d.reserves is list && d.reserves.size() <= 50)) &&
+        (!('joinRequests' in d) || d.joinRequests == null || (d.joinRequests is list && d.joinRequests.size() <= 50)) &&
+        (!('status' in d) || d.status in ['active', 'completed', 'cancelled', 'deleted']) &&
+        (!('matchFormatType' in d) || d.matchFormatType == null || d.matchFormatType in ['single_organizer', 'two_captains']) &&
+        (!('formaGoluTeam' in d) || d.formaGoluTeam == null || d.formaGoluTeam in ['A', 'B']);
     }
 
     function isValidConversationData(data) {
@@ -503,7 +473,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
 
       // Hesap oluşturma: Kullanıcı kendi profilini oluşturabilir; rol ve yasak alanlarını yükseltemez
-      allow create: if isAdmin() || (
+      allow create: if (
         isOwner(userId) &&
         (!('role' in request.resource.data) || request.resource.data.role == 'user') &&
         (!('isBanned' in request.resource.data) || request.resource.data.isBanned == false) &&
@@ -511,17 +481,17 @@ service cloud.firestore {
         (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
         !('banReason' in request.resource.data) &&
         isValidUserFields(request.resource.data)
-      );
+      ) || isAdmin();
 
       // Kullanıcı yalnızca kendi profilini silebilir veya Admin silebilir (GDPR / Store uyumluluğu)
       allow delete: if isOwner(userId) || isAdmin();
 
       // Profil güncelleme:
-      // 1. Admin her alanı güncelleyebilir
-      // 2. Profil sahibi role/isBanned/banReason/isDeleted/status/deletedAt hariç kendi profilini ve blockedUsers'ı güncelleyebilir
-      // 3. Diğer oturum açmış kullanıcılar yalnızca maç sonu rating/stats güncellemesi yapabilir
-      // 4. Kulüp kaptanı yalnızca üye kabulünde veya kulüp silerken ilgili üyenin clubId/clubName/clubLogo alanlarını güncelleyebilir
-      allow update: if isAdmin() || (
+      // 1. Profil sahibi role/isBanned/banReason/isDeleted/status/deletedAt hariç kendi profilini ve blockedUsers'ı güncelleyebilir
+      // 2. Diğer oturum açmış kullanıcılar yalnızca maç sonu rating/stats güncellemesi yapabilir
+      // 3. Kulüp kaptanı yalnızca üye kabulünde veya kulüp silerken ilgili üyenin clubId/clubName/clubLogo alanlarını güncelleyebilir
+      // 4. Admin her alanı güncelleyebilir
+      allow update: if (
         isOwner(userId) &&
         (
           !('role' in request.resource.data)
@@ -550,7 +520,7 @@ service cloud.firestore {
           isValidUserRatingOrStatsUpdate() ||
           isClubCaptainManagingUserClubFields(userId)
         )
-      );
+      ) || isAdmin();
 
       // Alt koleksiyon: Kullanıcı Bildirimleri
       match /notifications/{notificationId} {
@@ -596,7 +566,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
 
       // Maç oluşturma: Organizatör veya geçerli bir kulüp meydan okumasını kabul eden B kaptanı
-      allow create: if isAdmin() || (
+      allow create: if (
         isAuthenticated() &&
         request.resource.data.keys().hasAll(['arena', 'city', 'dateTime', 'mode', 'status']) &&
         isValidMatchData(request.resource.data) &&
@@ -615,58 +585,60 @@ service cloud.firestore {
             get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data.senderId == request.resource.data.organizerId
           )
         )
-      );
+      ) || isAdmin();
 
       // Maç güncelleme:
-      // 1. Admin veya Organizatör / A Kaptanı tam yetkili (alan tipleri ve boyutları doğrulanır)
+      // 1. Organizatör / A Kaptanı tam yetkili (alan tipleri ve boyutları doğrulanır)
       // 2. B Kaptanı kendi takım/skor/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
       // 3. Normal oyuncu yalnızca kadro/yedek/rezerv/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
-      allow update: if isAuthenticated() && isValidMatchData(request.resource.data) && (
-        isAdmin() ||
-        ('organizerId' in resource.data && resource.data.organizerId == request.auth.uid) ||
-        ('captainAId' in resource.data && resource.data.captainAId == request.auth.uid) ||
-        (
-          'captainBId' in resource.data &&
-          resource.data.captainBId == request.auth.uid &&
-          (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
-          (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'slots',
-            'joinedPlayersCount',
-            'reserves',
-            'benchB',
-            'captainBId',
-            'captainBName',
-            'teamBFormation',
-            'teamBHidden',
-            'teamBJoinTerms',
-            'score',
-            'scoreTeamA',
-            'scoreTeamB',
-            'status',
-            'completedAt',
-            'formaGoluTeam',
-            'updatedAt',
-            'payments',
-            'paymentStatus',
-            'joinRequests'
-          ])
-        ) ||
-        (
-          (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'slots',
-            'joinedPlayersCount',
-            'reserves',
-            'benchA',
-            'benchB',
-            'updatedAt',
-            'payments',
-            'paymentStatus',
-            'joinRequests'
-          ])
+      // 4. Admin tam yetkili
+      allow update: if (
+        isAuthenticated() && isValidMatchData(request.resource.data) && (
+          ('organizerId' in resource.data && resource.data.organizerId == request.auth.uid) ||
+          ('captainAId' in resource.data && resource.data.captainAId == request.auth.uid) ||
+          (
+            'captainBId' in resource.data &&
+            resource.data.captainBId == request.auth.uid &&
+            (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
+            (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'slots',
+              'joinedPlayersCount',
+              'reserves',
+              'benchB',
+              'captainBId',
+              'captainBName',
+              'teamBFormation',
+              'teamBHidden',
+              'teamBJoinTerms',
+              'score',
+              'scoreTeamA',
+              'scoreTeamB',
+              'status',
+              'completedAt',
+              'formaGoluTeam',
+              'updatedAt',
+              'payments',
+              'paymentStatus',
+              'joinRequests'
+            ])
+          ) ||
+          (
+            (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'slots',
+              'joinedPlayersCount',
+              'reserves',
+              'benchA',
+              'benchB',
+              'updatedAt',
+              'payments',
+              'paymentStatus',
+              'joinRequests'
+            ])
+          )
         )
-      );
+      ) || isAdmin();
 
       // Maç silme: Yalnızca organizatör veya Admin
       allow delete: if isAuthenticated() && (
@@ -680,7 +652,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
 
       // Kulüp oluşturma: Kaptan kendi adına oluşturabilir, başlangıç puanı <= 100 olmalı
-      allow create: if isAdmin() || (
+      allow create: if (
         isAuthenticated() &&
         'captainId' in request.resource.data &&
         request.resource.data.captainId == request.auth.uid &&
@@ -691,27 +663,28 @@ service cloud.firestore {
           request.resource.data.points <= 100
         )) &&
         isValidClubFields(request.resource.data)
-      );
+      ) || isAdmin();
 
       // Kulüp güncelleme:
-      // 1. Admin tam yetkili
-      // 2. Kaptan / Lider kulübü yönetebilir (puan şişirmesi hariç)
-      // 3. Normal kullanıcı yalnızca kendi üyeliğini ekleyip çıkarabilir (joinPolicy == 'closed' / 'request' iken kendi kendine members'a ekleyemez)
-      // 4. Normal kullanıcı katılım isteği (joinRequests) ekleyebilir/çekebilir
-      // 5. Maç sonu lig puanı artışı sınırlı aralıkta (+0..+25)
-      allow update: if isAuthenticated() && isValidClubFields(request.resource.data) && (
-        isAdmin() ||
-        (
+      // 1. Kaptan / Lider kulübü yönetebilir (puan şişirmesi hariç)
+      // 2. Normal kullanıcı yalnızca kendi üyeliğini ekleyip çıkarabilir (joinPolicy == 'closed' / 'request' iken kendi kendine members'a ekleyemez)
+      // 3. Normal kullanıcı katılım isteği (joinRequests) ekleyebilir/çekebilir
+      // 4. Maç sonu lig puanı artışı sınırlı aralıkta (+0..+25)
+      // 5. Admin tam yetkili
+      allow update: if (
+        isAuthenticated() && isValidClubFields(request.resource.data) && (
           (
-            ('leaderId' in resource.data && resource.data.leaderId == request.auth.uid) ||
-            ('captainId' in resource.data && resource.data.captainId == request.auth.uid)
-          ) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['points'])
-        ) ||
-        isValidClubMemberSelfChange() ||
-        isValidClubJoinRequestUpdate() ||
-        isValidClubPointsUpdate()
-      );
+            (
+              ('leaderId' in resource.data && resource.data.leaderId == request.auth.uid) ||
+              ('captainId' in resource.data && resource.data.captainId == request.auth.uid)
+            ) &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['points'])
+          ) ||
+          isValidClubMemberSelfChange() ||
+          isValidClubJoinRequestUpdate() ||
+          isValidClubPointsUpdate()
+        )
+      ) || isAdmin();
 
       // Kulüp silme: Yalnızca kulüp lideri, kaptanı veya Admin
       allow delete: if isAuthenticated() && (
