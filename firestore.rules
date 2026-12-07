@@ -54,13 +54,22 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated() && (
-        request.auth.token.admin == true ||
-        (request.auth.token.email_verified == true && request.auth.token.email in [
-          'baranimoley@gmail.com',
-          'barandivatyali@gmail.com'
-        ]) ||
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        (
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          'email' in request.auth.token &&
+          request.auth.token.email in [
+            'baranimoley@gmail.com',
+            'barandivatyali@gmail.com'
+          ]
+        ) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          'role' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
       );
     }
 
@@ -107,8 +116,14 @@ service cloud.firestore {
         clubId.size() > 0 &&
         exists(/databases/$(database)/documents/clubs/$(clubId)) &&
         (
-          get(/databases/$(database)/documents/clubs/$(clubId)).data.captainId == request.auth.uid ||
-          get(/databases/$(database)/documents/clubs/$(clubId)).data.leaderId == request.auth.uid
+          (
+            'captainId' in get(/databases/$(database)/documents/clubs/$(clubId)).data &&
+            get(/databases/$(database)/documents/clubs/$(clubId)).data.captainId == request.auth.uid
+          ) ||
+          (
+            'leaderId' in get(/databases/$(database)/documents/clubs/$(clubId)).data &&
+            get(/databases/$(database)/documents/clubs/$(clubId)).data.leaderId == request.auth.uid
+          )
         );
     }
 
@@ -118,11 +133,18 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/clubs/$(clubId)) &&
         (
           (
+            'members' in get(/databases/$(database)/documents/clubs/$(clubId)).data &&
             get(/databases/$(database)/documents/clubs/$(clubId)).data.members is list &&
             request.auth.uid in get(/databases/$(database)/documents/clubs/$(clubId)).data.members
           ) ||
-          get(/databases/$(database)/documents/clubs/$(clubId)).data.captainId == request.auth.uid ||
-          get(/databases/$(database)/documents/clubs/$(clubId)).data.leaderId == request.auth.uid
+          (
+            'captainId' in get(/databases/$(database)/documents/clubs/$(clubId)).data &&
+            get(/databases/$(database)/documents/clubs/$(clubId)).data.captainId == request.auth.uid
+          ) ||
+          (
+            'leaderId' in get(/databases/$(database)/documents/clubs/$(clubId)).data &&
+            get(/databases/$(database)/documents/clubs/$(clubId)).data.leaderId == request.auth.uid
+          )
         );
     }
 
@@ -199,6 +221,7 @@ service cloud.firestore {
           (
             assigningClub &&
             existsAfter(/databases/$(database)/documents/clubs/$(targetClubId)) &&
+            'members' in getAfter(/databases/$(database)/documents/clubs/$(targetClubId)).data &&
             getAfter(/databases/$(database)/documents/clubs/$(targetClubId)).data.members is list &&
             userId in getAfter(/databases/$(database)/documents/clubs/$(targetClubId)).data.members
           ) ||
@@ -216,6 +239,7 @@ service cloud.firestore {
           'targetUserId', 'targetUserName', 'reason', 'details',
           'contextId', 'status', 'createdAt'
         ]) &&
+        data.keys().hasAll(['reporterId', 'status', 'targetType', 'targetId', 'reason']) &&
         data.reporterId == request.auth.uid &&
         data.status == 'open' &&
         data.targetType in ['user', 'message', 'pitch_review', 'match', 'club'] &&
@@ -260,7 +284,8 @@ service cloud.firestore {
 
     function isValidClubMemberSelfChange() {
       let prevMembers = ('members' in resource.data && resource.data.members is list) ? resource.data.members : [];
-      let newMembers = request.resource.data.members;
+      let hasNewMembers = 'members' in request.resource.data && request.resource.data.members is list;
+      let newMembers = hasNewMembers ? request.resource.data.members : [];
       let prevReqs = ('joinRequests' in resource.data && resource.data.joinRequests is list) ? resource.data.joinRequests : [];
       let addingSelf = !(request.auth.uid in prevMembers) &&
         (request.auth.uid in newMembers) &&
@@ -276,13 +301,14 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'members', 'membersCount', 'joinRequests', 'updatedAt'
         ]) &&
-        newMembers is list &&
+        hasNewMembers &&
         newMembers.size() <= 100 &&
         (addingSelf || removingSelf || unchangedMembers) &&
         (!('membersCount' in request.resource.data) || request.resource.data.membersCount == newMembers.size()) &&
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinRequests']) ||
           (
+            'joinRequests' in request.resource.data &&
             request.resource.data.joinRequests is list &&
             prevReqs.hasAll(request.resource.data.joinRequests)
           )
@@ -291,21 +317,24 @@ service cloud.firestore {
 
     function isValidClubJoinRequestUpdate() {
       let prevReqs = ('joinRequests' in resource.data && resource.data.joinRequests is list) ? resource.data.joinRequests : [];
-      let newReqs = request.resource.data.joinRequests;
+      let hasNewReqs = 'joinRequests' in request.resource.data && request.resource.data.joinRequests is list;
+      let newReqs = hasNewReqs ? request.resource.data.joinRequests : [];
       let addingReq = newReqs.size() == prevReqs.size() + 1 &&
         newReqs.hasAll(prevReqs) &&
         newReqs[newReqs.size() - 1] is map &&
+        'uid' in newReqs[newReqs.size() - 1] &&
         newReqs[newReqs.size() - 1].uid == request.auth.uid;
       let removingReq = prevReqs.hasAll(newReqs);
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinRequests', 'updatedAt']) &&
         (!('joinPolicy' in resource.data) || resource.data.joinPolicy == null || resource.data.joinPolicy != 'closed') &&
-        newReqs is list &&
+        hasNewReqs &&
         newReqs.size() <= 100 &&
         (addingReq || removingReq);
     }
 
     function isValidClubPointsUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points', 'updatedAt']) &&
+        'points' in request.resource.data &&
         request.resource.data.points is number &&
         request.resource.data.points >= 0 &&
         (
@@ -382,11 +411,13 @@ service cloud.firestore {
           'i18nKey', 'i18nParams', 'type', 'conversationId',
           'recipientId', 'participants', 'createdAt'
         ]) &&
+        'senderId' in data &&
         data.senderId is string &&
         data.senderId.size() > 0 &&
         data.senderId.size() <= 128 &&
         isValidOptionalString(data, 'senderName', 0, 120) &&
         isValidOptionalString(data, 'senderAvatar', 0, 500000) &&
+        'text' in data &&
         data.text is string &&
         data.text.size() <= 4000 &&
         isValidOptionalString(data, 'i18nKey', 0, 200) &&
@@ -416,10 +447,13 @@ service cloud.firestore {
     }
 
     function isValidPitchReviewData(data) {
-      return isValidString(data.pitchName, 1, 200) &&
+      return 'pitchName' in data &&
+        isValidString(data.pitchName, 1, 200) &&
+        'userId' in data &&
         data.userId is string &&
         data.userId.size() > 0 &&
         data.userId.size() <= 128 &&
+        'rating' in data &&
         data.rating is number &&
         data.rating >= 1 &&
         data.rating <= 5 &&
@@ -431,10 +465,12 @@ service cloud.firestore {
     }
 
     function isValidRatingData(data) {
-      return data.userId is string &&
+      return 'userId' in data &&
+        data.userId is string &&
         data.userId.size() > 0 &&
         data.userId.size() <= 128 &&
         isValidOptionalString(data, 'matchId', 1, 128) &&
+        'rating' in data &&
         data.rating is number &&
         data.rating >= 1 &&
         data.rating <= 10 &&
@@ -457,6 +493,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'targetCaptainId', 0, 128) &&
         isValidOptionalString(data, 'createdMatchId', 0, 128) &&
         isValidOptionalString(data, 'matchId', 0, 128) &&
+        'status' in data &&
         data.status in ['pending', 'accepted', 'rejected'];
     }
 
@@ -530,13 +567,19 @@ service cloud.firestore {
 
     // ─── BİLDİRİMLER KÖK KOLEKSİYONU (NOTIFICATIONS) ───
     match /notifications/{notificationId} {
-      allow read, delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read, delete: if isAuthenticated() && (
+        ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
+        isAdmin()
+      );
       allow create: if isAuthenticated() &&
         isValidNotificationData(request.resource.data) &&
+        'userId' in request.resource.data &&
         request.resource.data.userId is string;
       allow update: if isAdmin() || (
         isAuthenticated() &&
+        'userId' in resource.data &&
         resource.data.userId == request.auth.uid &&
+        'userId' in request.resource.data &&
         request.resource.data.userId == resource.data.userId &&
         isValidNotificationData(request.resource.data)
       );
@@ -558,13 +601,17 @@ service cloud.firestore {
         request.resource.data.keys().hasAll(['arena', 'city', 'dateTime', 'mode', 'status']) &&
         isValidMatchData(request.resource.data) &&
         (
-          request.resource.data.organizerId == request.auth.uid ||
+          ('organizerId' in request.resource.data && request.resource.data.organizerId == request.auth.uid) ||
           (
+            'captainBId' in request.resource.data &&
             request.resource.data.captainBId == request.auth.uid &&
+            'organizerId' in request.resource.data &&
             'challengeId' in request.resource.data &&
             request.resource.data.challengeId is string &&
             exists(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)) &&
+            'status' in get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data &&
             get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data.status == 'pending' &&
+            'senderId' in get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data &&
             get(/databases/$(database)/documents/club_challenges/$(request.resource.data.challengeId)).data.senderId == request.resource.data.organizerId
           )
         )
@@ -576,12 +623,13 @@ service cloud.firestore {
       // 3. Normal oyuncu yalnızca kadro/yedek/rezerv/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
       allow update: if isAuthenticated() && isValidMatchData(request.resource.data) && (
         isAdmin() ||
-        resource.data.organizerId == request.auth.uid ||
-        resource.data.captainAId == request.auth.uid ||
+        ('organizerId' in resource.data && resource.data.organizerId == request.auth.uid) ||
+        ('captainAId' in resource.data && resource.data.captainAId == request.auth.uid) ||
         (
+          'captainBId' in resource.data &&
           resource.data.captainBId == request.auth.uid &&
           (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
-          (!('organizerId' in request.resource.data) || request.resource.data.organizerId == resource.data.organizerId) &&
+          (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'slots',
             'joinedPlayersCount',
@@ -605,7 +653,7 @@ service cloud.firestore {
           ])
         ) ||
         (
-          (!('organizerId' in request.resource.data) || request.resource.data.organizerId == resource.data.organizerId) &&
+          (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'slots',
             'joinedPlayersCount',
@@ -622,7 +670,7 @@ service cloud.firestore {
 
       // Maç silme: Yalnızca organizatör veya Admin
       allow delete: if isAuthenticated() && (
-        resource.data.organizerId == request.auth.uid ||
+        ('organizerId' in resource.data && resource.data.organizerId == request.auth.uid) ||
         isAdmin()
       );
     }
@@ -634,6 +682,7 @@ service cloud.firestore {
       // Kulüp oluşturma: Kaptan kendi adına oluşturabilir, başlangıç puanı <= 100 olmalı
       allow create: if isAdmin() || (
         isAuthenticated() &&
+        'captainId' in request.resource.data &&
         request.resource.data.captainId == request.auth.uid &&
         (!('leaderId' in request.resource.data) || request.resource.data.leaderId == request.auth.uid) &&
         (!('points' in request.resource.data) || (
@@ -653,7 +702,10 @@ service cloud.firestore {
       allow update: if isAuthenticated() && isValidClubFields(request.resource.data) && (
         isAdmin() ||
         (
-          (resource.data.leaderId == request.auth.uid || resource.data.captainId == request.auth.uid) &&
+          (
+            ('leaderId' in resource.data && resource.data.leaderId == request.auth.uid) ||
+            ('captainId' in resource.data && resource.data.captainId == request.auth.uid)
+          ) &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['points'])
         ) ||
         isValidClubMemberSelfChange() ||
@@ -663,8 +715,8 @@ service cloud.firestore {
 
       // Kulüp silme: Yalnızca kulüp lideri, kaptanı veya Admin
       allow delete: if isAuthenticated() && (
-        resource.data.leaderId == request.auth.uid ||
-        resource.data.captainId == request.auth.uid ||
+        ('leaderId' in resource.data && resource.data.leaderId == request.auth.uid) ||
+        ('captainId' in resource.data && resource.data.captainId == request.auth.uid) ||
         isAdmin()
       );
     }
@@ -680,7 +732,9 @@ service cloud.firestore {
     match /pitch_proposals/{proposalId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
+        'userId' in request.resource.data &&
         request.resource.data.userId == request.auth.uid &&
+        'status' in request.resource.data &&
         request.resource.data.status == 'pending' &&
         isValidOptionalString(request.resource.data, 'pitchId', 0, 128) &&
         isValidOptionalString(request.resource.data, 'pitchName', 1, 200) &&
@@ -696,18 +750,21 @@ service cloud.firestore {
     match /pitch_reviews/{reviewId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
+        'userId' in request.resource.data &&
         request.resource.data.userId == request.auth.uid &&
         isValidPitchReviewData(request.resource.data);
       allow update: if isAuthenticated() && (
         isAdmin() ||
         (
+          'userId' in resource.data &&
           resource.data.userId == request.auth.uid &&
+          'userId' in request.resource.data &&
           request.resource.data.userId == resource.data.userId &&
           isValidPitchReviewData(request.resource.data)
         )
       );
       allow delete: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
+        ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
         isAdmin()
       );
     }
@@ -716,12 +773,15 @@ service cloud.firestore {
     match /ratings/{ratingId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
+        'userId' in request.resource.data &&
         request.resource.data.userId == request.auth.uid &&
         isValidRatingData(request.resource.data);
       allow update: if isAuthenticated() && (
         isAdmin() ||
         (
+          'userId' in resource.data &&
           resource.data.userId == request.auth.uid &&
+          'userId' in request.resource.data &&
           request.resource.data.userId == resource.data.userId &&
           isValidRatingData(request.resource.data)
         )
@@ -733,7 +793,9 @@ service cloud.firestore {
     match /club_challenges/{challengeId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
+        'senderId' in request.resource.data &&
         request.resource.data.senderId == request.auth.uid &&
+        'status' in request.resource.data &&
         request.resource.data.status == 'pending' &&
         isValidClubChallengeData(request.resource.data);
       allow update: if isAuthenticated() &&
@@ -741,21 +803,26 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
+            'senderId' in resource.data &&
+            'senderId' in request.resource.data &&
             request.resource.data.senderId == resource.data.senderId &&
             (
               resource.data.senderId == request.auth.uid ||
-              resource.data.toCaptainId == request.auth.uid ||
-              resource.data.targetCaptainId == request.auth.uid ||
+              ('toCaptainId' in resource.data && resource.data.toCaptainId == request.auth.uid) ||
+              ('targetCaptainId' in resource.data && resource.data.targetCaptainId == request.auth.uid) ||
               (
-                resource.data.toClubId != null &&
+                'toClubId' in resource.data &&
+                resource.data.toClubId is string &&
+                resource.data.toClubId.size() > 0 &&
                 exists(/databases/$(database)/documents/clubs/$(resource.data.toClubId)) &&
+                'captainId' in get(/databases/$(database)/documents/clubs/$(resource.data.toClubId)).data &&
                 get(/databases/$(database)/documents/clubs/$(resource.data.toClubId)).data.captainId == request.auth.uid
               )
             )
           )
         );
       allow delete: if isAuthenticated() && (
-        resource.data.senderId == request.auth.uid ||
+        ('senderId' in resource.data && resource.data.senderId == request.auth.uid) ||
         isAdmin()
       );
     }
@@ -772,7 +839,7 @@ service cloud.firestore {
           conversationId != 'general_chat' &&
           (
             conversationId.matches('.*' + request.auth.uid + '.*') ||
-            (resource != null && resource.data.participants is list && request.auth.uid in resource.data.participants)
+            (resource != null && 'participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
           )
         )
       );
@@ -785,6 +852,7 @@ service cloud.firestore {
         (
           !conversationId.matches('^(match_|club_).*') &&
           conversationId != 'general_chat' &&
+          'participants' in request.resource.data &&
           request.resource.data.participants is list &&
           request.auth.uid in request.resource.data.participants
         )
@@ -799,6 +867,7 @@ service cloud.firestore {
           !conversationId.matches('^(match_|club_).*') &&
           conversationId != 'general_chat' &&
           resource != null &&
+          'participants' in resource.data &&
           resource.data.participants is list &&
           request.auth.uid in resource.data.participants &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants']) || request.resource.data.participants == resource.data.participants)
@@ -817,9 +886,10 @@ service cloud.firestore {
             conversationId != 'general_chat' &&
             (
               conversationId.matches('.*' + request.auth.uid + '.*') ||
-              resource.data.senderId == request.auth.uid ||
+              ('senderId' in resource.data && resource.data.senderId == request.auth.uid) ||
               (
                 exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                'participants' in get(/databases/$(database)/documents/conversations/$(conversationId)).data &&
                 get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants is list &&
                 request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
               )
@@ -849,11 +919,13 @@ service cloud.firestore {
             (
               (
                 exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                'participants' in get(/databases/$(database)/documents/conversations/$(conversationId)).data &&
                 get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants is list &&
                 request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
               ) ||
               (
                 existsAfter(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                'participants' in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data &&
                 getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants is list &&
                 request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
               )
@@ -864,14 +936,16 @@ service cloud.firestore {
         allow update: if isAuthenticated() && (
           isAdmin() ||
           (
+            'senderId' in resource.data &&
             resource.data.senderId == request.auth.uid &&
+            'senderId' in request.resource.data &&
             request.resource.data.senderId == resource.data.senderId &&
             isValidMessageData(request.resource.data)
           )
         );
 
         allow delete: if isAuthenticated() && (
-          resource.data.senderId == request.auth.uid ||
+          ('senderId' in resource.data && resource.data.senderId == request.auth.uid) ||
           isAdmin()
         );
       }
