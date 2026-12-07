@@ -1,0 +1,160 @@
+{
+  "appId": "com.hiv.halisaha",
+  "slug": "hiv",
+  "version": "1.0.4",
+  "versionCode": 5,
+  "strategy": {
+    "primaryMarket": "TR",
+    "primaryMarketingLocale": "tr-TR",
+    "appDefaultLocale": "en",
+    "supportedLocales": ["tr-TR", "en-US"],
+    "positioningNote": "Uygulama içi varsayılan dil EN olmakla birlikte, saha veritabanı ve operasyon odağı nedeniyle mağaza vitrininde ve pazarlamada birincil hedef Türkiye pazarıdır."
+  },
+  "urls": {
+    "web": "https://hiv-halisaha.vercel.app/",
+    "privacyPolicy": "https://hiv-halisaha.vercel.app/privacy.html",
+    "accountDeletion": "https://hiv-halisaha.vercel.app/delete-account.html",
+    "support": "https://hiv-halisaha.vercel.app/",
+    "googlePlayBeta": "https://play.google.com/apps/testing/com.hiv.halisaha"
+  },
+  "categories": {
+    "googlePlay": "SPORTS",
+    "appStore": {
+      "primary": "Sports",
+      "secondary": "Social Networking"
+    },
+    "huaweiAppGallery": "Sports"
+  },
+  "hqSummary": {
+    "ad": "H.İ.V. — Halısaha İhtiyacım Var",
+    "durum": "Kapalı Beta",
+    "aciklama": "Halı saha maçı bul, eksik oyuncu ve kaleci tamamla, 2D sahada taktik kur, komisyonsuz IBAN ödeme takibi yap ve kulübünü kur.",
+    "ad_en": "H.İ.V. — Turf Pitch & Matches",
+    "durum_en": "Closed Beta",
+    "aciklama_en": "Find local turf football matches in Turkey, recruit missing players and goalkeepers, set 2D tactics, track match fees commission-free, and build your club."
+  },
+  "locales": {
+    "tr": {
+      "googlePlay": {
+        "title": "H.İ.V. - Halı Saha & Maç Bul",
+        "shortDescription": "Halı saha maçı bul, eksik oyuncu & kaleci tamamla, taktik kur, ödeme takip et.",
+        "fullDescription": "H.İ.V. (Halısaha İhtiyacım Var), Türkiye'deki halı saha oyuncularını, maç organizatörlerini ve amatör kulüpleri tek bir çatı altında buluşturan maç organizasyon ve kadro yönetimi uygulamasıdır.\n\nWhatsApp gruplarındaki dağınık listelere, maça son dakika kalan eksik oyuncu krizlerine ve \"kim IBAN'a attı, kim nakit verecek?\" karmaşasına son verin.\n\nNeden H.İ.V.?\n• MAÇ BUL & EKSİK OYUNCU / KALECİ TAMAMLA: Şehir, ilçe, tarih, maç formatı (6v6, 7v7, 8v8), saha durumu (Sahası Hazır / Saha Aranıyor), mevki (KL, DF, OS, FV) ve oyuncu puanı aralığına göre açık maçları filtrele. Oynamak istediğin günler için \"Maç Arıyorum\" sinyalini aç, organizatörler seni kolayca bulsun.\n• İNTERAKTİF 2D TAKTİK SAHA & KADRO YÖNETİMİ: 2-3-1, 3-2-1, 2-2-2 ve 3-1-2 dizilişleriyle kadronu görsel sahada kur. Tek organizatör veya Çift Kaptan (A ve B takımı) modunu seç; istersen kadronu ve taktiğini rakipten gizle. Yedek kulübesini yönet; kadrodan biri ayrıldığında yedek sırasından oyuncu otomatik olarak asıl kadroya terfi etsin.\n• KOMİSYONSUZ ŞEFFAF ÖDEME DEFTERİ: Uygulama içi kart komisyonu veya cüzdan kesintisi yok! Kaptanın IBAN bilgisini tek dokunuşla kopyala (FAST uyumlu), \"Ödedim\" bildirimi gönder ya da sahada nakit seçeneğini işaretle. \"Kaleciler Ücretsiz\" ve \"Kale Dönmeli\" seçenekleriyle adil saha hesabı tut; organizatör ödemeleri tek listeden (Ödendi, Onay Bekliyor, Sahada Nakit, Ödenmedi, Muaf) takip etsin.\n• GÜVENİLİRLİK SKORU, MVP & HİKAYE KARTI: Geç iptallerde işleyen kademeli güvenilirlik puanı ile son dakika aksaklıklarını azalt. Maç bitiminde skoru gir, takım arkadaşlarına 1-10 arası puan ver, oyun tarzı etiketleri ekle, maçın MVP'sini oyla ve 9:16 dikey hikaye kartı önizlemesini sosyal medyada paylaş.\n• KULÜP KUR, MEYDAN OKU & LİGDE YÜKSEL: Kendi kulübünü kur, 8 haneli davet koduyla arkadaşlarını topla, rakip kulüplere meydan oku (kabul edildiğinde 7v7 maç odası otomatik açılır) ve kulüp sıralamasında üst basamaklara tırman.\n• AKILLI MAÇ GÜNÜ YARDIMCILARI:\n  - 81 il ve ilçe için canlı hava durumu ve yağmur/rüzgar uyarısı\n  - Cihaz takvimine (.ics) veya Google Takvim'e tek tıkla ekleme\n  - Haftalık sabit ekipler için tek dokunuşla \"Haftaya Tekrarla\"\n  - Çift kanallı maç sohbeti: Herkese açık Genel Sohbet ve yalnızca kendi takımına özel Takım Taktiği Odası\n  - Kayıtlı saha bilgileri (zemin, duş, aydınlatma, otopark), saha yorumlama ve dış Google Haritalar üzerinden yol tarifi\n  - 5 farklı karanlık ve aydınlık tema seçeneği (Volt Kinetic dahil) ile göz yormayan modern arayüz\n\nHemen hesabını oluştur, sana en yakın halı saha maçını bul ya da kendi maç odanı açıp sahaya çık!",
+        "releaseNotes": "v1.0.3 Yenilikleri:\n• Türkçe karakter destekli arama ve filtreleme iyileştirmeleri\n• Maç ve kulüp organizasyonları için toplu bildirim merkezi geliştirmeleri\n• Performans, kararlılık ve yönlendirme düzeltmeleri"
+      },
+      "appStore": {
+        "name": "H.İ.V. - Halı Saha & Maç Bul",
+        "subtitle": "Oyuncu Bul, Kadro & Taktik Kur",
+        "promotionalText": "Türkiye'nin halı saha organizasyon ağı açılıyor! Son dakika eksik oyuncu krizine ve IBAN karmaşasına son ver; kadronu 2D sahada kur, maçın MVP'sini seç.",
+        "keywords": "halısaha,kaleci,eksik,futbol,takım,kulüp,lig,mvp,puanlama,iban,organizasyon,yedek,rakip,saha,forma",
+        "description": "H.İ.V. (Halısaha İhtiyacım Var), Türkiye'deki halı saha oyuncularını, maç organizatörlerini ve amatör kulüpleri tek bir çatı altında buluşturan maç organizasyon ve kadro yönetimi uygulamasıdır.\n\nWhatsApp gruplarındaki dağınık listelere, maça son dakika kalan eksik oyuncu krizlerine ve \"kim IBAN'a attı, kim nakit verecek?\" karmaşasına son verin.\n\nÖNE ÇIKAN ÖZELLİKLER:\n• Maç Bul & Eksik Oyuncu / Kaleci Tamamla: Şehir, ilçe, tarih, maç formatı (6v6, 7v7, 8v8), saha rezervasyon durumu, mevki (KL, DF, OS, FV) ve oyuncu puanına göre maç ara. \"Maç Arıyorum\" sinyalini açarak boşta olduğun günleri duyur.\n• İnteraktif 2D Taktik Saha: 2-3-1, 3-2-1, 2-2-2 ve 3-1-2 dizilişleriyle kadronu sahaya yerleştir, çift kaptan moduyla A ve B takımlarını yönet, taktiğini rakipten gizle. Yedek kulübesi sayesinde kadrodan ayrılan olursa yedek oyuncu otomatik asıl kadroya alınır.\n• Komisyonsuz Şeffaf Ödeme Takibi: Uygulama içi kart kesintisi olmadan kaptanın IBAN'ını tek dokunuşla kopyala (FAST uyumlu), \"Ödedim\" bildir veya sahada nakit işaretle. \"Kaleciler Ücretsiz\" ve \"Kale Dönmeli\" seçeneklerini kullan.\n• Güvenilirlik Puanı, MVP & Hikaye Kartı: Geç iptal yapanlar için kademeli güvenilirlik skoru sistemi. Maç sonrası 1-10 puanlama, oyun tarzı etiketleri, MVP seçimi, 10 başarı rozeti ve 9:16 hikaye kartı paylaşımı.\n• Kulüp Sistemi & Sıralama: 8 haneli davet koduyla kulübünü kur, başka kulüplere meydan oku ve puan sıralamasında yüksel.\n• Maç Günü Kolaylıkları: 81 il/ilçe canlı hava durumu uyarısı, takvime ekleme, tek tıkla \"Haftaya Tekrarla\", Genel + Gizli Takım Sohbeti, saha değerlendirmeleri ve Google Haritalar yol tarifi.\n\nHemen katıl, ekibini kur ve haftalık halı saha keyfini profesyonelce yönet!",
+        "whatsNew": "v1.0.3 Yenilikleri:\n• Türkçe karakter destekli arama ve filtreleme iyileştirmeleri\n• Maç ve kulüp organizasyonları için toplu bildirim merkezi geliştirmeleri\n• Performans, kararlılık ve yönlendirme düzeltmeleri"
+      },
+      "huaweiAppGallery": {
+        "appName": "H.İ.V. - Halı Saha & Maç Bul",
+        "briefIntro": "Halı saha maçı bul, eksik oyuncu & kaleci tamamla, taktik kur, ödeme takip et.",
+        "fullIntro": "H.İ.V. (Halısaha İhtiyacım Var), Türkiye'deki halı saha maçlarını organize etmek, eksik oyuncu veya kaleci bulmak ve amatör kulübünü yönetmek için tasarlanmış kapsamlı bir spor topluluğu uygulamasıdır.\n\n• Maç Arama & Eksik Oyuncu Tamamlama: Şehir, ilçe, tarih, format (6v6, 7v7, 8v8), pozisyon ve puan aralığına göre maçları filtrele veya \"Maç Arıyorum\" sinyali aç.\n• 2D Taktik Saha & Yedek Yönetimi: Hazır dizilişlerle kadronu kur, çift kaptan sistemiyle rakip kaptan ata, yedek kulübesinden otomatik kadro terfisiyle maçın iptal olmasını önle.\n• Komisyonsuz IBAN & Nakit Ödeme Defteri: Kaptan IBAN'ını tek dokunuşla kopyala, ödeme durumunu bildir ve kaleciler ücretsiz/kale dönmeli kurallarıyla şeffaf hesap tut.\n• Maç Sonu Puanlama & MVP: Oyuncuları 1-10 arası puanla, maçın MVP'sini seç, güvenilirlik puanını koru ve 9:16 hikaye kartını paylaş.\n• Kulüp Ligi & Akıllı Araçlar: Kulüp kur, meydan oku, 81 il/ilçe hava durumu uyarısı al, takvime ekle ve maçını tek tıkla haftaya tekrarla."
+      }
+    },
+    "en": {
+      "googlePlay": {
+        "title": "H.İ.V. - Turf Pitch & Matches",
+        "shortDescription": "Find turf football matches in Turkey, fill squads, set tactics & track fees.",
+        "fullDescription": "H.İ.V. (Halısaha İhtiyacım Var) is a local turf football (halı saha) match organizer, player finder, and club management app built for football communities across Turkey.\n\nSay goodbye to messy WhatsApp lists, last-minute missing goalkeeper panics, and endless \"who paid the pitch fee?\" follow-ups.\n\nKEY FEATURES:\n• FIND MATCHES & RECRUIT PLAYERS: Filter open games by city, district, date, format (6v6, 7v7, 8v8), pitch status (Booked / Looking for Pitch), position (GK, DEF, MID, FWD), and player rating. Turn on your \"Looking for a Match\" signal so captains can invite you.\n• INTERACTIVE 2D TACTICS BOARD & SQUAD SLOTS: Build your lineup on a 2D pitch with 2-3-1, 3-2-1, 2-2-2, and 3-1-2 formations. Manage single-organizer or dual-captain (Team A vs Team B) matches, optionally hide tactics from the opponent, and rely on automatic reserve promotion when a player drops out.\n• COMMISSION-FREE FEE TRACKER: Zero platform fees or card surcharges. Copy the captain's IBAN in one tap, mark \"I Paid\" or \"Cash at Pitch\", and configure \"Goalkeepers Free\" or \"Rotating GK\" rules with a transparent ledger for organizers.\n• RELIABILITY SCORE, POST-MATCH MVP & STORY CARDS: Graduated reliability penalties deter last-minute cancellations. After the whistle, submit match scores, rate teammates (1–10), vote for the Match MVP, unlock 10 achievement badges, and share 9:16 story summary cards.\n• CLUBS, CHALLENGES & RANKINGS: Create your own club with an 8-digit invite code, challenge rival clubs (auto-opening a 7v7 match room when accepted), and climb club rankings.\n• MATCHDAY UTILITIES: Live weather & rain/wind alerts for all 81 Turkish provinces, one-tap calendar export (.ics / Google Calendar), \"Repeat Next Week\" cloning for regular groups, dual-channel match chat (Public + Private Team Tactics Room), pitch details with external Google Maps directions, and 5 dark/light themes including Volt Kinetic.\n\nJoin H.İ.V. today and organize every turf pitch match like a pro.",
+        "releaseNotes": "What's new in v1.0.3:\n• Improved Turkish character search and filtering\n• Enhanced in-app notification center for match & club updates\n• Performance, routing, and stability fixes"
+      },
+      "appStore": {
+        "name": "H.İ.V. - Turf Pitch & Matches",
+        "subtitle": "5-a-Side Squad, Tactics & MVP",
+        "promotionalText": "Stop last-minute dropouts and messy group chats! Find local turf football matches in Turkey, set 2D lineups, track IBAN fees commission-free, and vote MVP.",
+        "keywords": "halisaha,soccer,football,pickup,goalkeeper,lineup,club,league,turkey,istanbul,ankara,izmir,teammate",
+        "description": "H.İ.V. (Halısaha İhtiyacım Var) is the turf football (halı saha) match organizer and squad management app designed for players, captains, and amateur clubs in Turkey.\n\nNo more chaotic group chats, last-minute missing keepers, or confusion over pitch fees.\n\nWHAT YOU CAN DO:\n• Find Matches & Fill Missing Positions: Search games by city, district, date, format (6v6, 7v7, 8v8), pitch status, position (GK/DEF/MID/FWD), and rating range—or broadcast your \"Looking for a Match\" status.\n• 2D Tactical Lineups & Auto-Reserves: Set formations (2-3-1, 3-2-1, 2-2-2, 3-1-2), assign dual captains, hide tactics from rivals, and let reserve players automatically fill open spots if someone leaves.\n• Transparent Commission-Free Fee Ledger: Copy the organizer's IBAN in one tap, report transfers or cash payments, and enable \"Goalkeepers Free\" or \"Rotating GK\" rules.\n• Reliability Score, Post-Match Ratings & MVP: Reduce no-shows with reliability tracking. Rate players 1–10, vote for the Match MVP, collect 10 badges, and share 9:16 story cards.\n• Clubs & Rankings: Build a club, share an 8-digit invite code, challenge rival teams, and track standings.\n• Matchday Tools: Weather alerts across 81 Turkish provinces, calendar export, one-tap weekly match cloning, separate Public and Private Team Tactics chats, pitch reviews, and external Google Maps directions.\n\nDownload H.İ.V., lock in your squad, and focus on the game.",
+        "whatsNew": "What's new in v1.0.3:\n• Improved Turkish character search and filtering\n• Enhanced in-app notification center for match & club updates\n• Performance, routing, and stability fixes"
+      },
+      "huaweiAppGallery": {
+        "appName": "H.İ.V. - Turf Pitch & Matches",
+        "briefIntro": "Find turf football matches in Turkey, fill squads, set tactics & track fees.",
+        "fullIntro": "H.İ.V. (Halısaha İhtiyacım Var) helps turf football players and amateur clubs in Turkey organize matches, fill missing positions, set 2D tactics, and track pitch fees without commissions.\n\n• Match & Player Finder: Filter matches by city, district, date, format (6v6–8v8), position, and player rating.\n• 2D Tactics Board & Reserves: Pick formations, manage Team A/B captains, hide lineups from opponents, and auto-promote reserves.\n• Commission-Free Fee Tracker: Copy IBAN in one tap, confirm payments, and set goalkeeper fee exemptions.\n• Post-Match MVP & Story Cards: Score teammates 1–10, vote MVP, maintain your reliability score, and share 9:16 match cards.\n• Clubs & Smart Matchday Tools: Create clubs, challenge rivals, check 81-province weather alerts, export to calendar, and repeat weekly matches in one tap."
+      }
+    }
+  },
+  "screenshots": [
+    {
+      "order": 1,
+      "sourceScreen": "mobile-app/app/match-room.tsx",
+      "theme": "dark-neon",
+      "tr": {
+        "headline": "Kadronu 2D Sahada Kur, Maça Hazır Ol",
+        "subheadline": "Hazır dizilişler, çift kaptan modu ve yedekten otomatik terfi"
+      },
+      "en": {
+        "headline": "Build Your 2D Tactical Lineup",
+        "subheadline": "Switch formations, manage dual captains & auto-promote reserves"
+      }
+    },
+    {
+      "order": 2,
+      "sourceScreen": "mobile-app/app/(tabs)/search.tsx",
+      "theme": "dark-neon",
+      "tr": {
+        "headline": "Eksik Oyuncu ve Kaleci Derdi Bitti",
+        "subheadline": "Şehir, ilçe, tarih, mevki ve puan aralığına göre maç veya oyuncu bul"
+      },
+      "en": {
+        "headline": "Fill Missing Players & Keepers Fast",
+        "subheadline": "Filter matches and free agents by city, format, position & rating"
+      }
+    },
+    {
+      "order": 3,
+      "sourceScreen": "mobile-app/app/match-room.tsx (MatchPaymentModal)",
+      "theme": "dark-neon",
+      "tr": {
+        "headline": "Kaptan IBAN & Saha Ücreti Tek Ekranda",
+        "subheadline": "Komisyonsuz ödeme defteri, FAST IBAN kopyala ve kaleciler ücretsiz seçeneği"
+      },
+      "en": {
+        "headline": "Commission-Free Match Fee Tracker",
+        "subheadline": "One-tap IBAN copy, cash tracking & goalkeeper fee exemptions"
+      }
+    },
+    {
+      "order": 4,
+      "sourceScreen": "mobile-app/app/rate-match.tsx (MatchStoryModal)",
+      "theme": "dark-neon",
+      "tr": {
+        "headline": "Maçın MVP'sini Seç, Hikayede Paylaş",
+        "subheadline": "1-10 oyuncu puanlama, oyun tarzı etiketleri ve 9:16 hikaye kartı"
+      },
+      "en": {
+        "headline": "Vote Match MVP & Share Story Cards",
+        "subheadline": "Rate teammates 1–10 and export 9:16 matchday cards"
+      }
+    },
+    {
+      "order": 5,
+      "sourceScreen": "mobile-app/app/(tabs)/clubs.tsx",
+      "theme": "dark-neon",
+      "tr": {
+        "headline": "Kulübünü Kur, Rakip Takımlara Meydan Oku",
+        "subheadline": "8 haneli davet kodu, kulüp sıralaması ve otomatik 7v7 maç odası"
+      },
+      "en": {
+        "headline": "Create Your Club & Challenge Rivals",
+        "subheadline": "Invite teammates by code, climb rankings & schedule 7v7 clashes"
+      }
+    },
+    {
+      "order": 6,
+      "sourceScreen": "mobile-app/app/(tabs)/profile.tsx",
+      "theme": "dark-neon",
+      "tr": {
+        "headline": "İstatistiklerin, Rozetlerin ve Güvenilirlik Puanın",
+        "subheadline": "Gol, asist, MVP, 10 başarı rozeti ve güvenilirlik karnesi"
+      },
+      "en": {
+        "headline": "Track Stats, Badges & Reliability",
+        "subheadline": "Follow goals, assists, MVP awards, 10 badges & attendance score"
+      }
+    }
+  ]
+}

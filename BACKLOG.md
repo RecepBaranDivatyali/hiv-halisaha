@@ -7,11 +7,10 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - Şu an açık P0 görev yok.
 
 ## P1
-- [ ] `[Yayınlama]` Genel Müdürlük sohbetinde `onay hiv-20261206113435` ile Google Play v1.0.3 yüklemesini onayla.
-- [ ] `[Yayınlama]` App Store Connect'te v1.0.3 (Build 4 zaten bağlı) için eksik ilk kurulum alanlarını doldur (Gizlilik Politikası URL, Açıklama, Anahtar Kelimeler, Destek URL, Telif Hakkı, İnceleme İletişim Bilgisi, iPhone Ekran Görüntüleri, Birincil Kategori, İçerik Hakları, Yaş Derecelendirmesi, Uygulama Gizliliği, Fiyatlandırma) ve `deploy-ios.yml` → `submit_only` ile incelemeye gönder.
+- [ ] `[Pazarlama]` **Imoley Studio İlk Tanıtım Videosu (EN + TR):** 6 resmi hesap (`@imoleystudio` EN / `@imoleystudiotr` TR — YouTube, Instagram, TikTok) için Roamo (`Gezgin\pazarlama-ciktilari\roamo-tiktok-*-final.mp4`) ile aynı **`Vibe Coding Diary · Episode N` / `Vibe Coding Günlüğü · Bölüm N`** formatında (9:16 dikey, 24–30 sn, koyu grid + canlı ekran kayıtlı 3B cihaz + nöral seslendirme + kısık müzik, filigransız) ilk tanıtım videolarını `.gitignore`lu `pazarlama-ciktilari/` klasörüne üret (`HQ-PROTOKOL.md` Bölüm 10).
+- [ ] `[Yayınlama]` Genel Müdürlük sohbetinde `onay hiv-20261207123303` ile Google Play v1.0.4 yüklemesini onayla; iOS CI (`ios-v1.0.4`) tamamlandığında Apple inceleme durumunu doğrula.
 - [ ] `[Yayınlama]` Huawei AppGallery Connect'te H.İ.V. App ID'sini oluşturup `proje.json` → `yayin.huawei.appId` alanına ekle ve Huawei yayınını aç.
-- [ ] `[Pazarlama]` Açık yayın için mağaza vitrin metinlerini, ekran görüntüsü senaryolarını (`store-metadata.json`) ve halı saha oyuncuları/kulüpleri büyüme planını hazırla.
-- [ ] `[Yayınlama]` Sertleştirilmiş `firestore.rules` (`reports`, `blockedUsers`, kulüp/sohbet kuralları) dosyasını `firebase deploy --only firestore:rules` ile canlıya yayınla.
+- [ ] `[Yayınlama]` `store-metadata.json` (TR ana + EN ikincil) metinlerini Google Play ve Huawei'ye senkronize et (App Store ve HQ ekran görüntüleri yenilendi; Google Play Console vitrin görsellerini `store-assets/android-play/` ile güncelle).
 - [ ] `[Geliştirme]` Kapalı beta kullanıcılarından gelen geri bildirimleri topla ve kritik UX/performans iyileştirmelerini uygula.
 
 ## P2

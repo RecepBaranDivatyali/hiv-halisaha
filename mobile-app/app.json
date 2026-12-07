@@ -3,7 +3,7 @@
     "name": "HIV Halisaha",
     "slug": "hiv-halisaha",
     "owner": "baranimoley",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "description": "H.İ.V. — Find football pitches, join local matches, and build your club.",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
@@ -12,7 +12,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.hiv.halisaha",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -28,7 +28,7 @@
         "backgroundColor": "#0A0D10"
       },
       "package": "com.hiv.halisaha",
-      "versionCode": 4,
+      "versionCode": 5,
       "backgroundColor": "#0A0D10",
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",

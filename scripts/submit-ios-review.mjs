@@ -403,23 +403,94 @@ async function main() {
       );
       targetVersion = patched?.data || draft;
     } else {
-      console.log(`Yeni App Store sürümü oluşturuluyor: ${cfg.appVersion}...`);
-      const created = await ascRequest('POST', '/v1/appStoreVersions', {
-        data: {
-          type: 'appStoreVersions',
-          attributes: {
-            platform: 'IOS',
-            versionString: cfg.appVersion,
-            releaseType: 'AFTER_APPROVAL',
-          },
-          relationships: {
-            app: {
-              data: { type: 'apps', id: appId },
+      const waitingVersion = versions.find(
+        (v) => v.attributes?.appStoreState === 'WAITING_FOR_REVIEW'
+      );
+
+      if (waitingVersion) {
+        console.log(
+          `Önceki sürüm (${waitingVersion.attributes?.versionString}, id: ${waitingVersion.id}) WAITING_FOR_REVIEW durumunda — yeni sürüm (${cfg.appVersion}) ile değiştirmek için önceki inceleme talebi geri çekiliyor...`
+        );
+        const waitingSubRes = await ascRequest(
+          'GET',
+          `/v1/apps/${encodeURIComponent(
+            appId
+          )}/reviewSubmissions?filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW`
+        );
+        const oldSub = waitingSubRes?.data?.[0];
+        if (!oldSub?.id) {
+          throw new Error(
+            `Sürüm ${waitingVersion.attributes?.versionString} WAITING_FOR_REVIEW durumunda ancak iptal edilecek reviewSubmission bulunamadı.`
+          );
+        }
+
+        await ascRequest(
+          'PATCH',
+          `/v1/reviewSubmissions/${encodeURIComponent(oldSub.id)}`,
+          {
+            data: {
+              type: 'reviewSubmissions',
+              id: oldSub.id,
+              attributes: { canceled: true },
+            },
+          }
+        );
+        console.log(`Önceki reviewSubmission (${oldSub.id}) iptal edildi. Taslak sürümün düzenlenebilir olması bekleniyor...`);
+
+        let editableAfterCancel = null;
+        const cancelDeadline = Date.now() + 60 * 1000;
+        while (Date.now() < cancelDeadline) {
+          await sleep(5000);
+          const refreshed = await ascRequest(
+            'GET',
+            `/v1/apps/${encodeURIComponent(appId)}/appStoreVersions?filter[platform]=IOS&limit=20`
+          );
+          editableAfterCancel = (refreshed?.data || []).find((v) =>
+            EDITABLE_STATES.has(v.attributes?.appStoreState)
+          );
+          if (editableAfterCancel) break;
+        }
+
+        if (!editableAfterCancel) {
+          throw new Error(
+            'Önceki inceleme talebi iptal edildi ancak 60 saniye içinde düzenlenebilir sürüm hazır olmadı.'
+          );
+        }
+
+        console.log(
+          `Geri çekilen sürüm (${editableAfterCancel.attributes?.versionString} -> ${cfg.appVersion}) güncelleniyor (id: ${editableAfterCancel.id})...`
+        );
+        const patched = await ascRequest(
+          'PATCH',
+          `/v1/appStoreVersions/${encodeURIComponent(editableAfterCancel.id)}`,
+          {
+            data: {
+              type: 'appStoreVersions',
+              id: editableAfterCancel.id,
+              attributes: { versionString: cfg.appVersion },
+            },
+          }
+        );
+        targetVersion = patched?.data || editableAfterCancel;
+      } else {
+        console.log(`Yeni App Store sürümü oluşturuluyor: ${cfg.appVersion}...`);
+        const created = await ascRequest('POST', '/v1/appStoreVersions', {
+          data: {
+            type: 'appStoreVersions',
+            attributes: {
+              platform: 'IOS',
+              versionString: cfg.appVersion,
+              releaseType: 'AFTER_APPROVAL',
+            },
+            relationships: {
+              app: {
+                data: { type: 'apps', id: appId },
+              },
             },
           },
-        },
-      });
-      targetVersion = created?.data;
+        });
+        targetVersion = created?.data;
+      }
     }
   }
 
