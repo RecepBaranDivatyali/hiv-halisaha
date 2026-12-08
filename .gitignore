@@ -50,3 +50,4 @@ firebase-adminsdk*.json
 # Local seed/store export assets
 scripts/create-demo-user.mjs
 store-assets/
+pazarlama-ciktilari/
