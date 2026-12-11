@@ -889,8 +889,8 @@ export const dbService = {
 
         // Yedek listesindeyse veya kulübedeyse (Bench), asil kadroya geçtiği için kaldır
         const cleanReserves = (data.reserves || []).filter((r: any) => r && r.uid !== player.uid);
-        const cleanBenchA = (data.benchA || []).filter((p: any) => p && p.uid !== player.uid);
-        const cleanBenchB = (data.benchB || []).filter((p: any) => p && p.uid !== player.uid);
+        const cleanBenchA = (data.benchA || []).filter((p: any) => p && p.uid && p.uid !== player.uid);
+        const cleanBenchB = (data.benchB || []).filter((p: any) => p && p.uid && p.uid !== player.uid);
 
         if (cleanReserves.length !== (data.reserves || []).length) {
           updates.reserves = cleanReserves;
@@ -1726,7 +1726,15 @@ export const dbService = {
       if (paymentMethod !== undefined) {
         updates[`slots.${slotKey}.paymentMethod`] = paymentMethod;
       }
-      await updateDoc(matchRef, updates);
+      // Slot aynı anda silinmişse uid'siz hayalet kayıt oluşmaması için transaction içinde doğrula
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(matchRef);
+        if (!snap.exists()) return;
+        const data = snap.data();
+        const slot = data.slots?.[slotKey];
+        if (!slot || !slot.uid) return;
+        tx.update(matchRef, updates);
+      });
       return true;
     } catch (error) {
       console.error("Ödeme durumu güncelleme hatası:", error);
@@ -2229,7 +2237,14 @@ export const dbService = {
           }
         }
 
-        await Promise.allSettled(updatePromises);
+        const statResults = await Promise.allSettled(updatePromises);
+        const failedStats = statResults.filter(r => r.status === 'rejected').length;
+        if (failedStats > 0) {
+          console.warn(`Maç sonu istatistik güncellemesi: ${failedStats}/${statResults.length} kayıt başarısız (matchId: ${matchId}).`);
+          statResults.forEach((r, i) => {
+            if (r.status === 'rejected') console.warn(`  ↳ [${i}]`, r.reason);
+          });
+        }
       }
       return true;
     } catch (error) {
@@ -2958,11 +2973,11 @@ export const dbService = {
           resolvedParticipants = Array.from(new Set(parts));
         }
 
-        if (resolvedParticipants.length >= 2) {
-          convData.participants = resolvedParticipants;
-        } else if (message.senderId) {
-          convData.participants = arrayUnion(message.senderId);
+        if (resolvedParticipants.length < 2) {
+          // Tek kişilik DM konuşması oluşturma: sessiz bozulma yerine açık hata fırlat
+          throw new Error('DM konuşması için en az 2 katılımcı gerekir.');
         }
+        convData.participants = resolvedParticipants;
       }
 
       batch.set(convRef, convData, { merge: true });
@@ -3413,7 +3428,7 @@ export const dbService = {
         if (captainId) rawMembers.push(captainId);
         const allMembers = Array.from(new Set(rawMembers.filter(Boolean)));
 
-        await Promise.allSettled(
+        const memberResults = await Promise.allSettled(
           allMembers.map((mId) => {
             const uRef = doc(db, 'users', mId);
             return updateDoc(uRef, {
@@ -3424,8 +3439,18 @@ export const dbService = {
             });
           })
         );
+        const failedMembers = memberResults.filter(r => r.status === 'rejected').length;
+        if (failedMembers > 0) {
+          // Üye profilleri temizlenemediyse kulüp dokümanını silme (yetim clubId kalmasın)
+          console.warn(`deleteClub: ${failedMembers}/${memberResults.length} üye profili temizlenemedi, kulüp dokümanı silinmedi (clubId: ${clubId}).`);
+          memberResults.forEach((r, i) => {
+            if (r.status === 'rejected') console.warn(`  ↳ [${i}]`, r.reason);
+          });
+          return false;
+        }
       } catch (err) {
         console.warn("deleteClub üye temizleme hatası:", err);
+        return false;
       }
 
       // Kulüp dokümanını doğrudan sil

@@ -152,15 +152,21 @@ export const authService = {
     const currentUser = auth.currentUser;
     if (!currentUser) throw new Error(t('auth.error.noSession'));
 
-    // Şifre sağlandıysa önce yeniden kimlik doğrulaması yap;
-    // doğrulama başarısız olursa cleanupUserData ÇALIŞTIRILMAZ.
-    if (currentPassword) {
-      if (!currentUser.email) {
-        throw new Error(t('auth.error.emailVerifyFailed'));
-      }
-      const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
-      await reauthenticateWithCredential(currentUser, credential);
+    // Şifre zorunlu: yeniden kimlik doğrulaması yapılmadan Auth hesabı silinemez.
+    // Bu kontrol en başta yapılır ki hiçbir Firestore verisi silinmesin.
+    if (!currentPassword) {
+      // UI (settings.tsx) bu kod ile şifre yeniden doğrulama modalını açar
+      const reauthError: any = new Error(t('auth.error.requiresRecentLogin'));
+      reauthError.code = 'auth/requires-recent-login';
+      throw reauthError;
     }
+    if (!currentUser.email) {
+      throw new Error(t('auth.error.emailVerifyFailed'));
+    }
+
+    // 1) Yeniden kimlik doğrulama — başarısız olursa hiçbir veri silinmez.
+    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+    await reauthenticateWithCredential(currentUser, credential);
 
     const userRef = doc(db, 'users', currentUser.uid);
     let backupData: any = null;
@@ -171,10 +177,14 @@ export const authService = {
         backupData = snap.data();
       }
 
-      // Kullanıcının maç, kulüp ve bildirim verilerini temizle
+      // 2) Kullanıcının maç, kulüp ve bildirim verilerini temizle.
+      //    Not: Auth hesabı silindikten sonra oturum iptal olur ve firestore.rules
+      //    isAuthenticated() nedeniyle bu temizlik reddedilir; bu yüzden temizlik
+      //    reauth sonrası, Auth silmeden hemen önce yapılır.
       await dbService.cleanupUserData(currentUser.uid).catch(e => console.warn('Cleanup warning:', e));
 
       await deleteDoc(userRef);
+      // 3) Auth hesabını en son sil
       await firebaseDeleteUser(currentUser);
     } catch (error: any) {
       console.error("Hesap Silme Hatası:", error);

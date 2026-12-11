@@ -600,11 +600,11 @@ service cloud.firestore {
             'captainBId' in resource.data &&
             resource.data.captainBId == request.auth.uid &&
             (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
-            (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'slots',
               'joinedPlayersCount',
               'reserves',
+              'benchA',
               'benchB',
               'captainBId',
               'captainBName',
@@ -624,7 +624,6 @@ service cloud.firestore {
             ])
           ) ||
           (
-            (!('organizerId' in request.resource.data) || ('organizerId' in resource.data && request.resource.data.organizerId == resource.data.organizerId)) &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'slots',
               'joinedPlayersCount',
