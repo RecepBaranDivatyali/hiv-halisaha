@@ -5,6 +5,26 @@ Kodlama bilmeyen biri için yazıldı. En yeni kayıt en üstte.
 
 ---
 
+## 12 Aralık 2026 — Site bilgisayarda tam ekran (masaüstü düzeni)
+
+**Dal:** `claude/masaustu-gorunum` (PR #5, `main`'e henüz girmedi, canlı site değişmedi)
+
+### Kısaca ne oldu
+
+- Site bilgisayarda ortada telefon genişliğinde dar bir sütun olarak açılıyordu. Sebep: `mobile-app/app/_layout.tsx` içinde bilerek konmuş 480 piksellik "telefon çerçevesi".
+- Çerçeve kaldırıldı. Artık ekran genişliğine göre üç düzen var:
+  - **Telefon (520 piksele kadar):** eskisiyle aynı.
+  - **Tablet:** içerik ortada ve daha geniş, alt sekmeler duruyor.
+  - **Bilgisayar (1024 piksel ve üstü):** giriş yaptıktan sonra solda sabit menü (Ana Sayfa, Arama, Maçlar, Kulüpler, Profil, Mesajlar, Ayarlar; yöneticilere Yönetici Paneli), sağda geniş içerik. Giriş, kayıt, şifremi unuttum ve tanıtım sayfaları ikiye bölünüyor: solda marka paneli, sağda form.
+- Yeni dosya: `mobile-app/components/DesktopShell.tsx`. Yeni yazılar EN + TR olarak `i18n/locales/core.ts`'te (`desktop.*`).
+
+### Nasıl denendi
+
+- `npx tsc --noEmit` 0 hata, `npx expo lint` 0 hata, `npx expo export --platform web` başarılı.
+- Ekran görüntüsüyle denenemedi: Vercel önizlemesi Vercel girişi istiyor, Claude'un çalıştığı bilgisayara da tarayıcı indirilemiyor. Birleştirmeden önce önizlemeye bilgisayarda bakmak gerekiyor.
+
+---
+
 ## 12 Aralık 2026 — Güvenlik, testler ve temizlik
 
 **Dal:** `claude/guvenlik-ve-test` (PR olarak açıldı, `main`'e henüz girmedi, canlı site değişmedi)
