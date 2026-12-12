@@ -27,6 +27,7 @@ import { LanguageProvider, useTranslation } from '@/context/LanguageContext';
 import { AppAlertHost } from '@/components/AppAlertHost';
 import { appAlert } from '@/services/appAlert';
 import { initAnalytics, logScreenView, setAnalyticsUserId } from '@/services/analytics';
+import { AuthHero, DesktopSidebar, DesktopSidebarProvider, WEB_LAYOUT, isAuthPath } from '@/components/DesktopShell';
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
@@ -445,6 +446,7 @@ function AppContent() {
   const { user, loading, logout } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
 
   // Live maintenance mode from Firestore settings/platform
   const [maintenance, setMaintenance] = useState(false);
@@ -493,9 +495,17 @@ function AppContent() {
     }
   }, [user.isLoggedIn, isAdmin]);
 
-  const isDesktopWeb = Platform.OS === 'web' && width > 520;
+  // Web'de telefondan geniş ekran (tablet / bilgisayar)
+  const isDesktopWeb = Platform.OS === 'web' && width > WEB_LAYOUT.PHONE_MAX;
+  // Bilgisayar genişliği: solda menü, giriş sayfalarında marka paneli
+  const isWideDesktop = isDesktopWeb && width >= WEB_LAYOUT.DESKTOP_MIN;
+  const onAuthPage = isAuthPath(pathname);
+  const showMaintenanceScreen = isMaintenanceActive && !showAdminLogin;
+  const showSidebar = isWideDesktop && !loading && !showMaintenanceScreen && user.isLoggedIn && !onAuthPage;
+  const showAuthSplit = isWideDesktop && !loading && !showMaintenanceScreen && onAuthPage;
 
   const stackContent = (
+    <DesktopSidebarProvider value={showSidebar}>
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
       {loading ? (
         <View style={{ flex: 1, backgroundColor: theme.background, alignItems: 'center', justifyContent: 'center' }}>
@@ -573,14 +583,18 @@ function AppContent() {
       )}
       <AppAlertHost />
     </ThemeProvider>
+    </DesktopSidebarProvider>
   );
 
   if (isDesktopWeb) {
+    // Geniş ekranda telefon çerçevesi yok: arka plan sayfanın rengiyle aynı,
+    // içerik okunaklı bir genişlikte ortalanır. Modallar "mobile-screen-container"
+    // içine açılır (AppModal.web.tsx), bu yüzden o kimlik korunuyor.
     return (
       <View style={{
         flex: 1,
-        backgroundColor: isDark ? '#07090D' : '#E2E8F0',
-        alignItems: 'center',
+        backgroundColor: showAuthSplit ? (isDark ? '#07090D' : theme.surfaceContainer) : theme.background,
+        flexDirection: 'row',
         justifyContent: 'center',
         height: '100vh' as any,
         width: '100%',
@@ -588,7 +602,7 @@ function AppContent() {
         overflow: 'hidden',
       }}>
         {/* Subtle Admin Quick-Access Pill — visible ONLY when logged in as an admin */}
-        {isAdmin && (
+        {isAdmin && !showSidebar && (
           <TouchableOpacity
             onPress={() => {
               if (typeof window !== 'undefined') window.location.href = '/admin';
@@ -621,26 +635,33 @@ function AppContent() {
           </TouchableOpacity>
         )}
 
-        {/* Centered Modern Web App Container */}
+        {/* Aynı ağaç yapısı korunur: giriş yapınca veya pencere boyutu değişince
+            sayfalar baştan yüklenmesin. */}
+        {showAuthSplit && <AuthHero />}
         <View
           nativeID="mobile-screen-container"
           style={{
-            width: '100%',
-            maxWidth: 480,
+            width: showAuthSplit ? WEB_LAYOUT.AUTH_PANEL_WIDTH : '100%',
+            maxWidth: showAuthSplit
+              ? '50%'
+              : showSidebar
+                ? WEB_LAYOUT.SIDEBAR_WIDTH + WEB_LAYOUT.CONTENT_MAX
+                : onAuthPage
+                  ? WEB_LAYOUT.AUTH_PANEL_WIDTH
+                  : WEB_LAYOUT.TABLET_CONTENT_MAX,
             height: '100%',
+            flexDirection: 'row',
             backgroundColor: theme.background,
-            borderLeftWidth: 1,
-            borderRightWidth: 1,
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.12)',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: isDark ? 0.65 : 0.15,
-            shadowRadius: 48,
+            borderLeftWidth: showAuthSplit ? 1 : 0,
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(15, 23, 42, 0.10)',
             position: 'relative',
             overflow: 'hidden',
           }}
         >
-          {stackContent}
+          {showSidebar && <DesktopSidebar isAdmin={isAdmin} />}
+          <View style={{ flex: 1, height: '100%', minWidth: 0 }}>
+            {stackContent}
+          </View>
         </View>
       </View>
     );
