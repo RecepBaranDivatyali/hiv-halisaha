@@ -22,12 +22,19 @@ export const WEB_LAYOUT = {
   CONTENT_MAX: 840,
   TABLET_CONTENT_MAX: 760,
   AUTH_PANEL_WIDTH: 520,
+  AUTH_CARD_WIDTH: 460,
+  AUTH_CARD_MAX_HEIGHT: 700,
 } as const;
 
 /** Masaüstü sol menüsü görünüyorsa alt sekme çubuğu gizlenir. */
 const DesktopSidebarContext = createContext(false);
 export const DesktopSidebarProvider = DesktopSidebarContext.Provider;
 export const useDesktopSidebarVisible = () => useContext(DesktopSidebarContext);
+
+/** Masaüstünde giriş / kayıt formu sağda bir kartın içinde gösteriliyorsa true. */
+const DesktopAuthCardContext = createContext(false);
+export const DesktopAuthCardProvider = DesktopAuthCardContext.Provider;
+export const useDesktopAuthCard = () => useContext(DesktopAuthCardContext);
 
 /** Giriş akışı sayfaları: masaüstünde marka paneliyle ikiye bölünür. */
 const AUTH_PATHS = ['/login', '/register', '/forgot-password', '/onboarding'];
@@ -93,7 +100,7 @@ export function DesktopSidebar({ isAdmin }: { isAdmin: boolean }) {
         <Image source={require('@/assets/images/icon.png')} style={styles.brandLogo} />
         <View style={{ flexShrink: 1 }}>
           <Text style={[styles.brandName, { color: theme.text }]}>{t('app.shortName')}</Text>
-          <Text style={[styles.brandSub, { color: theme.textMuted }]} numberOfLines={1}>
+          <Text style={[styles.brandSub, { color: theme.textMuted }]} numberOfLines={2}>
             {t('login.brandSub')}
           </Text>
         </View>
@@ -213,7 +220,7 @@ const styles = StyleSheet.create({
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, marginBottom: 28 },
   brandLogo: { width: 44, height: 44, borderRadius: 12 },
   brandName: { fontFamily: Fonts.headlineBold, fontSize: 20, letterSpacing: -0.5 },
-  brandSub: { fontFamily: Fonts.body, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 1 },
+  brandSub: { fontFamily: Fonts.body, fontSize: 10, lineHeight: 13, letterSpacing: 0.5, textTransform: 'uppercase', marginTop: 2 },
   navList: { gap: 4, flex: 1 },
   navItem: {
     flexDirection: 'row',
@@ -240,7 +247,8 @@ const styles = StyleSheet.create({
   adminLabel: { fontFamily: Fonts.bodyBold, fontSize: 13, letterSpacing: 0.3 },
 
   hero: { flex: 1, height: '100%', overflow: 'hidden', justifyContent: 'center', position: 'relative' },
-  pitchLine: { position: 'absolute', top: 0, bottom: 0, right: '18%', borderRightWidth: 2 },
+  // Orta saha çizgisi ve yarım orta yuvarlak: panelin sağ kenarında, metnin altına girmez
+  pitchLine: { position: 'absolute', top: 0, bottom: 0, right: 0, borderRightWidth: 2 },
   pitchCircle: {
     position: 'absolute',
     width: 360,
@@ -248,7 +256,7 @@ const styles = StyleSheet.create({
     borderRadius: 180,
     borderWidth: 2,
     top: '50%',
-    right: '18%',
+    right: 0,
     marginTop: -180,
     marginRight: -180,
   },

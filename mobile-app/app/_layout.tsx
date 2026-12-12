@@ -27,7 +27,7 @@ import { LanguageProvider, useTranslation } from '@/context/LanguageContext';
 import { AppAlertHost } from '@/components/AppAlertHost';
 import { appAlert } from '@/services/appAlert';
 import { initAnalytics, logScreenView, setAnalyticsUserId } from '@/services/analytics';
-import { AuthHero, DesktopSidebar, DesktopSidebarProvider, WEB_LAYOUT, isAuthPath } from '@/components/DesktopShell';
+import { AuthHero, DesktopAuthCardProvider, DesktopSidebar, DesktopSidebarProvider, WEB_LAYOUT, isAuthPath } from '@/components/DesktopShell';
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
@@ -506,6 +506,7 @@ function AppContent() {
 
   const stackContent = (
     <DesktopSidebarProvider value={showSidebar}>
+    <DesktopAuthCardProvider value={showAuthSplit}>
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
       {loading ? (
         <View style={{ flex: 1, backgroundColor: theme.background, alignItems: 'center', justifyContent: 'center' }}>
@@ -583,6 +584,7 @@ function AppContent() {
       )}
       <AppAlertHost />
     </ThemeProvider>
+    </DesktopAuthCardProvider>
     </DesktopSidebarProvider>
   );
 
@@ -638,29 +640,70 @@ function AppContent() {
         {/* Aynı ağaç yapısı korunur: giriş yapınca veya pencere boyutu değişince
             sayfalar baştan yüklenmesin. */}
         {showAuthSplit && <AuthHero />}
+        {/* Sağ bölge: masaüstü girişte form, admin panelindeki gibi parlayan bir kartın içinde */}
         <View
-          nativeID="mobile-screen-container"
-          style={{
-            width: showAuthSplit ? WEB_LAYOUT.AUTH_PANEL_WIDTH : '100%',
-            maxWidth: showAuthSplit
-              ? '50%'
-              : showSidebar
-                ? WEB_LAYOUT.SIDEBAR_WIDTH + WEB_LAYOUT.CONTENT_MAX
-                : onAuthPage
-                  ? WEB_LAYOUT.AUTH_PANEL_WIDTH
-                  : WEB_LAYOUT.TABLET_CONTENT_MAX,
+          style={showAuthSplit ? {
+            width: '46%',
+            minWidth: WEB_LAYOUT.AUTH_PANEL_WIDTH,
             height: '100%',
-            flexDirection: 'row',
-            backgroundColor: theme.background,
-            borderLeftWidth: showAuthSplit ? 1 : 0,
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(15, 23, 42, 0.10)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 32,
             position: 'relative',
             overflow: 'hidden',
+          } : {
+            flex: 1,
+            height: '100%',
+            alignItems: 'center',
           }}
         >
-          {showSidebar && <DesktopSidebar isAdmin={isAdmin} />}
-          <View style={{ flex: 1, height: '100%', minWidth: 0 }}>
-            {stackContent}
+          {showAuthSplit && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                width: 560,
+                height: 560,
+                borderRadius: 280,
+                backgroundColor: `${theme.primary}0F`,
+                top: '50%',
+                left: '50%',
+                marginTop: -280,
+                marginLeft: -280,
+                filter: 'blur(90px)' as any,
+              }}
+            />
+          )}
+          <View
+            nativeID="mobile-screen-container"
+            style={{
+              width: '100%',
+              maxWidth: showAuthSplit
+                ? WEB_LAYOUT.AUTH_CARD_WIDTH
+                : showSidebar
+                  ? WEB_LAYOUT.SIDEBAR_WIDTH + WEB_LAYOUT.CONTENT_MAX
+                  : onAuthPage
+                    ? WEB_LAYOUT.AUTH_PANEL_WIDTH
+                    : WEB_LAYOUT.TABLET_CONTENT_MAX,
+              height: '100%',
+              maxHeight: showAuthSplit ? WEB_LAYOUT.AUTH_CARD_MAX_HEIGHT : undefined,
+              flexDirection: 'row',
+              backgroundColor: theme.background,
+              borderRadius: showAuthSplit ? 28 : 0,
+              borderWidth: showAuthSplit ? 1 : 0,
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(15, 23, 42, 0.10)',
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 24 },
+              shadowOpacity: showAuthSplit ? (isDark ? 0.55 : 0.18) : 0,
+              shadowRadius: showAuthSplit ? 60 : 0,
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          >
+            {showSidebar && <DesktopSidebar isAdmin={isAdmin} />}
+            <View style={{ flex: 1, height: '100%', minWidth: 0 }}>
+              {stackContent}
+            </View>
           </View>
         </View>
       </View>
