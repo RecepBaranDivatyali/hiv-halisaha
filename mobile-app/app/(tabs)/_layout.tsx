@@ -8,11 +8,14 @@ import { HapticTab } from '@/components/haptic-tab';
 import { useTheme } from '@/context/ThemeContext';
 import { Fonts } from '@/constants/theme';
 import { useTranslation } from '@/context/LanguageContext';
+import { useDesktopSidebarVisible } from '@/components/DesktopShell';
 
 export default function TabLayout() {
   const { theme } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  // Bilgisayarda sekmeler soldaki menüde; alttaki çubuk gizlenir.
+  const sidebarVisible = useDesktopSidebarVisible();
 
   return (
     <Tabs
@@ -21,7 +24,7 @@ export default function TabLayout() {
         tabBarInactiveTintColor: theme.textMuted,
         headerShown: false,
         tabBarButton: HapticTab,
-        tabBarStyle: {
+        tabBarStyle: sidebarVisible ? { display: 'none' } : {
           backgroundColor: theme.background,
           borderTopWidth: 1,
           borderTopColor: `${theme.border}26`,
