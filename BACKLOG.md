@@ -7,7 +7,9 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - Şu an açık P0 görev yok.
 
 ## P1
-- [ ] `[Geliştirme]` **B-02 slot gasp açığı:** normal oyuncu başkasının slotunu kendi uid'i ile ezebiliyor (`firestore.rules` maç `update` oyuncu dalı). Kural dilinde iterasyon/`all()` olmadığı için anahtar-bazlı sahiplik yazılamıyor; çözüm `slots` yanında `slotOwners: { [uid]: slotKey }` haritası tutup kuralda `affectedKeys().hasOnly([request.resource.data.slotOwners[request.auth.uid]])` ile doğrulamak (dbService join/leave/bench taşıma yolları + emülatör testi birlikte güncellenmeli).
+- [ ] `[Yayınlama]` **Güvenlik dalını yayına al (sırası önemli):** `claude/guvenlik-ve-test` PR'ını birleştir → web (Vercel) ve yeni iOS/Android sürümleri yayına çıksın → kullanıcıların çoğu güncelledikten sonra `firebase deploy --only firestore:rules`. Eski sürümler yeni kurallarla e-posta/IBAN'ı göremez ve bazı yazmalar reddedilir. Ayrıntı: `docs/CLAUDE-CALISMA-GUNLUGU.md`.
+- [ ] `[Geliştirme]` **Kalan açıklar (Cloud Functions/Blaze ister):** kulübe herkes +25 puan yazabiliyor; herkes herkese bildirim gönderebiliyor; takım sohbeti karşı takıma kapalı değil. Blaze'e geçilirse sunucu tarafına taşınmalı.
+- [ ] `[Geliştirme]` Maç odasında kulübedeki oyuncunun **dolu** bir mevkiyle yer değiştirmesi yeni kurallarla reddediliyor (başkasının yerine dokunmak yasak); arayüz bu seçeneği gizlemeli veya anlaşılır uyarı göstermeli.
 - [ ] `[Geliştirme]` **B-08 oturum yarışı:** `AuthContext.tsx:196` `loadSession()` `await` edilmeden çağrılıyor ve `active` guard'ı yok; yavaş AsyncStorage okuması taze auth kullanıcısını ezebilir.
 - [ ] `[Geliştirme]` **B-10 hesap silme limiti:** `dbService.ts:3626` aktif maç taraması `limit(150)` ile sabit; `startAfter` sayfalaması ekle.
 - [ ] `[Geliştirme]` **B-07 IBAN rol guard'ı:** `updateMatchOrganizerIban` servis katmanında rol kontrolü yok; kural B kaptanını reddettiği için güvenlik açığı değil, yalnız UX/izin reddi riski.

@@ -13,6 +13,7 @@ import {
   writeBatch,
   deleteField,
   serverTimestamp,
+  collectionGroup,
 } from 'firebase/firestore';
 import { db } from './firebase';
 
@@ -125,6 +126,46 @@ function removeUserFromBenchData(benchData, userId) {
   return { changed: false, value: benchData };
 }
 
+// Kullanıcıların e-posta/telefon/IBAN bilgileri users/{uid}/private/profile belgesinde durur.
+async function fetchPrivateProfiles() {
+  try {
+    const snap = await getDocs(collectionGroup(db, 'private'));
+    const map = {};
+    snap.docs.forEach((d) => {
+      const parent = d.ref.parent.parent;
+      if (d.id === 'profile' && parent && parent.parent && parent.parent.id === 'users') {
+        const { updatedAt, migratedAt, ...fields } = d.data() || {};
+        map[parent.id] = fields;
+      }
+    });
+    return map;
+  } catch (e) {
+    console.warn('Gizli profiller okunamadı:', e);
+    return {};
+  }
+}
+
+// Yasaklı kullanıcılar bans/{uid} belgesiyle de işaretlenir; kurallar bu belgeye bakar.
+async function syncBanDocs(users) {
+  try {
+    const bansSnap = await getDocs(collection(db, 'bans'));
+    const banned = new Set(bansSnap.docs.map((d) => d.id));
+    const missing = users.filter((u) => u.isBanned === true && !banned.has(u.id));
+    for (const u of missing) {
+      await setDoc(doc(db, 'bans', u.id), {
+        reason: u.banReason || '',
+        createdAt: serverTimestamp(),
+      }).catch((e) => console.warn('Yasak belgesi yazılamadı:', e));
+    }
+  } catch (e) {
+    console.warn('Yasak belgeleri eşitlenemedi:', e);
+  }
+}
+
+function mergePrivate(users, privateMap) {
+  return users.map((u) => (privateMap[u.id] ? { ...u, ...privateMap[u.id] } : u));
+}
+
 export const adminDbService = {
   // ─── MAÇ YÖNETİMİ ───
   async getMatches() {
@@ -193,10 +234,16 @@ export const adminDbService = {
   // ─── KULLANICI / OYUNCU YÖNETİMİ ───
   async getUsers() {
     try {
-      const snap = await getDocs(collection(db, 'users'));
-      return snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((u) => u.status !== 'deleted' && !u.isDeleted);
+      const [snap, privateMap] = await Promise.all([
+        getDocs(collection(db, 'users')),
+        fetchPrivateProfiles(),
+      ]);
+      const allUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      syncBanDocs(allUsers);
+      return mergePrivate(
+        allUsers.filter((u) => u.status !== 'deleted' && !u.isDeleted),
+        privateMap
+      );
     } catch (e) {
       console.error('Kullanıcıları getirme hatası:', e);
       return [];
@@ -208,11 +255,13 @@ export const adminDbService = {
       const q = query(collection(db, 'users'));
       return onSnapshot(
         q,
-        (snap) => {
+        async (snap) => {
           const users = snap.docs
             .map((d) => ({ id: d.id, ...d.data() }))
             .filter((u) => u.status !== 'deleted' && !u.isDeleted);
           callback(users);
+          const privateMap = await fetchPrivateProfiles();
+          if (Object.keys(privateMap).length > 0) callback(mergePrivate(users, privateMap));
         },
         (error) => {
           console.error('Kullanıcı abonelik hatası:', error);
@@ -231,6 +280,12 @@ export const adminDbService = {
       updatedAt: serverTimestamp(),
     });
     await updateDoc(userRef, payload);
+    const banRef = doc(db, 'bans', uid);
+    if (nextBanned) {
+      await setDoc(banRef, { reason: (banReason || '').trim(), createdAt: serverTimestamp() });
+    } else {
+      await deleteDoc(banRef);
+    }
   },
 
   async updateUserRole(uid, role, userEmail = '') {
@@ -392,7 +447,22 @@ export const adminDbService = {
       // Ignore if not present
     }
 
-    // 4. Mark user profile deleted, banned, and clear PII / club fields so Auth session cannot bypass ban
+    // 4. Yasak belgesini yaz, gizli profil bilgilerini (e-posta, telefon, IBAN) sil
+    try {
+      await setDoc(doc(db, 'bans', userId), {
+        reason: 'Hesap yönetici tarafından silindi',
+        createdAt: serverTimestamp(),
+      });
+    } catch (banErr) {
+      console.error('Yasak belgesi yazma hatası:', banErr);
+    }
+    try {
+      await deleteDoc(doc(db, 'users', userId, 'private', 'profile'));
+    } catch {
+      // Ignore if not present
+    }
+
+    // 5. Mark user profile deleted, banned, and clear PII / club fields so Auth session cannot bypass ban
     const userRef = doc(db, 'users', userId);
     await updateDoc(userRef, {
       isBanned: true,
@@ -401,8 +471,11 @@ export const adminDbService = {
       role: 'user',
       banReason: 'Hesap yönetici tarafından silindi',
       name: 'Silinen Kullanıcı',
-      email: '',
+      email: deleteField(),
       phone: deleteField(),
+      iban: deleteField(),
+      ibanName: deleteField(),
+      bankName: deleteField(),
       avatar: deleteField(),
       clubId: deleteField(),
       clubName: deleteField(),

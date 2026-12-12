@@ -178,6 +178,7 @@ const CountdownTicker = React.memo<CountdownTickerProps>(({
     </View>
   );
 });
+CountdownTicker.displayName = 'CountdownTicker';
 
 const MatchCountdownCardInner: React.FC<MatchCountdownCardProps> = ({
   targetHours = 2,

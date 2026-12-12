@@ -9,7 +9,8 @@
     "build:admin": "vite build --outDir dist-admin --base /admin/",
     "build:mobile": "cd mobile-app && npx expo export --platform web",
     "postinstall": "npm --prefix mobile-app install",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:rules": "npm --prefix tests/firestore-rules ci && npm --prefix tests/firestore-rules test"
   },
   "dependencies": {
     "firebase": "^12.18.0",
