@@ -1,4 +1,5 @@
 import { auth, db } from './firebaseConfig';
+import { logEvent } from './analytics';
 import { dbService } from './dbService';
 import { t } from '@/i18n';
 import { 
@@ -86,6 +87,7 @@ export const authService = {
         ...(profileData.phone ? { phone: profileData.phone } : {}),
       });
 
+      logEvent('sign_up', { method: 'email' });
       return createdUser;
     } catch (error) {
       console.error("Kayıt ve Profil Oluşturma Hatası:", error);
@@ -107,6 +109,7 @@ export const authService = {
     try {
       const cleanEmail = email.trim().toLowerCase();
       const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      logEvent('login', { method: 'email' });
       return userCredential.user;
     } catch (error) {
       console.error("Giriş Hatası:", error);

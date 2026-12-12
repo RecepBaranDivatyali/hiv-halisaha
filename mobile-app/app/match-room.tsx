@@ -19,6 +19,7 @@ import { auth } from '@/services/firebaseConfig';
 import { PITCH_DATABASE } from '@/config/pitches';
 import { parseTargetTimestamp, getMatchEndTimestamp, isMatchEnded } from '@/services/dateUtils';
 import { appAlert } from '@/services/appAlert';
+import { logEvent } from '@/services/analytics';
 import { pickParam, safeBack } from '@/utils/navigation';
 import { addMatchToCalendar } from '@/utils/calendar';
 import { useTranslation } from '@/context/LanguageContext';
@@ -1245,6 +1246,7 @@ export default function MatchRoomScreen() {
           joinedAt: Date.now()
         });
         setUserSlot(slotKey);
+        logEvent('join_match', { join_type: 'squad' });
 
         const isGkSlot = slotKey.includes('KALECI');
         const isExemptGk = Boolean(isGkFree && isGkSlot && !isRotatingGk);
@@ -1427,6 +1429,7 @@ export default function MatchRoomScreen() {
           avatar: user?.avatar || auth.currentUser?.photoURL || '',
           joinedAt: Date.now()
         });
+        logEvent('join_match', { join_type: 'bench' });
         appAlert.alert(
           t('matchRoom.alert.joinedBenchTitle'),
           t('matchRoom.alert.joinedBenchMsg', { team: activeTeam })
