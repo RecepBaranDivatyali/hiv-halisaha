@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Platform, View, TouchableOpacity, Text, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 
@@ -26,12 +26,36 @@ import { ThemeProvider as AppThemeProvider, useTheme } from '@/context/ThemeCont
 import { LanguageProvider, useTranslation } from '@/context/LanguageContext';
 import { AppAlertHost } from '@/components/AppAlertHost';
 import { appAlert } from '@/services/appAlert';
+import { initAnalytics, logScreenView, setAnalyticsUserId } from '@/services/analytics';
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
 };
 
 SplashScreen.preventAutoHideAsync();
+initAnalytics();
+
+// "/match-room" -> "match-room", "/" -> "home"
+function screenNameFromPath(pathname: string | null | undefined): string {
+  const clean = (pathname || '/').split('?')[0].replace(/^\/+|\/+$/g, '');
+  return clean || 'home';
+}
+
+function AnalyticsTracker() {
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const uid = user?.isLoggedIn ? user?.uid : undefined;
+
+  useEffect(() => {
+    logScreenView(screenNameFromPath(pathname));
+  }, [pathname]);
+
+  useEffect(() => {
+    setAnalyticsUserId(uid || null);
+  }, [uid]);
+
+  return null;
+}
 
 function AuthGuard({
   isMaintenanceActive,
@@ -525,6 +549,7 @@ function AppContent() {
             </View>
           )}
           <AuthGuard isMaintenanceActive={isMaintenanceActive} showAdminLogin={showAdminLogin} />
+          <AnalyticsTracker />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="login" />

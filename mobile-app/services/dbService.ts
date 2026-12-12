@@ -1,4 +1,5 @@
 import { db } from './firebaseConfig';
+import { logEvent } from './analytics';
 import {
   parseTargetTimestamp,
   TURKISH_MONTHS,
@@ -694,6 +695,7 @@ export const dbService = {
         status: cleanedData.status || 'active',
         createdAt: serverTimestamp(),
       });
+      logEvent('create_match', { match_mode: cleanedData.mode });
       return { id: docRef.id, ...cleanedData };
     } catch (error) {
       console.error("Maç oluşturma hatası:", error);
@@ -1421,6 +1423,7 @@ export const dbService = {
         i18nParams: { name: playerName },
         type: 'system',
       }).catch(() => {});
+      logEvent('join_match_request');
     } catch (error) {
       console.error('Maç katılım isteği gönderme hatası:', error);
       throw error;
@@ -1671,6 +1674,7 @@ export const dbService = {
         }
       });
 
+      logEvent('rate_match', { is_mvp_vote: Boolean(ratingData.isMvp) });
       return true;
     } catch (error) {
       console.error("Puan kaydetme hatası:", error);
@@ -3148,6 +3152,7 @@ export const dbService = {
         level: 1,
         createdAt: serverTimestamp()
       });
+      logEvent('create_club');
       return { id: docRef.id, inviteCode: generatedCode, ...cleanedClubData };
     } catch (error) {
       console.error("Kulüp oluşturma hatası:", error);
@@ -3247,6 +3252,7 @@ export const dbService = {
         }).catch(() => {});
       }
 
+      logEvent('join_club_request');
       return true;
     } catch (error) {
       console.error("Kulübe katılma isteği hatası:", error);
@@ -3371,6 +3377,7 @@ export const dbService = {
         }
       });
 
+      logEvent('join_club', { method: options?.bypassPolicy ? 'invite_code' : 'direct' });
       return true;
     } catch (error) {
       console.error("Kulübe katılma hatası:", error);
