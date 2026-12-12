@@ -11,6 +11,7 @@ import { useTranslation } from '@/context/LanguageContext';
 import { authService, getAuthErrorMessage } from '@/services/authService';
 import { dbService } from '@/services/dbService';
 import { appAlert } from '@/services/appAlert';
+import { useDesktopAuthCard } from '@/components/DesktopShell';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -18,6 +19,8 @@ export default function LoginScreen() {
   const { theme } = useTheme();
   const { t, language, setLanguage } = useTranslation();
   const styles = useStyles(theme);
+  // Bilgisayarda form sağdaki kartta: marka solda zaten görünüyor
+  const inDesktopCard = useDesktopAuthCard();
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -167,13 +170,13 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, inDesktopCard && styles.containerInCard]}>
       {/* Background with abstract texture style */}
-      <ImageBackground 
+      {!inDesktopCard && <ImageBackground 
         source={{ uri: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD4hbENQjPa5K4IPRbacjZSrUZHdHhNFKuHssqPfE4QQWMxCHmnb5UFSDiu5HImiXtKyoxGBVD0V6pIVjETW5LUqWy7-hdE9kl2uGTHdRMf6BTV-BgnU9KFkpQVpTT3o_FIxdHrL7MFtXDe4PkI4LXp74wyoE0IntiIJnxnoXaP0THmgCf483Q6Jgj-7_gj7_v3HvxBUsCjENNE_LrSUK0jNe02C_mjmjAzyulwh6Zc3XhD61ur2b3nR-MLrDe43Ak_N6tuURvhI0H-' }}
         style={StyleSheet.absoluteFillObject}
         imageStyle={{ opacity: 0.1, resizeMode: 'cover' }}
-      />
+      />}
       
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
@@ -207,13 +210,13 @@ export default function LoginScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.content}>
-              <View style={styles.brandSection}>
+              {!inDesktopCard && <View style={styles.brandSection}>
                 <View style={styles.logoBadge}>
                   <Image source={require('@/assets/images/icon.png')} style={styles.logoImage} />
                 </View>
                 <Text style={styles.brandSub}>{t('login.brandSub')}</Text>
                 <View style={styles.accentLine} />
-              </View>
+              </View>}
 
               <View style={styles.formSection}>
                 <Text style={styles.welcomeText}>{t('login.welcome')}</Text>
@@ -350,6 +353,7 @@ export default function LoginScreen() {
 const useStyles = (theme: any) => StyleSheet.create({
   flex: { flex: 1 },
   container: { flex: 1, backgroundColor: theme.background },
+  containerInCard: { backgroundColor: 'transparent' },
   scrollContainer: { flexGrow: 1, justifyContent: 'center' },
   topLangBar: { alignItems: 'flex-end', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 2 },
   langPill: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, borderColor: theme.borderSubtle, backgroundColor: theme.surfaceContainerHighest, padding: 3 },

@@ -13,6 +13,7 @@ import { translatePosition, translateLevel } from '@/i18n';
 import { authService, getAuthErrorMessage } from '@/services/authService';
 import { appAlert } from '@/services/appAlert';
 import { safeBack } from '@/utils/navigation';
+import { useDesktopAuthCard } from '@/components/DesktopShell';
 
 const TURKISH_CITIES = [
   'Adana', 'Adıyaman', 'Afyonkarahisar', 'Ağrı', 'Amasya', 'Ankara', 'Antalya', 'Artvin', 'Aydın',
@@ -34,6 +35,7 @@ export default function RegisterScreen() {
   const { theme } = useTheme();
   const { t } = useTranslation();
   const styles = useStyles(theme);
+  const inDesktopCard = useDesktopAuthCard();
   
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
@@ -171,12 +173,12 @@ export default function RegisterScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <ImageBackground 
+    <View style={[styles.container, inDesktopCard && { backgroundColor: 'transparent' }]}>
+      {!inDesktopCard && <ImageBackground 
         source={{ uri: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD4hbENQjPa5K4IPRbacjZSrUZHdHhNFKuHssqPfE4QQWMxCHmnb5UFSDiu5HImiXtKyoxGBVD0V6pIVjETW5LUqWy7-hdE9kl2uGTHdRMf6BTV-BgnU9KFkpQVpTT3o_FIxdHrL7MFtXDe4PkI4LXp74wyoE0IntiIJnxnoXaP0THmgCf483Q6Jgj-7_gj7_v3HvxBUsCjENNE_LrSUK0jNe02C_mjmjAzyulwh6Zc3XhD61ur2b3nR-MLrDe43Ak_N6tuURvhI0H-' }}
         style={StyleSheet.absoluteFillObject}
         imageStyle={{ opacity: 0.1, resizeMode: 'cover' }}
-      />
+      />}
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
         style={styles.flex}

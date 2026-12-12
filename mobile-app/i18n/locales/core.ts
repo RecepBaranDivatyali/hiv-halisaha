@@ -242,6 +242,12 @@ export const coreEn = {
   'tabs.clubs': 'Clubs',
   'tabs.profile': 'Profile',
 
+  // Desktop web layout
+  'desktop.messages': 'Messages',
+  'desktop.settings': 'Settings',
+  'desktop.adminPanel': 'Admin Panel',
+  'desktop.heroTitle': 'Your next match is one click away.',
+
   // Login
   'login.brandSub': 'Find Pitches, Matches & Clubs',
   'login.welcome': 'Welcome',
@@ -610,6 +616,12 @@ export const coreTr: Record<keyof typeof coreEn, string> = {
   'tabs.matches': 'Maçlar',
   'tabs.clubs': 'Kulüpler',
   'tabs.profile': 'Profil',
+
+  // Desktop web layout
+  'desktop.messages': 'Mesajlar',
+  'desktop.settings': 'Ayarlar',
+  'desktop.adminPanel': 'Yönetici Paneli',
+  'desktop.heroTitle': 'Bir sonraki maçın bir tık uzağında.',
 
   // Login
   'login.brandSub': 'Halısahaya İhtiyacım Var',
