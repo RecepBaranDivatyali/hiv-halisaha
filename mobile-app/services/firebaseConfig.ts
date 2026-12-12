@@ -3,9 +3,10 @@ import {
   getAuth, 
   initializeAuth, 
   // @ts-ignore
-  getReactNativePersistence 
+  getReactNativePersistence,
+  connectAuthEmulator,
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -40,6 +41,20 @@ if (Platform.OS === 'web') {
   }
 }
 
+const firestoreInstance = getFirestore(app);
+
+// Yalnızca yerel testlerde: EXPO_PUBLIC_USE_FIREBASE_EMULATOR=1 ile derlenirse
+// gerçek veritabanı yerine bilgisayardaki Firebase emülatörüne bağlanır.
+if (process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR === '1') {
+  const host = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
+  try {
+    connectAuthEmulator(authInstance, `http://${host}:9099`, { disableWarnings: true });
+    connectFirestoreEmulator(firestoreInstance, host, 8080);
+  } catch (e) {
+    console.warn('Firebase emülatörüne bağlanılamadı:', e);
+  }
+}
+
 export const auth = authInstance;
-export const db = getFirestore(app);
+export const db = firestoreInstance;
 export default app;
