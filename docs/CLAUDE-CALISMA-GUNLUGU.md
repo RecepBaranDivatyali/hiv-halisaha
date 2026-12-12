@@ -13,7 +13,7 @@ Kodlama bilmeyen biri için yazıldı. En yeni kayıt en üstte.
 
 1. Veritabanı güvenlik kurallarında **12 açık** bulundu ve bunların çoğu kapatıldı.
 2. Herkesin görebildiği **e-posta, telefon ve IBAN** bilgileri gizli bir bölüme taşındı.
-3. Kuralları otomatik deneyen **40 test** ve siteyi baştan sona deneyen **1 uçtan uca test** yazıldı.
+3. Kuralları otomatik deneyen **43 test** ve siteyi baştan sona deneyen **1 uçtan uca test** yazıldı.
 4. Her GitHub gönderiminde bu testleri kendiliğinden çalıştıran **otomatik kontrol (CI)** eklendi.
 5. Belgeler düzeltildi, iki gereksiz kopya klasör/dosya silindi, bir kod uyarısı (lint hatası) giderildi.
 
@@ -58,7 +58,7 @@ Bunlar daha önce giriş yapmış **herhangi bir kullanıcının** yapabildiği 
 
 ### Nasıl denendi
 
-- **Kural testleri (40 test):** Firebase'in bilgisayarda çalışan sahte veritabanında (emülatör) uygulamanın
+- **Kural testleri (43 test):** Firebase'in bilgisayarda çalışan sahte veritabanında (emülatör) uygulamanın
   gerçek yazma işlemlerinin birebir kopyalarıyla denendi: maça katılma, ayrılma, yedekten otomatik geçiş,
   yedek sırası, kulübe, ödeme, katılım isteği, puan verme, profil oluşturma, IBAN kaydetme, yasaklama, admin işlemleri.
   Ayrıca her açık için "saldırgan" testi yazıldı; hepsi reddediliyor. 14 kişilik dolu bir maçta da denendi.
@@ -95,13 +95,22 @@ Bu dal o değişikliklerin üzerine kuruldu, çakışma yok. Mobil sürüm çık
 
 ## Sizin yapmanız gerekenler (sırası önemli)
 
-1. **PR'ı gözden geçirip birleştirin.** Birleşince site (web) Vercel'de otomatik yenilenir. Güvenlik kuralları bu adımla **değişmez**.
-2. **Yeni iOS ve Android sürümünü çıkarın** ve mağazaya gönderin. Gizli bilgi taşıma ve yeni kurallara uyum bu sürümdedir.
-3. Kullanıcıların çoğu yeni sürüme geçtikten sonra **güvenlik kurallarını yayınlayın:**
-   `firebase deploy --only firestore:rules`
-   Bunu 2. adımdan önce yaparsanız eski sürümü kullananlar: kendi e-posta/IBAN'ını uygulamada görmeye devam eder (sorun yok),
-   ama eski sürümde dolu mevkiyle yer değiştirme gibi birkaç işlem hata verir. Asıl risk küçüktür, yine de sırayı korumak daha güvenli.
-4. Kurallar yayına çıktıktan sonra admin panelini bir kez açıp kullanıcı listesine girin; eski yasaklıların kayıtları oluşsun.
+> **Düzeltme (12 Aralık 2026):** İlk yazdığım sıra yanlıştı. PR önce birleştirilirse yeni site,
+> canlıdaki eski kuralların tanımadığı gizli profil belgesine yazmaya çalışır ve şunlar bozulur:
+> sitede yeni kayıt, sitede telefon/IBAN kaydetme ve admin panelinde yasaklama. Bu yüzden
+> **önce kurallar**, sonra PR. Bu sıra test ortamında denendi.
+
+1. **Güvenlik kurallarını yayınlayın:** `firebase deploy --only firestore:rules`
+   PR'ı birleştirmek bunu yapmaz; Vercel ve GitHub kuralları canlıya göndermez, bu komutu ayrıca çalıştırmak gerekir.
+   Mağazadaki eski uygulama (1.0.4) ve şu anki site yeni kurallarla çalışmaya devam eder: kayıt, profil ve IBAN kaydetme,
+   maça katılma/ayrılma, ödeme, puanlama ve admin yasaklaması test edildi (kural testlerindeki "eski sürüm" bölümü).
+   Herkes için tek fark: kulübedeki oyuncuyu **dolu** bir mevkiyle yer değiştirmek artık reddedilir (boş mevkiye geçmek çalışır).
+2. **PR #3'ü birleştirin.** Site ve admin paneli Vercel'de otomatik yenilenir.
+3. **Admin panelini bir kez açıp kullanıcı listesine girin;** eski yasaklıların kayıtları oluşsun.
+4. **Yeni iOS ve Android sürümünü çıkarın.** O zamana kadar eski uygulama telefon/IBAN'ı eskisi gibi açık
+   belgeye yazar; kullanıcı yeni siteye ya da yeni sürüme girdiğinde gizli bölüme taşınır.
+   Küçük bir yan etki: yeni siteye girmiş biri eski uygulamada profiline bakarsa telefon/IBAN alanını boş görür
+   (bilgi kaybolmaz, gizli bölümdedir). Eski uygulamadan hesap silinirse gizli belge kalır; admin panelinden silmek onu da temizler.
 5. İsterseniz: Blaze planına geçilirse kalan üç açık (kulüp puanı, bildirim, takım sohbeti) sunucu koduyla kapatılabilir.
 
 ## Nerede kaldım

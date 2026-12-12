@@ -349,3 +349,29 @@ test('yetki: kullanıcı kendine admin rolü veremez, ayarları değiştiremez',
   await assertFails(setDoc(doc(as('p1'), 'settings', 'app'), { maintenance: true }));
   await assertFails(setDoc(doc(as('p1'), 'bans', 'victim'), { reason: 'x' }));
 });
+
+// ───────────── 3) Mağazadaki eski mobil sürümle uyum ─────────────
+// Yeni kurallar, güncellenmemiş uygulamayı (1.0.4) bozmamalı. Eski sürüm e-posta,
+// telefon ve IBAN'ı herkese açık kullanıcı belgesine yazar; admin yasaklamayı yalnızca
+// isBanned alanıyla yapar.
+
+test('eski sürüm: kayıt sırasında e-posta ve telefonu açık belgeye yazabilir', async () => {
+  await assertSucceeds(setDoc(doc(as('newbie'), 'users', 'newbie'), {
+    name: 'Yeni', city: 'İstanbul', position: 'Orta Saha', level: 'Eğlence', role: 'user', isBanned: false,
+    rating: 5, reliability: 100, isLookingForMatch: false, bio: 'Merhaba',
+    email: 'yeni@example.com', phone: '5551112233',
+    stats: { goals: 0, assists: 0, matchesPlayed: 0, wins: 0, losses: 0, draws: 0, mvpCount: 0, reliabilityScore: 100, cleanSheets: 0, ratingSum: 0, ratingsCount: 0 },
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }, { merge: true }));
+});
+
+test('eski sürüm: profil düzenlerken IBAN ve telefonu açık belgeye yazabilir', async () => {
+  await assertSucceeds(setDoc(doc(as('p1'), 'users', 'p1'), {
+    iban: 'TR330006100519786457841326', ibanName: 'Oyuncu', bankName: 'Ziraat', phone: '5552223344', updatedAt: serverTimestamp(),
+  }, { merge: true }));
+});
+
+test('eski admin paneli: yalnızca isBanned ile yasaklanan kullanıcı yazamaz', async () => {
+  await assertSucceeds(updateDoc(doc(admin(), 'users', 'attacker'), { isBanned: true }));
+  await assertFails(flows.joinMatchSlot(as('attacker'), 'm1', 'A_KALECI', { uid: 'attacker', name: 'A' }));
+});
