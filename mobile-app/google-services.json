@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "812540838980",
+    "project_id": "hivhalisaha",
+    "storage_bucket": "hivhalisaha.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:812540838980:android:1e049a83838b972139e811",
+        "android_client_info": {
+          "package_name": "com.hiv.halisaha"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCpx_zYvY7yw73t4i9YmK7SJWTipgw2gK8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

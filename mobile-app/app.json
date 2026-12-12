@@ -13,6 +13,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.hiv.halisaha",
       "buildNumber": "5",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -29,11 +30,13 @@
       },
       "package": "com.hiv.halisaha",
       "versionCode": 5,
+      "googleServicesFile": "./google-services.json",
       "backgroundColor": "#0A0D10",
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "com.google.android.gms.permission.AD_ID"
       ]
     },
     "web": {
@@ -60,6 +63,20 @@
         {
           "photosPermission": "Photo library access is required so you can choose a profile photo and club crest.",
           "cameraPermission": "Camera access is required so you can take a profile photo and club crest."
+        }
+      ],
+      "@react-native-firebase/app",
+      "./plugins/withFirebaseAnalyticsNoAdId",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "static",
+            "forceStaticLinking": [
+              "RNFBApp",
+              "RNFBAnalytics"
+            ]
+          }
         }
       ]
     ],
