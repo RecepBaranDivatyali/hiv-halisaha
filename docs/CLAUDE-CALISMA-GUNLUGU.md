@@ -14,8 +14,8 @@ Kodlama bilmeyen biri için yazıldı. En yeni kayıt en üstte.
 - Site bilgisayarda ortada telefon genişliğinde dar bir sütun olarak açılıyordu. Sebep: `mobile-app/app/_layout.tsx` içinde bilerek konmuş 480 piksellik "telefon çerçevesi".
 - Çerçeve kaldırıldı. Artık ekran genişliğine göre üç düzen var:
   - **Telefon (520 piksele kadar):** eskisiyle aynı.
-  - **Tablet:** içerik ortada ve daha geniş, alt sekmeler duruyor.
-  - **Bilgisayar (1024 piksel ve üstü):** giriş yaptıktan sonra solda sabit menü (Ana Sayfa, Arama, Maçlar, Kulüpler, Profil, Mesajlar, Ayarlar; yöneticilere Yönetici Paneli), sağda geniş içerik. Giriş, kayıt, şifremi unuttum ve tanıtım sayfaları ikiye bölünüyor: solda marka paneli, sağda form.
+  - **Tablet:** içerik ekranın tamamını kullanıyor, alt sekmeler duruyor.
+  - **Bilgisayar (1024 piksel ve üstü):** giriş yaptıktan sonra solda sabit menü (Ana Sayfa, Arama, Maçlar, Kulüpler, Profil, Mesajlar, Ayarlar; yöneticilere Yönetici Paneli) ekranın sol kenarında, içerik kalan genişliğin tamamında (kullanıcı ilk sürümde ortada kaldığını söyleyince genişlik sınırı kaldırıldı). Giriş, kayıt, şifremi unuttum ve tanıtım sayfaları ikiye bölünüyor: solda marka paneli, sağda form.
 - Kullanıcının isteğiyle giriş ekranının sağ tarafı admin panelindeki giriş sayfasından esinlenerek düzenlendi: form ortalanmış, kenarlıklı ve hafif yeşil parıltılı bir kartın içinde; soldaki panelde görünen logo ve stadyum arka planı kartta tekrar edilmiyor.
 - Yeni dosya: `mobile-app/components/DesktopShell.tsx`. Yeni yazılar EN + TR olarak `i18n/locales/core.ts`'te (`desktop.*`).
 

@@ -678,13 +678,13 @@ function AppContent() {
             nativeID="mobile-screen-container"
             style={{
               width: '100%',
+              // Masaüstünde ve tablette içerik ekranın tamamını kullanır; yalnız
+              // giriş sayfaları dar bir panel/kartta kalır.
               maxWidth: showAuthSplit
                 ? WEB_LAYOUT.AUTH_CARD_WIDTH
-                : showSidebar
-                  ? WEB_LAYOUT.SIDEBAR_WIDTH + WEB_LAYOUT.CONTENT_MAX
-                  : onAuthPage
-                    ? WEB_LAYOUT.AUTH_PANEL_WIDTH
-                    : WEB_LAYOUT.TABLET_CONTENT_MAX,
+                : onAuthPage
+                  ? WEB_LAYOUT.AUTH_PANEL_WIDTH
+                  : undefined,
               height: '100%',
               maxHeight: showAuthSplit ? WEB_LAYOUT.AUTH_CARD_MAX_HEIGHT : undefined,
               flexDirection: 'row',
