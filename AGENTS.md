@@ -68,8 +68,8 @@ Yeni bir sohbette Müdürün projeyi sıfırdan araştırmak zorunda kalmaması 
 
 1. **Çift Uygulamalı Yapı (Monorepo Benzeri Birleşik Dağıtım):**
    - **Oyuncu Uygulaması (`mobile-app/`):** Expo SDK 54 + React Native 0.81 + `expo-router` + TypeScript. Hem iOS/Android native uygulama olarak hem de Web'de kök dizinde (`/`) çalışır.
-   - **Web Admin Paneli (`src/`):** Vite + React 19 + Tailwind CSS 4 + Lucide Icons. Web'de `/admin` rotasında çalışır (`src/App.jsx`, `src/components/pages/*`, `src/components/auth/AdminLoginPage.jsx`).
-   - **Birleşik Üretim Derlemesi (`npm run build`):** Kök `package.json` içindeki `npm run build` komutu sırasıyla `npm run build:admin` (Vite -> `dist-admin`), `npm run build:expo` (Expo Web -> `mobile-app/dist`) ve `node scripts/build.mjs` çalıştırarak her iki uygulamayı kök `dist/` klasöründe birleştirir.
+   - **Web Admin Paneli (`src/`):** Vite + React 19 + Tailwind CSS 4 + Lucide Icons. Web'de `/admin` rotasında çalışır (`src/App.jsx`, `src/components/<bölüm>/*` örn. `users`, `matches`, `pitches`, `src/components/auth/AdminLoginPage.jsx`).
+   - **Birleşik Üretim Derlemesi (`npm run build`):** Kök `package.json` içindeki `npm run build` komutu `node scripts/build.mjs` dosyasını çalıştırır; bu betik sırasıyla admin panelini Vite ile `dist-admin` klasörüne, mobil uygulamayı `npx expo export --platform web` ile `mobile-app/dist` klasörüne derler ve ikisini kök `dist/` klasöründe birleştirir.
 
 2. **Tasarım Sistemi ve Marka Kimliği (Volt Kinetic):**
    - **Ana Renkler:** `#8eff71` / `#B4FF39` (Neon Çim Yeşili), `#0A0D10` / `#0e0e0e` (Derin Karbon Siyah), `#ff7351` (Mercan/Uyarı).

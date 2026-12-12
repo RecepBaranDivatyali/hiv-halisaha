@@ -7,7 +7,17 @@ service cloud.firestore {
     // ===============================================================
     //
     // Collection: users/{userId}
-    //   - name, email, position, level, city, district, avatar, bio, iban, ibanName, bankName, phone
+    //   - name, position, level, city, district, avatar, bio (herkese açık)
+    //   - email, phone, iban, ibanName, bankName: eski kayıtlarda burada olabilir; uygulama ilk girişte
+    //     bunları users/{userId}/private/profile belgesine taşır (yalnızca sahibi ve admin okur)
+    //
+    // Collection: bans/{uid}  (yalnızca admin yazar; varsa kullanıcı hiçbir şey yazamaz)
+    //
+    // Yeni sınırlar (Blaze/Cloud Functions gerektirmeden):
+    //   - Oyuncular başkasının puanını/istatistiğini yalnızca maç sonu oylama ölçüsünde değiştirebilir
+    //   - Oyuncu kadroda yalnızca kendi yerini değiştirebilir; kendine "ödendi" yazamaz
+    //   - Sistem mesajları yalnızca bilinen i18n anahtarlarıyla gönderilebilir
+    //   - Testler: tests/firestore-rules (npm run test:rules)
     //   - role: 'user' | 'admin' (immutable for non-admins)
     //   - isBanned, banReason, isDeleted, status, deletedAt (admin-only)
     //   - blockedUsers: list<string> (max 500, owner-editable)

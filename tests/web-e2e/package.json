@@ -1,0 +1,12 @@
+{
+  "name": "hiv-web-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Web sitesini Firebase emülatörüne karşı uçtan uca deneyen betik",
+  "scripts": {
+    "test": "node akis.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
