@@ -7,7 +7,7 @@ Kodlama bilmeyen biri için yazıldı. En yeni kayıt en üstte.
 
 ## 12 Aralık 2026 — Site bilgisayarda tam ekran (masaüstü düzeni)
 
-**Dal:** `claude/masaustu-gorunum` (PR #5, `main`'e henüz girmedi, canlı site değişmedi)
+**Dal:** `claude/masaustu-gorunum` (PR #5, `main`'e birleştirildi, canlı sitede)
 
 ### Kısaca ne oldu
 
@@ -28,7 +28,9 @@ Kodlama bilmeyen biri için yazıldı. En yeni kayıt en üstte.
 
 ## 12 Aralık 2026 — Güvenlik, testler ve temizlik
 
-**Dal:** `claude/guvenlik-ve-test` (PR olarak açıldı, `main`'e henüz girmedi, canlı site değişmedi)
+**Dal:** `claude/guvenlik-ve-test` (PR #3 `main`'e birleştirildi ve canlıda; yeni güvenlik kuralları 12 Aralık 2026'da Firebase konsolundan yayınlandı. Belge düzeltmesi ve eski sürüm testleri PR #4'te.)
+
+> **Durum (12 Aralık 2026, 05:37):** Kurallar Firebase konsolundan yayınlandı. Kullanıcı sitede profilde telefon/IBAN kaydetmenin çalıştığını doğruladı. Kalan: yeni iOS/Android sürümü (Apple 1.0.4'ü onayladıktan sonra) ve isteğe bağlı olarak admin paneli kullanıcı listesini bir kez açmak.
 
 ### Kısaca ne oldu
 
@@ -136,5 +138,7 @@ Bu dal o değişikliklerin üzerine kuruldu, çakışma yok. Mobil sürüm çık
 
 ## Nerede kaldım
 
-- Bütün planlanan işler bitti; kalan adımlar yukarıdaki listede ve sizde.
-- Gerçek veritabanına (canlı) hiçbir kural yayınlanmadı; bu adım sizin onayınızla yapılmalı.
+- PR #3 birleştirildi; güvenlik kuralları 12 Aralık 2026'da Firebase konsolundan yayınlandı ve sitede telefon/IBAN kaydetmenin çalıştığı doğrulandı.
+- Kısa bir süre (PR #3 birleştikten kurallar yayınlanana kadar, yaklaşık 40 dakika) sitede yeni kayıt ve telefon/IBAN kaydetme hata verdi; bu, yanlış verdiğim yayın sırasından kaynaklandı. Şimdi düzeldi.
+- Kalan: Apple 1.0.4'ü onayladıktan sonra yeni iOS ve Android sürümü; isteğe bağlı olarak admin panelinde kullanıcı listesini bir kez açmak (eski yasaklılar zaten engelli kalıyor).
+- PR #4: belge düzeltmesi ve eski 1.0.4 uygulamayla uyum testleri, birleştirilmeyi bekliyor.

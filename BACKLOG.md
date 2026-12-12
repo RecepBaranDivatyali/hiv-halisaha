@@ -7,7 +7,7 @@ Biten maddeyi `[x]` yapıp `STATE.md` → Son Değişiklikler'e taşı, sonra bu
 - Şu an açık P0 görev yok.
 
 ## P1
-- [ ] `[Yayınlama]` **Güvenlik dalını yayına al (sırası önemli):** önce `firebase deploy --only firestore:rules` (eski 1.0.4 uygulama ve şu anki site bununla çalışır, testli) → sonra `claude/guvenlik-ve-test` PR'ını birleştir → admin kullanıcı listesini bir kez aç → yeni iOS/Android sürümü. PR kurallardan önce birleşirse sitede kayıt, telefon/IBAN kaydetme ve admin yasaklama bozulur. Ayrıntı: `docs/CLAUDE-CALISMA-GUNLUGU.md`.
+- [ ] `[Yayınlama]` **Güvenlik çalışmasının mobil kısmı:** kurallar ve site 12 Aralık 2026'da canlıya çıktı. Kalan: yeni iOS/Android sürümü (gizli profil taşıması uygulamada da çalışsın); isteğe bağlı admin kullanıcı listesini bir kez açmak. Ayrıntı: `docs/CLAUDE-CALISMA-GUNLUGU.md`.
 - [ ] `[Geliştirme]` **Kalan açıklar (Cloud Functions/Blaze ister):** kulübe herkes +25 puan yazabiliyor; herkes herkese bildirim gönderebiliyor; takım sohbeti karşı takıma kapalı değil. Blaze'e geçilirse sunucu tarafına taşınmalı.
 - [ ] `[Geliştirme]` Maç odasında kulübedeki oyuncunun **dolu** bir mevkiyle yer değiştirmesi yeni kurallarla reddediliyor (başkasının yerine dokunmak yasak); arayüz bu seçeneği gizlemeli veya anlaşılır uyarı göstermeli.
 - [ ] `[Geliştirme]` **B-08 oturum yarışı:** `AuthContext.tsx:196` `loadSession()` `await` edilmeden çağrılıyor ve `active` guard'ı yok; yavaş AsyncStorage okuması taze auth kullanıcısını ezebilir.
