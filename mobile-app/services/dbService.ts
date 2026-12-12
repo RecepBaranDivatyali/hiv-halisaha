@@ -1,4 +1,4 @@
-import { db } from './firebaseConfig';
+import { db, auth } from './firebaseConfig';
 import { logEvent } from './analytics';
 import {
   parseTargetTimestamp,
@@ -480,6 +480,24 @@ function matchesTimeFrameText(sourceText: string, filterToken: string): boolean 
   return false;
 }
 
+// Hassas alanlar (e-posta, telefon, IBAN) herkese açık profilde değil,
+// yalnızca sahibinin ve adminin okuyabildiği users/{uid}/private/profile belgesinde tutulur.
+const PRIVATE_PROFILE_FIELDS = ['email', 'phone', 'iban', 'ibanName', 'bankName'] as const;
+
+const privateProfileRef = (userId: string) => doc(db, 'users', userId, 'private', 'profile');
+
+const splitPrivateFields = (data: Record<string, any>) => {
+  const publicData: Record<string, any> = {};
+  const privateData: Record<string, any> = {};
+  for (const key of Object.keys(data || {})) {
+    if ((PRIVATE_PROFILE_FIELDS as readonly string[]).includes(key)) privateData[key] = data[key];
+    else publicData[key] = data[key];
+  }
+  return { publicData, privateData };
+};
+
+const isCurrentUser = (userId: string) => Boolean(userId) && auth?.currentUser?.uid === userId;
+
 export const dbService = {
   // ==========================================
   // 1. KULLANICI PROFİL İŞLEMLERİ (USERS)
@@ -490,7 +508,6 @@ export const dbService = {
       const userRef = doc(db, 'users', userId);
       const profilePayload = {
         name: data.name || t('common.player'),
-        email: (data.email || '').trim().toLowerCase(),
         city: data.city || 'İstanbul',
         position: data.position || 'Orta Saha',
         level: data.level || 'Eğlence',
@@ -501,7 +518,6 @@ export const dbService = {
         isLookingForMatch: false,
         bio: data.bio || t('auth.defaultBio'),
         ...(data.avatar ? { avatar: data.avatar } : {}),
-        ...(data.phone ? { phone: data.phone } : {}),
         stats: {
           goals: 0,
           assists: 0,
@@ -521,6 +537,15 @@ export const dbService = {
       };
 
       await setDoc(userRef, profilePayload, { merge: true });
+
+      const email = (data.email || '').trim().toLowerCase();
+      if (email || data.phone) {
+        await setDoc(privateProfileRef(userId), {
+          ...(email ? { email } : {}),
+          ...(data.phone ? { phone: data.phone } : {}),
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      }
       return true;
     } catch (error) {
       console.error("Kullanıcı profil oluşturma hatası:", error);
@@ -533,7 +558,23 @@ export const dbService = {
       const userRef = doc(db, 'users', userId);
       const userSnap = await getDoc(userRef);
       if (userSnap.exists()) {
-        return { uid: userSnap.id, ...userSnap.data() };
+        const profile: any = { uid: userSnap.id, ...userSnap.data() };
+        if (isCurrentUser(userId)) {
+          // Kendi profilimiz: gizli alanları ekle, eski kayıtlarda açıkta kalanları taşı.
+          try {
+            const privSnap = await getDoc(privateProfileRef(userId));
+            const priv = privSnap.exists() ? privSnap.data() : {};
+            const { privateData: legacy } = splitPrivateFields(userSnap.data() || {});
+            if (Object.keys(legacy).length > 0) {
+              await dbService.migratePrivateProfile(userId, legacy, priv);
+            }
+            const { updatedAt: _u, migratedAt: _m, ...privFields } = (priv || {}) as Record<string, any>;
+            Object.assign(profile, legacy, privFields);
+          } catch (privErr) {
+            console.warn('Gizli profil okunamadı:', privErr);
+          }
+        }
+        return profile;
       }
       return null;
     } catch (error) {
@@ -622,10 +663,41 @@ export const dbService = {
     }
   },
 
-  updateUserProfile: async (userId: string, data: Partial<any>) => {
+  // Eski profillerde herkese açık belgede kalan e-posta/telefon/IBAN'ı gizli belgeye taşır.
+  migratePrivateProfile: async (userId: string, legacy: Record<string, any>, existingPrivate: Record<string, any> = {}) => {
+    try {
+      const toCopy: Record<string, any> = {};
+      for (const key of Object.keys(legacy)) {
+        if (legacy[key] !== undefined && legacy[key] !== null && existingPrivate[key] === undefined) {
+          toCopy[key] = legacy[key];
+        }
+      }
+      await setDoc(privateProfileRef(userId), { ...toCopy, migratedAt: serverTimestamp() }, { merge: true });
+      const removal: Record<string, any> = {};
+      for (const key of Object.keys(legacy)) removal[key] = deleteField();
+      await updateDoc(doc(db, 'users', userId), removal);
+      return true;
+    } catch (error) {
+      console.warn('Gizli profil taşıma uyarısı:', error);
+      return false;
+    }
+  },
+
+  updateUserProfile: async (userId: string, rawData: Partial<any>) => {
     try {
       if (!userId) return false;
       const userRef = doc(db, 'users', userId);
+      const { publicData: data, privateData } = splitPrivateFields(rawData as Record<string, any>);
+      const privateKeys = Object.keys(privateData).filter((k) => privateData[k] !== undefined);
+      if (privateKeys.length > 0) {
+        const privPayload: Record<string, any> = { updatedAt: serverTimestamp() };
+        for (const key of privateKeys) {
+          privPayload[key] = privateData[key] === null || privateData[key] === ''
+            ? deleteField()
+            : (key === 'email' ? String(privateData[key]).trim().toLowerCase() : privateData[key]);
+        }
+        await setDoc(privateProfileRef(userId), privPayload, { merge: true });
+      }
       const cleanData: any = {};
       for (const key of Object.keys(data)) {
         if (data[key] !== undefined) {
@@ -3687,7 +3759,14 @@ export const dbService = {
         console.warn("Kullanıcı aktif maçlar temizleme uyarısı:", matchErr);
       }
 
-      // 3. Kullanıcının tüm bildirimlerini temizle
+      // 3. Gizli profil belgesini (e-posta, telefon, IBAN) sil
+      try {
+        await deleteDoc(privateProfileRef(userId));
+      } catch (privErr) {
+        console.warn("Gizli profil silme uyarısı:", privErr);
+      }
+
+      // 4. Kullanıcının tüm bildirimlerini temizle
       try {
         await dbService.clearAllNotifications(userId).catch(e => console.warn("Bildirim temizleme uyarısı:", e));
       } catch (notifErr) {

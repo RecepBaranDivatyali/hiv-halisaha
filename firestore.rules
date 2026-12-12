@@ -194,7 +194,8 @@ service cloud.firestore {
           'stats', 'rating', 'updatedAt'
         ]) &&
         isValidOptionalNumber(request.resource.data, 'rating', 0, 10) &&
-        (!('stats' in request.resource.data) || isValidUserStatsMap(request.resource.data.stats));
+        (!('stats' in request.resource.data) || isValidUserStatsMap(request.resource.data.stats)) &&
+        isBoundedStatsChange(false);
     }
 
     function isClubCaptainManagingUserClubFields(userId) {
@@ -467,6 +468,259 @@ service cloud.firestore {
         data.status in ['pending', 'accepted', 'rejected'];
     }
 
+
+    // ─── GÜVENLİK SIKILAŞTIRMASI (Claude, 2026-12) ───
+    // Yasaklı kullanıcı: admin panelinin yazdığı bans/{uid} belgesi veya profildeki isBanned bayrağı.
+    // Not: Banlı kullanıcı kendi profilini silse bile bans/{uid} kaldığı için yeniden profil açamaz.
+    function isBannedUid(uid) {
+      return exists(/databases/$(database)/documents/bans/$(uid)) || (
+        exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isBanned', false) == true
+      );
+    }
+
+    function notBanned() {
+      return isAuthenticated() && !isBannedUid(request.auth.uid);
+    }
+
+    function mapOr(d, f) {
+      return (f in d && d[f] is map) ? d[f] : {};
+    }
+
+    function listOr(d, f) {
+      return (f in d && d[f] is list) ? d[f] : [];
+    }
+
+    // ── Kullanıcı istatistikleri: sınırlı artış/azalış ──
+    // Başka bir oyuncu (maç sonu puanlama / skor girişi) veya profil sahibi istatistikleri
+    // yalnızca uygulamanın gerçekte yaptığı küçük adımlarla değiştirebilir.
+    function counterStep(o, n, k) {
+      return !(k in n) || n[k] == o.get(k, 0) || n[k] == o.get(k, 0) + 1;
+    }
+
+    // Not: Kural motoru "let" değerlerini her kullanımda yeniden hesaplayabildiği için ara değerler
+    // fonksiyon argümanı olarak bir kez hesaplanıp aktarılır (1000 ifade sınırı).
+    function isNear(r, e) {
+      return r - e <= 0.06 && e - r <= 0.06;
+    }
+
+    function isRatingNearAverage(r, avg) {
+      return r is number && isNear(r, avg < 1 ? 1 : (avg > 10 ? 10 : avg));
+    }
+
+    function isRatingStepOk(oCount, nCount, oSum, nSum, newRating, touched) {
+      return (nCount == oCount || nCount == oCount + 1) &&
+        nSum >= 0 &&
+        nSum - oSum >= -9.05 && nSum - oSum <= 10.05 &&
+        (!touched || isRatingNearAverage(newRating, float(nSum) / float(nCount > 1 ? nCount : 1)));
+    }
+
+    function isRatingStepOkB(oCount, nCount, oSum, n, newRating, touched) {
+      return isRatingStepOk(oCount, nCount, oSum, n.get('ratingSum', oSum), newRating, touched);
+    }
+
+    function isRatingStepOkA(o, n, oCount, touched) {
+      return isRatingStepOkB(
+        oCount,
+        n.get('ratingsCount', n.get('ratingCount', oCount)),
+        o.get('ratingSum', resource.data.get('rating', 5) * oCount),
+        n,
+        request.resource.data.get('rating', 5),
+        touched
+      );
+    }
+
+    function isConsistentRating(o, n, statKeys) {
+      return isRatingStepOkA(
+        o, n,
+        o.get('ratingsCount', o.get('ratingCount', 0)),
+        statKeys.hasAny(['ratingsCount', 'ratingCount', 'ratingSum']) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasAny(['rating'])
+      );
+    }
+
+    function isMvpStepOk(oMvp, nMvp) {
+      return nMvp == oMvp || nMvp == oMvp + 1 || (nMvp == oMvp - 1 && nMvp >= 0);
+    }
+
+    function isReliabilityStepOk(oRel, nRel, allowSelfPenalty) {
+      return nRel == oRel ||
+        (nRel - oRel >= -2 && nRel - oRel <= 1 && nRel >= 50) ||
+        (oRel < 50 && nRel == 50) ||
+        (allowSelfPenalty && nRel < oRel && nRel >= 0);
+    }
+
+    function isBoundedReliabilityAndMvp(o, n, allowSelfPenalty) {
+      return isMvpStepOk(o.get('mvpCount', 0), n.get('mvpCount', o.get('mvpCount', 0))) &&
+        isReliabilityStepOk(o.get('reliabilityScore', 100), n.get('reliabilityScore', o.get('reliabilityScore', 100)), allowSelfPenalty);
+    }
+
+    function isBoundedStatsKeys(o, n, statKeys, allowSelfPenalty) {
+      return statKeys.hasOnly([
+          'ratingsCount', 'ratingCount', 'ratingSum', 'mvpCount', 'reliabilityScore',
+          'matchesPlayed', 'wins', 'losses', 'draws', 'cleanSheets'
+        ]) &&
+        isConsistentRating(o, n, statKeys) &&
+        isBoundedReliabilityAndMvp(o, n, allowSelfPenalty) &&
+        counterStep(o, n, 'matchesPlayed') &&
+        counterStep(o, n, 'wins') &&
+        counterStep(o, n, 'losses') &&
+        counterStep(o, n, 'draws') &&
+        counterStep(o, n, 'cleanSheets');
+    }
+
+    function isBoundedStatsMaps(o, n, allowSelfPenalty) {
+      return isBoundedStatsKeys(o, n, n.diff(o).affectedKeys(), allowSelfPenalty);
+    }
+
+    function isBoundedStatsChange(allowSelfPenalty) {
+      return isBoundedStatsMaps(mapOr(resource.data, 'stats'), mapOr(request.resource.data, 'stats'), allowSelfPenalty);
+    }
+
+    // ── Maç: sıradan oyuncunun yalnızca kendi kaydını değiştirebilmesi ──
+    function isOwnEntry(v) {
+      return v is map && v.get('uid', '') == request.auth.uid;
+    }
+
+    function wasPaidOwn(v) {
+      return isOwnEntry(v) && (v.get('paid', false) == true || v.get('paymentStatus', '') == 'paid');
+    }
+
+    function anyPaidOwn(l) {
+      return (l.size() > 0 && wasPaidOwn(l[0])) || (l.size() > 1 && wasPaidOwn(l[1]));
+    }
+
+    // Oyuncu kendine "ödendi" yazamaz; bunu organizatör/kaptan onaylar.
+    function isSafeSelfPayment(v, gkFree) {
+      return (
+        v.get('paid', false) != true &&
+        v.get('paymentStatus', 'unpaid') in ['unpaid', 'pending_approval', 'cash_on_pitch']
+      ) || (gkFree && v.get('paymentStatus', '') == 'exempt');
+    }
+
+    // ctx: {promotedUid, leftOwnSlot, hadPaid, gkFree}
+    function isValidPlayerListChange(o, n, gone, added, ctx) {
+      return n.size() <= 50 &&
+        gone.size() <= 1 &&
+        added.size() <= 1 &&
+        n.removeAll(added) == o.removeAll(gone) &&
+        (
+          gone.size() == 0 ||
+          isOwnEntry(gone[0]) ||
+          (ctx.leftOwnSlot && ctx.promotedUid != '' && gone[0] is map && gone[0].get('uid', '') == ctx.promotedUid)
+        ) &&
+        (
+          added.size() == 0 ||
+          (isOwnEntry(added[0]) && (ctx.hadPaid || isSafeSelfPayment(added[0], ctx.gkFree)))
+        );
+    }
+
+    function isValidJoinRequestChangeLists(o, n, gone, added) {
+      return gone.size() <= 1 &&
+        added.size() <= 1 &&
+        n.removeAll(added) == o.removeAll(gone) &&
+        (gone.size() == 0 || (gone[0] is map && gone[0].get('userId', '') == request.auth.uid)) &&
+        (added.size() == 0 || (added[0] is map && added[0].get('userId', '') == request.auth.uid));
+    }
+
+    function isValidJoinRequestChange(o, n) {
+      return o == n || (n.size() <= 50 && isValidJoinRequestChangeLists(o, n, o.removeAll(n), n.removeAll(o)));
+    }
+
+    function isPromotedFrom(uid, G) {
+      return uid != '' && (
+        (G.A.size() == 1 && G.A[0] is map && G.A[0].get('uid', '') == uid) ||
+        (G.B.size() == 1 && G.B[0] is map && G.B[0].get('uid', '') == uid) ||
+        (G.R.size() == 1 && G.R[0] is map && G.R[0].get('uid', '') == uid)
+      );
+    }
+
+    // S: {goneS, addS}, L: eski/yeni listeler, G: listelerden çıkanlar, ctx: ortak bayraklar
+    function isValidPlayerChangeCtx(S, L, G, ctx) {
+      return (
+          S.addS.size() == 0 ||
+          (isOwnEntry(S.addS[0]) && (ctx.hadPaid || isSafeSelfPayment(S.addS[0], ctx.gkFree))) ||
+          (
+            ctx.leftOwnSlot && isPromotedFrom(ctx.promotedUid, G) &&
+            S.addS[0].get('paid', false) != true &&
+            S.addS[0].get('paymentStatus', 'unpaid') == 'unpaid'
+          )
+        ) &&
+        (L.oA == L.nA || isValidPlayerListChange(L.oA, L.nA, G.A, L.nA.removeAll(L.oA), ctx)) &&
+        (L.oB == L.nB || isValidPlayerListChange(L.oB, L.nB, G.B, L.nB.removeAll(L.oB), ctx)) &&
+        (L.oR == L.nR || isValidPlayerListChange(L.oR, L.nR, G.R, L.nR.removeAll(L.oR), ctx));
+    }
+
+    function isValidPlayerChangeG(S, L, G) {
+      return isValidPlayerChangeCtx(S, L, G, {
+        'gkFree': resource.data.get('isGkFree', false) == true,
+        'hadPaid': (S.goneS.size() > 0 && anyPaidOwn(S.goneS)) || (G.A.size() > 0 && anyPaidOwn(G.A)) || (G.B.size() > 0 && anyPaidOwn(G.B)),
+        'leftOwnSlot': S.goneS.size() > 0 && isOwnEntry(S.goneS[0]),
+        'promotedUid': (S.addS.size() == 1 && S.addS[0] is map && !isOwnEntry(S.addS[0])) ? S.addS[0].get('uid', '') : ''
+      });
+    }
+
+    function isValidPlayerChangeL(S, L) {
+      return isValidPlayerChangeG(S, L, {
+        'A': L.oA == L.nA ? [] : L.oA.removeAll(L.nA),
+        'B': L.oB == L.nB ? [] : L.oB.removeAll(L.nB),
+        'R': L.oR == L.nR ? [] : L.oR.removeAll(L.nR)
+      });
+    }
+
+    function isSlotDiffOk(oS, nS, goneS, addS, unchanged) {
+      return nS.size() <= 50 &&
+        goneS.size() <= 2 &&
+        addS.size() <= 1 &&
+        unchanged == oS.size() - goneS.size() &&
+        unchanged == nS.size() - addS.size() &&
+        (goneS.size() < 1 || isOwnEntry(goneS[0])) &&
+        (goneS.size() < 2 || isOwnEntry(goneS[1]));
+    }
+
+    function isValidPlayerSlots(oS, nS, goneS, addS) {
+      return isSlotDiffOk(oS, nS, goneS, addS, oS.diff(nS).unchangedKeys().size()) &&
+        isValidPlayerChangeL({'goneS': goneS, 'addS': addS}, {
+          'oA': listOr(resource.data, 'benchA'), 'nA': listOr(request.resource.data, 'benchA'),
+          'oB': listOr(resource.data, 'benchB'), 'nB': listOr(request.resource.data, 'benchB'),
+          'oR': listOr(resource.data, 'reserves'), 'nR': listOr(request.resource.data, 'reserves')
+        });
+    }
+
+    function isValidPlayerSlotMaps(oS, nS) {
+      return isValidPlayerSlots(
+        oS, nS,
+        oS == nS ? [] : oS.values().removeAll(nS.values()),
+        oS == nS ? [] : nS.values().removeAll(oS.values())
+      );
+    }
+
+    function isValidPlayerSelfMatchUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'slots', 'joinedPlayersCount', 'reserves', 'benchA', 'benchB', 'updatedAt', 'joinRequests'
+        ]) &&
+        isValidOptionalNumber(request.resource.data, 'joinedPlayersCount', 0, 50) &&
+        isValidPlayerSlotMaps(mapOr(resource.data, 'slots'), mapOr(request.resource.data, 'slots')) &&
+        (!('joinRequests' in request.resource.data.diff(resource.data).affectedKeys()) || isValidJoinRequestChange(listOr(resource.data, 'joinRequests'), listOr(request.resource.data, 'joinRequests')));
+    }
+
+    // Kullanıcının hassas alanları (e-posta, telefon, IBAN) herkese açık profilden ayrı tutulur.
+    function isValidPrivateProfile(d) {
+      return d.keys().hasOnly(['email', 'phone', 'iban', 'ibanName', 'bankName', 'updatedAt', 'migratedAt']) &&
+        (!('email' in d) || d.email == null || (d.email is string && d.email.size() <= 200)) &&
+        (!('phone' in d) || d.phone == null || (d.phone is string && d.phone.size() <= 40)) &&
+        (!('iban' in d) || d.iban == null || (d.iban is string && d.iban.size() <= 60)) &&
+        (!('ibanName' in d) || d.ibanName == null || (d.ibanName is string && d.ibanName.size() <= 120)) &&
+        (!('bankName' in d) || d.bankName == null || (d.bankName is string && d.bankName.size() <= 120));
+    }
+
+    function isFreshUserStats(d) {
+      let st = mapOr(d, 'stats');
+      return d.get('rating', 5) <= 5 &&
+        st.get('ratingsCount', 0) == 0 && st.get('ratingCount', 0) == 0 && st.get('ratingSum', 0) == 0 &&
+        st.get('mvpCount', 0) == 0 && st.get('matchesPlayed', 0) == 0 && st.get('wins', 0) == 0;
+    }
+
     // ─── KULLANICILAR (USERS) ───
     match /users/{userId} {
       // Tüm oturum açmış kullanıcılar oyuncu arama / kadro görüntüleme için okuyabilir
@@ -480,6 +734,8 @@ service cloud.firestore {
         (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false) &&
         (!('status' in request.resource.data) || request.resource.data.status == 'active') &&
         !('banReason' in request.resource.data) &&
+        !exists(/databases/$(database)/documents/bans/$(userId)) &&
+        isFreshUserStats(request.resource.data) &&
         isValidUserFields(request.resource.data)
       ) || isAdmin();
 
@@ -512,9 +768,14 @@ service cloud.firestore {
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'banReason', 'isDeleted', 'status', 'deletedAt'
         ]) &&
-        isValidUserFields(request.resource.data)
+        isValidUserFields(request.resource.data) &&
+        !isBannedUid(userId) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stats', 'rating']) ||
+          isBoundedStatsChange(true)
+        )
       ) || (
-        isAuthenticated() &&
+        notBanned() &&
         !isOwner(userId) &&
         (
           isValidUserRatingOrStatsUpdate() ||
@@ -522,10 +783,18 @@ service cloud.firestore {
         )
       ) || isAdmin();
 
+      // Alt koleksiyon: Hassas profil alanları (yalnızca sahibi ve Admin)
+      match /private/{docId} {
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if (
+          isOwner(userId) && docId == 'profile' && isValidPrivateProfile(request.resource.data)
+        ) || isAdmin();
+      }
+
       // Alt koleksiyon: Kullanıcı Bildirimleri
       match /notifications/{notificationId} {
         allow read, delete: if isOwner(userId) || isAdmin();
-        allow create: if isAuthenticated() &&
+        allow create: if notBanned() &&
           isValidNotificationData(request.resource.data) &&
           (!('userId' in request.resource.data) || request.resource.data.userId == userId);
         allow update: if isAdmin() || (
@@ -541,7 +810,7 @@ service cloud.firestore {
         ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
         isAdmin()
       );
-      allow create: if isAuthenticated() &&
+      allow create: if notBanned() &&
         isValidNotificationData(request.resource.data) &&
         'userId' in request.resource.data &&
         request.resource.data.userId is string;
@@ -567,7 +836,7 @@ service cloud.firestore {
 
       // Maç oluşturma: Organizatör veya geçerli bir kulüp meydan okumasını kabul eden B kaptanı
       allow create: if (
-        isAuthenticated() &&
+        notBanned() &&
         request.resource.data.keys().hasAll(['arena', 'city', 'dateTime', 'mode', 'status']) &&
         isValidMatchData(request.resource.data) &&
         (
@@ -590,54 +859,50 @@ service cloud.firestore {
       // Maç güncelleme:
       // 1. Organizatör / A Kaptanı tam yetkili (alan tipleri ve boyutları doğrulanır)
       // 2. B Kaptanı kendi takım/skor/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
-      // 3. Normal oyuncu yalnızca kadro/yedek/rezerv/ödeme alanlarını güncelleyebilir (organizerId değiştiremez)
+      // 3. Normal oyuncu yalnızca KENDİ kadro/yedek/rezerv/katılım isteği kaydını değiştirebilir;
+      //    başkasının yerini silemez/taşıyamaz, kendine "ödendi" yazamaz (bkz. isValidPlayerSelfMatchUpdate)
       // 4. Admin tam yetkili
-      allow update: if (
-        isAuthenticated() && isValidMatchData(request.resource.data) && (
-          ('organizerId' in resource.data && resource.data.organizerId == request.auth.uid) ||
-          ('captainAId' in resource.data && resource.data.captainAId == request.auth.uid) ||
+      // Not: Kimlik kontrolleri, pahalı alan doğrulamasından (isValidMatchData) önce yapılır;
+      // böylece istek başına 1000 ifade sınırı aşılmaz.
+      allow update: if isAdmin() || (
+        notBanned() && (
           (
-            'captainBId' in resource.data &&
-            resource.data.captainBId == request.auth.uid &&
-            (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'slots',
-              'joinedPlayersCount',
-              'reserves',
-              'benchA',
-              'benchB',
-              'captainBId',
-              'captainBName',
-              'teamBFormation',
-              'teamBHidden',
-              'teamBJoinTerms',
-              'score',
-              'scoreTeamA',
-              'scoreTeamB',
-              'status',
-              'completedAt',
-              'formaGoluTeam',
-              'updatedAt',
-              'payments',
-              'paymentStatus',
-              'joinRequests'
-            ])
+            (
+              ('organizerId' in resource.data && resource.data.organizerId == request.auth.uid) ||
+              ('captainAId' in resource.data && resource.data.captainAId == request.auth.uid) ||
+              (
+                'captainBId' in resource.data &&
+                resource.data.captainBId == request.auth.uid &&
+                (!('captainBId' in request.resource.data) || request.resource.data.captainBId == resource.data.captainBId) &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'slots',
+                  'joinedPlayersCount',
+                  'reserves',
+                  'benchA',
+                  'benchB',
+                  'captainBId',
+                  'captainBName',
+                  'teamBFormation',
+                  'teamBHidden',
+                  'teamBJoinTerms',
+                  'score',
+                  'scoreTeamA',
+                  'scoreTeamB',
+                  'status',
+                  'completedAt',
+                  'formaGoluTeam',
+                  'updatedAt',
+                  'payments',
+                  'paymentStatus',
+                  'joinRequests'
+                ])
+              )
+            ) &&
+            isValidMatchData(request.resource.data)
           ) ||
-          (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'slots',
-              'joinedPlayersCount',
-              'reserves',
-              'benchA',
-              'benchB',
-              'updatedAt',
-              'payments',
-              'paymentStatus',
-              'joinRequests'
-            ])
-          )
+          isValidPlayerSelfMatchUpdate()
         )
-      ) || isAdmin();
+      );
 
       // Maç silme: Yalnızca organizatör veya Admin
       allow delete: if isAuthenticated() && (
@@ -652,7 +917,7 @@ service cloud.firestore {
 
       // Kulüp oluşturma: Kaptan kendi adına oluşturabilir, başlangıç puanı <= 100 olmalı
       allow create: if (
-        isAuthenticated() &&
+        notBanned() &&
         'captainId' in request.resource.data &&
         request.resource.data.captainId == request.auth.uid &&
         (!('leaderId' in request.resource.data) || request.resource.data.leaderId == request.auth.uid) &&
@@ -671,7 +936,7 @@ service cloud.firestore {
       // 4. Maç sonu lig puanı artışı sınırlı aralıkta (+0..+25)
       // 5. Admin tam yetkili
       allow update: if (
-        isAuthenticated() && isValidClubFields(request.resource.data) && (
+        notBanned() && isValidClubFields(request.resource.data) && (
           (
             (
               ('leaderId' in resource.data && resource.data.leaderId == request.auth.uid) ||
@@ -703,7 +968,7 @@ service cloud.firestore {
     // ─── TESİS ÖNERİLERİ (PITCH PROPOSALS) ───
     match /pitch_proposals/{proposalId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
+      allow create: if notBanned() &&
         'userId' in request.resource.data &&
         request.resource.data.userId == request.auth.uid &&
         'status' in request.resource.data &&
@@ -721,13 +986,14 @@ service cloud.firestore {
     // ─── TESİS YORUM & PUANLARI (PITCH REVIEWS) ───
     match /pitch_reviews/{reviewId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
+      allow create: if notBanned() &&
         'userId' in request.resource.data &&
         request.resource.data.userId == request.auth.uid &&
         isValidPitchReviewData(request.resource.data);
       allow update: if isAuthenticated() && (
         isAdmin() ||
         (
+          notBanned() &&
           'userId' in resource.data &&
           resource.data.userId == request.auth.uid &&
           'userId' in request.resource.data &&
@@ -744,13 +1010,21 @@ service cloud.firestore {
     // ─── MAÇ VE OYUNCU PUANLAMALARI (RATINGS) ───
     match /ratings/{ratingId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
+      // Bir oyuncu aynı maçta aynı kişiyi yalnızca bir kez puanlayabilir:
+      // belge kimliği maçId_puanlayanId_puanlananId olmalıdır (uygulama zaten böyle yazıyor).
+      allow create: if notBanned() &&
         'userId' in request.resource.data &&
         request.resource.data.userId == request.auth.uid &&
-        isValidRatingData(request.resource.data);
+        isValidRatingData(request.resource.data) &&
+        (
+          !('ratedPlayerId' in request.resource.data) ||
+          !('matchId' in request.resource.data) ||
+          ratingId == request.resource.data.matchId + '_' + request.auth.uid + '_' + request.resource.data.ratedPlayerId
+        );
       allow update: if isAuthenticated() && (
         isAdmin() ||
         (
+          notBanned() &&
           'userId' in resource.data &&
           resource.data.userId == request.auth.uid &&
           'userId' in request.resource.data &&
@@ -764,7 +1038,7 @@ service cloud.firestore {
     // ─── KULÜP MEYDAN OKUMALARI (CLUB CHALLENGES) ───
     match /club_challenges/{challengeId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
+      allow create: if notBanned() &&
         'senderId' in request.resource.data &&
         request.resource.data.senderId == request.auth.uid &&
         'status' in request.resource.data &&
@@ -775,6 +1049,7 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
+            notBanned() &&
             'senderId' in resource.data &&
             'senderId' in request.resource.data &&
             request.resource.data.senderId == resource.data.senderId &&
@@ -816,7 +1091,7 @@ service cloud.firestore {
         )
       );
 
-      allow create: if isAuthenticated() && isValidConversationData(request.resource.data) && (
+      allow create: if notBanned() && isValidConversationData(request.resource.data) && (
         isAdmin() ||
         conversationId == 'general_chat' ||
         conversationId.matches('^match_.+$') ||
@@ -830,7 +1105,7 @@ service cloud.firestore {
         )
       );
 
-      allow update: if isAuthenticated() && isValidConversationData(request.resource.data) && (
+      allow update: if notBanned() && isValidConversationData(request.resource.data) && (
         isAdmin() ||
         conversationId == 'general_chat' ||
         conversationId.matches('^match_.+$') ||
@@ -869,7 +1144,7 @@ service cloud.firestore {
           )
         );
 
-        allow create: if isAuthenticated() && isValidMessageData(request.resource.data) && (
+        allow create: if notBanned() && isValidMessageData(request.resource.data) && (
           isAdmin() ||
           (
             conversationId == 'general_chat' &&
@@ -877,7 +1152,17 @@ service cloud.firestore {
           ) ||
           (
             conversationId.matches('^match_.+$') &&
-            (request.resource.data.senderId == request.auth.uid || request.resource.data.senderId == 'system')
+            (
+              request.resource.data.senderId == request.auth.uid ||
+              (
+                // Sistem mesajı yalnızca uygulamanın hazır metin anahtarlarıyla (db.sys.* / matchRoom.sys.*) gönderilebilir;
+                // böylece kimse "Sistem" adına serbest metin yazamaz.
+                request.resource.data.senderId == 'system' &&
+                'i18nKey' in request.resource.data &&
+                request.resource.data.i18nKey is string &&
+                request.resource.data.i18nKey.matches('^(db|matchRoom)[.]sys[.][A-Za-z]+$')
+              )
+            )
           ) ||
           (
             conversationId.matches('^club_.+$') &&
@@ -948,6 +1233,18 @@ service cloud.firestore {
           request.resource.data.createdAt is timestamp
         );
       allow read, update, delete: if isAdmin();
+    }
+
+    // ─── YASAKLI KULLANICILAR (BANS) ───
+    // Yalnızca Admin yazar; kullanıcı kendi yasak kaydını görebilir.
+    match /bans/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Admin panelinin tüm kullanıcıların hassas alanlarını tek sorguda okuyabilmesi için
+    match /{path=**}/private/{docId} {
+      allow read: if isAdmin();
     }
 
     // ─── ADMİNLER LİSTESİ (ADMINS) ───

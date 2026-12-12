@@ -1,0 +1,14 @@
+{
+  "name": "hiv-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore güvenlik kuralları için emülatör testleri",
+  "scripts": {
+    "test": "cd ../.. && tests/firestore-rules/node_modules/.bin/firebase emulators:exec --only firestore --project demo-hiv-test \"node --test tests/firestore-rules/rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^15.39.0"
+  }
+}
